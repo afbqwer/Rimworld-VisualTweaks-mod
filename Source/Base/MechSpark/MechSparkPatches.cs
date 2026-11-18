@@ -125,8 +125,18 @@ namespace VisualTweaks
             s_angle = dinfo.Angle;
         }
 
-        private static void GetPostArmorDamagePrefix(float amount, ref SparkEvent __state)
+        private static void GetPostArmorDamagePrefix(float amount, ref SparkEvent? __state)
         {
+            // GetPostArmorDamage runs for every armored hit on every pawn, and
+            // vanilla returns early for damage types with no armor category. With
+            // the feature off (or the shader missing) there is nothing to record,
+            // so skip the per-hit allocation entirely; the postfix sees a null
+            // __state and returns.
+            if (!MechSparkBridge.Active)
+            {
+                return;
+            }
+
             __state = new SparkEvent { Amount = amount };
             s_current = __state;
         }
@@ -143,12 +153,12 @@ namespace VisualTweaks
             Pawn pawn,
             bool deflectedByMetalArmor,
             bool diminishedByMetalArmor,
-            SparkEvent __state)
+            SparkEvent? __state)
         {
             // The event is over; __state still holds its data independently.
             s_current = null;
 
-            if (!MechSparkBridge.Active || !__state.MetalPresent)
+            if (__state == null || !__state.MetalPresent)
             {
                 return;
             }
