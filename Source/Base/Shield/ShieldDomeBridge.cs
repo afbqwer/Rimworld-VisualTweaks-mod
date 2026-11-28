@@ -92,6 +92,12 @@ namespace VisualTweaks
         /// vanilla-only switch compares the runtime type exactly, so modded subclasses
         /// keep their own drawing. Vanilla's own CompGravshipShieldGenerator is the one
         /// exception: it inherits the drawing but is still a stock shield.
+        ///
+        /// The shield's own records can veto the replacement here too, which is what
+        /// lets a single projector or a whole type keep the stock look while its
+        /// family stays replaced. Every path that reacts to a hit or a break asks this
+        /// same question, so opting out turns off the impact and the dissolve together
+        /// instead of leaving half an effect behind.
         /// </summary>
         internal static bool ShouldReplace(CompProjectileInterceptor? comp)
         {
@@ -100,14 +106,22 @@ namespace VisualTweaks
                 return false;
             }
 
-            if (!VisualTweaksSettings.largeShieldsVanillaOnly)
+            if (VisualTweaksSettings.largeShieldsVanillaOnly)
             {
-                return true;
+                Type type = comp.GetType();
+                if (type != typeof(CompProjectileInterceptor)
+                    && type != typeof(CompGravshipShieldGenerator))
+                {
+                    return false;
+                }
             }
 
-            Type type = comp.GetType();
-            return type == typeof(CompProjectileInterceptor)
-                || type == typeof(CompGravshipShieldGenerator);
+            ThingWithComps? parent = comp.parent;
+            return parent != null
+                && ShieldStyle.ReplacementAllowed(
+                    ShieldHexTarget.Large,
+                    parent,
+                    parent.def);
         }
 
         /// <summary>Same rule as the large-shield overload, for CompShield.</summary>
@@ -118,8 +132,29 @@ namespace VisualTweaks
                 return false;
             }
 
-            return !VisualTweaksSettings.personalShieldsVanillaOnly
-                || comp.GetType() == typeof(CompShield);
+            if (VisualTweaksSettings.personalShieldsVanillaOnly
+                && comp.GetType() != typeof(CompShield))
+            {
+                return false;
+            }
+
+            ThingWithComps? parent = comp.parent;
+            if (parent == null)
+            {
+                return false;
+            }
+
+            // A personal shield's record is keyed by the pawn wearing it, not by the
+            // belt that carries the comp, so the opt-out has to be looked up the same
+            // way the renderer looks up the style. An unworn belt has no wearer; the
+            // type layer still answers, and vanilla draws it anyway.
+            Thing host = parent is Apparel apparel && apparel.Wearer != null
+                ? apparel.Wearer
+                : parent;
+            return ShieldStyle.ReplacementAllowed(
+                ShieldHexTarget.Personal,
+                host,
+                parent.def);
         }
 
         internal static void Initialize()

@@ -145,6 +145,35 @@ namespace VisualTweaks
             }
         }
 
+        /// <summary>
+        /// Per-shield opt-out. The host is resolved exactly as the renderer resolves
+        /// it — a worn bubble belongs to its wearer, a built-in one to the thing that
+        /// carries the comp — so the record the style window wrote is the one read
+        /// here. A comp whose host cannot be named keeps the family switch's answer.
+        /// </summary>
+        private static bool AllowReplacement(ThingComp? comp)
+        {
+            if (comp?.parent == null)
+            {
+                return false;
+            }
+
+            Thing host = comp.parent;
+            if (host is Apparel && pawnOf != null)
+            {
+                Pawn? pawn = pawnOf(comp);
+                if (pawn != null)
+                {
+                    host = pawn;
+                }
+            }
+
+            return ShieldStyle.ReplacementAllowed(
+                ShieldHexTarget.Personal,
+                host,
+                comp.parent.def);
+        }
+
         internal static void Apply(Harmony harmony)
         {
             try
@@ -418,7 +447,8 @@ namespace VisualTweaks
             if (__instance == null
                 || fatal
                 || signalsBroken
-                || !ShieldDomeBridge.VefBubbleActive)
+                || !ShieldDomeBridge.VefBubbleActive
+                || !AllowReplacement(__instance))
             {
                 return;
             }
@@ -453,7 +483,8 @@ namespace VisualTweaks
                 || __instance == null
                 || fatal
                 || signalsBroken
-                || !ShieldDomeBridge.VefBubbleActive)
+                || !ShieldDomeBridge.VefBubbleActive
+                || !AllowReplacement(__instance))
             {
                 return;
             }
@@ -537,7 +568,8 @@ namespace VisualTweaks
             if (fatal
                 || comp == null
                 || !ShieldDomeBridge.VefBubbleActive
-                || comp.parent == null)
+                || comp.parent == null
+                || !AllowReplacement(comp))
             {
                 return true;
             }

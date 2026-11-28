@@ -72,6 +72,17 @@ namespace VisualTweaks
         internal static bool PawnHasShield(Pawn? pawn) => ShieldHediffOf(pawn) != null;
 
         /// <summary>
+        /// Per-shield opt-out. A hediff shield's host is the pawn and its type is the
+        /// hediff def, which is exactly the pair the renderer resolves its style from.
+        /// </summary>
+        private static bool AllowReplacement(HediffComp? comp) =>
+            comp != null
+            && ShieldStyle.ReplacementAllowed(
+                ShieldHexTarget.Personal,
+                comp.Pawn,
+                comp.Def);
+
+        /// <summary>
         /// The hediff that owns this pawn's VEF shield, or null. The per-type style
         /// layer keys on the def of whichever hediff grants the shield; the walk is
         /// the same one <see cref="PawnHasShield"/> needs, so both share it.
@@ -333,7 +344,8 @@ namespace VisualTweaks
             if (__instance == null
                 || fatal
                 || signalsBroken
-                || !ShieldDomeBridge.VefHediffActive)
+                || !ShieldDomeBridge.VefHediffActive
+                || !AllowReplacement(__instance))
             {
                 return;
             }
@@ -368,7 +380,8 @@ namespace VisualTweaks
                 || __instance == null
                 || fatal
                 || signalsBroken
-                || !ShieldDomeBridge.VefHediffActive)
+                || !ShieldDomeBridge.VefHediffActive
+                || !AllowReplacement(__instance))
             {
                 return;
             }
@@ -428,7 +441,8 @@ namespace VisualTweaks
             // stock drawing is the better answer.
             if (fatal
                 || __instance == null
-                || !ShieldDomeBridge.VefHediffActive)
+                || !ShieldDomeBridge.VefHediffActive
+                || !AllowReplacement(__instance))
             {
                 return true;
             }

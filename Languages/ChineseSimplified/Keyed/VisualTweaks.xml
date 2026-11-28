@@ -183,6 +183,13 @@
   <VisualTweaks_ShieldOverride_FamilyPersonal>个人护盾</VisualTweaks_ShieldOverride_FamilyPersonal>
   <VisualTweaks_ShieldOverride_FamilyLarge>大型护盾</VisualTweaks_ShieldOverride_FamilyLarge>
   <VisualTweaks_ShieldOverride_ReplacementOff>该护盾类别当前未启用替换，修改要等护盾页签中重新开启后才会显示。</VisualTweaks_ShieldOverride_ReplacementOff>
+  <VisualTweaks_ShieldOverride_Replacement>替换护盾特效</VisualTweaks_ShieldOverride_Replacement>
+  <VisualTweaks_ShieldOverride_ReplacementOwn>替换</VisualTweaks_ShieldOverride_ReplacementOwn>
+  <VisualTweaks_ShieldOverride_ReplacementOwnTip>由本 mod 绘制这个护盾，使用下面选择的表面、颜色、透明度和动画。在这里选了“替换”后，即使护盾类型或全局设置选择不替换，这个护盾仍由本 mod 绘制（护盾页签中的总开关关闭时除外）。</VisualTweaks_ShieldOverride_ReplacementOwnTip>
+  <VisualTweaks_ShieldOverride_ReplacementVanilla>不替换</VisualTweaks_ShieldOverride_ReplacementVanilla>
+  <VisualTweaks_ShieldOverride_ReplacementVanillaTip>保留这个护盾原本的绘制效果（原版的柔和光罩，或者其他 mod 自带的效果），受击和破碎也一并交回原样。下面的样式设置会保留但不再生效，随时可以改回“替换”。注意它和“表面样式”里的“原版”不同：那个仍然由本 mod 重绘，只是画成原版的样子。</VisualTweaks_ShieldOverride_ReplacementVanillaTip>
+  <VisualTweaks_ShieldOverride_ReplacementVanillaNote>所选护盾不替换特效，下面的设置不会显示；把“替换护盾特效”改回“替换”即可恢复。</VisualTweaks_ShieldOverride_ReplacementVanillaNote>
+  <VisualTweaks_ShieldOverride_ReplacementMixedNote>所选护盾中有的不替换特效，它们不受下面的设置影响。</VisualTweaks_ShieldOverride_ReplacementMixedNote>
   <VisualTweaks_ShieldOverride_FollowGlobal>跟随上级</VisualTweaks_ShieldOverride_FollowGlobal>
   <VisualTweaks_ShieldOverride_FollowGlobalTip>使用上一级设置：先看该护盾类型的样式，类型没有设置时再使用护盾页签中的全局设置。</VisualTweaks_ShieldOverride_FollowGlobalTip>
   <VisualTweaks_ShieldOverride_Scope>编辑范围</VisualTweaks_ShieldOverride_Scope>

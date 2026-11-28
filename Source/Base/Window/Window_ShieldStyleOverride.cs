@@ -74,6 +74,9 @@ namespace VisualTweaks
             ShieldBreakStyle.HexDissipate,
         };
 
+        /// <summary>The two explicit values of the replacement row, in radio order.</summary>
+        private static readonly bool[] ReplacementOrder = { true, false };
+
         private sealed class FamilyGroup
         {
             internal readonly ShieldHexTarget Target;
@@ -399,6 +402,10 @@ namespace VisualTweaks
                 bool allHex = AllHex();
 
                 DrawHeader(listing, anyHex, allHex);
+
+                // First, because it decides whether any row below matters: a shield
+                // that keeps its own effect is not drawn by this window's settings.
+                DrawReplacementRow(listing);
 
                 // Surface, color, opacity and the hex switches are family-neutral;
                 // one row therefore edits every selected shield.
@@ -794,6 +801,86 @@ namespace VisualTweaks
             }
 
             return groups.Count > 0;
+        }
+
+        /// <summary>
+        /// Whether this mod draws the shield, or the shield keeps whatever effect it
+        /// already has. Three states like the hex switches, because the row has to
+        /// mean two different things: "follow the family switch" on a shield nobody
+        /// configured, and "leave mine alone" on one that did.
+        ///
+        /// It is the one row that can turn the mod off for a single shield while its
+        /// family stays replaced. The draw, hit and break gates all read this same
+        /// value, so choosing "keep original" restores the whole stock presentation
+        /// at once instead of leaving this mod's impact on vanilla's surface. (The
+        /// intercept effecter's dust is the one exception: it belongs to the def, not
+        /// to a shield, so it follows the family switch.)
+        /// </summary>
+        private void DrawReplacementRow(Listing_Standard listing)
+        {
+            string[] labels =
+            {
+                "VisualTweaks_ShieldOverride_FollowGlobal".Translate(),
+                "VisualTweaks_ShieldOverride_ReplacementOwn".Translate(),
+                "VisualTweaks_ShieldOverride_ReplacementVanilla".Translate(),
+            };
+            string[] tips =
+            {
+                "VisualTweaks_ShieldOverride_FollowGlobalTip".Translate(),
+                "VisualTweaks_ShieldOverride_ReplacementOwnTip".Translate(),
+                "VisualTweaks_ShieldOverride_ReplacementVanillaTip".Translate(),
+            };
+
+            int selected = CommonChoice(
+                allEntries,
+                static entry => entry.OverrideReplacement,
+                static entry => entry.Replacement,
+                ReplacementOrder);
+
+            listing.Label("VisualTweaks_ShieldOverride_Replacement".Translate());
+            int picked = SettingsLayout.RadioRow(listing, labels, selected, tips);
+            if (picked >= 0 && picked != selected)
+            {
+                for (int i = 0; i < allEntries.Count; i++)
+                {
+                    ShieldStyleFields entry = allEntries[i];
+                    entry.OverrideReplacement = picked > 0;
+                    if (picked > 0)
+                    {
+                        entry.Replacement = picked == 1;
+                    }
+                }
+            }
+
+            // Saying it out loud matters more than greying the rows below out: the
+            // rows stay editable, and a player who sets a color here and sees nothing
+            // change needs to know why instead of assuming the window is broken.
+            int kept = 0;
+            for (int i = 0; i < allEntries.Count; i++)
+            {
+                if (allEntries[i].OverrideReplacement && !allEntries[i].Replacement)
+                {
+                    kept++;
+                }
+            }
+
+            if (kept == 0)
+            {
+                return;
+            }
+
+            if (kept == allEntries.Count)
+            {
+                SettingsLayout.Warning(
+                    listing,
+                    "VisualTweaks_ShieldOverride_ReplacementVanillaNote".Translate());
+            }
+            else
+            {
+                SettingsLayout.Note(
+                    listing,
+                    "VisualTweaks_ShieldOverride_ReplacementMixedNote".Translate());
+            }
         }
 
         private void DrawSurfaceRow(Listing_Standard listing)
@@ -1405,7 +1492,8 @@ namespace VisualTweaks
             for (int i = 1; i < allEntries.Count; i++)
             {
                 ShieldStyleFields entry = allEntries[i];
-                if (Differs(first.OverrideSurface, first.Surface, entry.OverrideSurface, entry.Surface)
+                if (Differs(first.OverrideReplacement, first.Replacement, entry.OverrideReplacement, entry.Replacement)
+                    || Differs(first.OverrideSurface, first.Surface, entry.OverrideSurface, entry.Surface)
                     || Differs(first.OverrideBreak, first.Break, entry.OverrideBreak, entry.Break)
                     || Differs(first.OverrideRestore, first.Restore, entry.OverrideRestore, entry.Restore)
                     || Differs(first.OverrideVanish, first.Vanish, entry.OverrideVanish, entry.Vanish)

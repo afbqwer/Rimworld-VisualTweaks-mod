@@ -152,6 +152,52 @@ namespace VisualTweaks
             ShieldStyleFields? typed) =>
             Build(target, new ShieldStyleLayers(local, typed));
 
+        /// <summary>
+        /// Whether this shield's records let this mod draw it. The replacement gates
+        /// in every family ask this before anything is drawn, so it resolves the one
+        /// field it needs instead of building a whole style: those gates run once per
+        /// shield per frame and again on every hit.
+        ///
+        /// Unknown host or source is not a veto. A shield the style system cannot name
+        /// keeps whatever its family switch says, exactly as it did before this row
+        /// existed, so a new comp shape can never silently lose the mod's drawing.
+        /// </summary>
+        internal static bool ReplacementAllowed(
+            ShieldHexTarget target,
+            Thing? host,
+            Def? source)
+        {
+            if (host == null && source == null)
+            {
+                return true;
+            }
+
+            try
+            {
+                ShieldStyleOverride? local = ShieldOverrideGameComponent.Get(host);
+
+                ShieldTypeStyleOverride? typed = null;
+                if (source != null && VisualTweaksSettings.HasShieldTypeOverrides)
+                {
+                    typed = VisualTweaksSettings.GetShieldTypeOverride(
+                        target,
+                        source.defName);
+                }
+
+                return new ShieldStyleLayers(local, typed).Replacement;
+            }
+            catch (System.Exception ex)
+            {
+                // Same rule as the style resolution above: a corrupt record costs the
+                // opt-out, never the shield.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Per-shield replacement check failed; keeping the"
+                        + " mod's drawing: " + ex,
+                    typeof(ShieldStyle).GetHashCode() ^ 0x17);
+                return true;
+            }
+        }
+
         private static ShieldStyle Build(
             ShieldHexTarget target,
             in ShieldStyleLayers layers)
@@ -486,6 +532,21 @@ namespace VisualTweaks
             this.primary = primary;
             this.secondary = secondary;
         }
+
+        internal bool OverrideReplacement =>
+            (primary != null && primary.OverrideReplacement)
+            || (secondary != null && secondary.OverrideReplacement);
+
+        /// <summary>
+        /// Defaults to replaced, so a shield nobody configured draws exactly like
+        /// before the row existed.
+        /// </summary>
+        internal bool Replacement =>
+            primary != null && primary.OverrideReplacement
+                ? primary.Replacement
+                : secondary != null && secondary.OverrideReplacement
+                    ? secondary.Replacement
+                    : true;
 
         internal bool OverrideSurface =>
             (primary != null && primary.OverrideSurface)

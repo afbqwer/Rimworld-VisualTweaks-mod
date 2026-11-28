@@ -18,6 +18,16 @@ namespace VisualTweaks
     /// </summary>
     internal abstract class ShieldStyleFields : IExposable
     {
+        /// <summary>
+        /// Whether this mod draws the shield at all, in three states: unset follows
+        /// the layer below, true draws with the mod, false leaves the shield to
+        /// whatever already draws it. The last is the only row that can opt one
+        /// shield out while its whole family stays replaced -- a modded shield with
+        /// its own art, or a stock one the player happens to prefer.
+        /// </summary>
+        public bool OverrideReplacement;
+        public bool Replacement = true;
+
         public bool OverrideSurface;
         public ShieldDomeStyle Surface = ShieldDomeStyle.Vanilla;
 
@@ -53,7 +63,8 @@ namespace VisualTweaks
         public bool HexFacesFollowShield = true;
 
         internal bool IsEmpty =>
-            !OverrideSurface
+            !OverrideReplacement
+            && !OverrideSurface
             && !OverrideImpact
             && !OverrideBreak
             && !OverrideRestore
@@ -66,6 +77,8 @@ namespace VisualTweaks
 
         public virtual void ExposeData()
         {
+            Scribe_Values.Look(ref OverrideReplacement, "overrideReplacement", false);
+            Scribe_Values.Look(ref Replacement, "replacement", true);
             Scribe_Values.Look(ref OverrideSurface, "overrideSurface", false);
             Scribe_Values.Look(ref Surface, "surface", ShieldDomeStyle.Vanilla);
             Scribe_Values.Look(ref OverrideImpact, "overrideImpact", false);
@@ -119,6 +132,7 @@ namespace VisualTweaks
 
         internal void Clear()
         {
+            OverrideReplacement = false;
             OverrideSurface = false;
             OverrideImpact = false;
             OverrideBreak = false;

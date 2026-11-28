@@ -183,6 +183,13 @@
   <VisualTweaks_ShieldOverride_FamilyPersonal>Personal shields</VisualTweaks_ShieldOverride_FamilyPersonal>
   <VisualTweaks_ShieldOverride_FamilyLarge>Large shields</VisualTweaks_ShieldOverride_FamilyLarge>
   <VisualTweaks_ShieldOverride_ReplacementOff>This shield family's replacement is currently off, so these changes will not be visible until it is enabled on the Shields tab.</VisualTweaks_ShieldOverride_ReplacementOff>
+  <VisualTweaks_ShieldOverride_Replacement>Replace shield effect</VisualTweaks_ShieldOverride_Replacement>
+  <VisualTweaks_ShieldOverride_ReplacementOwn>Replace</VisualTweaks_ShieldOverride_ReplacementOwn>
+  <VisualTweaks_ShieldOverride_ReplacementOwnTip>Draw this shield with the mod, using the surface, color, opacity and animations chosen below. Set here, it keeps the mod's drawing even when the shield's type or the global setting keeps the original -- unless the family's master switch on the Shields tab is off.</VisualTweaks_ShieldOverride_ReplacementOwnTip>
+  <VisualTweaks_ShieldOverride_ReplacementVanilla>Keep original</VisualTweaks_ShieldOverride_ReplacementVanilla>
+  <VisualTweaks_ShieldOverride_ReplacementVanillaTip>Leave this shield's own effect alone: it keeps whatever already draws it (vanilla's soft dome, or the effect its own mod ships), hit and break included. The rows below are kept but stop taking effect, and switching back to "Replace" restores them. This is not the "Vanilla" surface style: that one is still drawn by this mod, only made to look stock.</VisualTweaks_ShieldOverride_ReplacementVanillaTip>
+  <VisualTweaks_ShieldOverride_ReplacementVanillaNote>The selected shields keep their original effect, so the rows below do nothing. Set "Replace shield effect" back to "Replace" to bring them back.</VisualTweaks_ShieldOverride_ReplacementVanillaNote>
+  <VisualTweaks_ShieldOverride_ReplacementMixedNote>Some of the selected shields keep their original effect; those are not affected by the rows below.</VisualTweaks_ShieldOverride_ReplacementMixedNote>
   <VisualTweaks_ShieldOverride_FollowGlobal>Follow parent</VisualTweaks_ShieldOverride_FollowGlobal>
   <VisualTweaks_ShieldOverride_FollowGlobalTip>Use the layer above: this shield type's style if it sets one, otherwise the global setting on the Shields tab.</VisualTweaks_ShieldOverride_FollowGlobalTip>
   <VisualTweaks_ShieldOverride_Scope>Edit scope</VisualTweaks_ShieldOverride_Scope>

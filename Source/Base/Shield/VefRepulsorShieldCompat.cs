@@ -753,7 +753,8 @@ namespace VisualTweaks
                 || __instance == null
                 || !ShieldDomeBridge.RepulsorActive
                 || __instance.parent == null
-                || __instance.parent is Apparel)
+                || __instance.parent is Apparel
+                || !AllowReplacement(__instance))
             {
                 return true;
             }
@@ -1003,6 +1004,18 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Per-shield opt-out. A repulsor is a building, so the host is the comp's
+        /// parent and the type is that building's def — the pair the dome renderer
+        /// resolves its style from.
+        /// </summary>
+        private static bool AllowReplacement(ThingComp? comp) =>
+            comp?.parent != null
+            && ShieldStyle.ReplacementAllowed(
+                ShieldHexTarget.Large,
+                comp.parent,
+                comp.parent.def);
+
+        /// <summary>
         /// Gate for the dome-signal patch. A repulsor this mod is not drawing keeps
         /// VEF's own reactions untouched.
         /// </summary>
@@ -1012,7 +1025,8 @@ namespace VisualTweaks
                 && comp != null
                 && comp.parent != null
                 && !(comp.parent is Apparel)
-                && ShieldDomeBridge.RepulsorActive;
+                && ShieldDomeBridge.RepulsorActive
+                && AllowReplacement(comp);
         }
 
         private static void AbsorbDamagePostfix(
@@ -1085,7 +1099,7 @@ namespace VisualTweaks
                         center.z - toward.z * radius);
                 }
 
-                if (ShieldDomeBridge.RepulsorActive)
+                if (ShieldDomeBridge.RepulsorActive && AllowReplacement(__instance))
                 {
                     ShieldImpactLog.Notify(__instance, domeAngle, amount);
 
