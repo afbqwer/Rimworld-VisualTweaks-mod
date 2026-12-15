@@ -83,6 +83,20 @@ namespace VisualTweaks
                 comp.Def);
 
         /// <summary>
+        /// Whether this hediff shield is one this mod is drawing right now. The hit
+        /// flecks and the flash gate ask this so a hidden fleck never outlives a shield
+        /// that was handed back to VEF.
+        /// </summary>
+        internal static bool ShouldReplace(HediffComp? comp) =>
+            !fatal
+            && patched
+            && comp != null
+            && compType != null
+            && compType.IsInstanceOfType(comp)
+            && ShieldDomeBridge.VefHediffActive
+            && AllowReplacement(comp);
+
+        /// <summary>
         /// The hediff that owns this pawn's VEF shield, or null. The per-type style
         /// layer keys on the def of whichever hediff grants the shield; the walk is
         /// the same one <see cref="PawnHasShield"/> needs, so both share it.
@@ -326,6 +340,89 @@ namespace VisualTweaks
                 Log.Error("[Visual Tweaks] Failed to patch hediff shield PreApplyDamage: "
                     + ex);
             }
+
+            PatchPreApplyDamageFlecks(harmony, target);
+        }
+
+        /// <summary>
+        /// How many hediff absorbs are currently suppressing their hit dust.
+        ///
+        /// The other families carry this value in a Harmony <c>__state</c> local, which
+        /// is the tidier way. This method already has a <c>__state</c> — the hit
+        /// snapshot — and Harmony keeps one such local per patched method instead of one
+        /// per patch, so a second, differently typed state would be written by one
+        /// prefix and read by the other. A depth counter keeps the two independent.
+        /// </summary>
+        [ThreadStatic]
+        private static int dustScopes;
+
+        /// <summary>
+        /// The stock hediff shield's hit flecks. VEF spawns them from
+        /// <c>PreApplyDamage</c> itself, and only on a hit it actually absorbed, so the
+        /// scope wraps the whole method: dust is gated by the shared prefix, the flash
+        /// by a redirect at its own call site inside this method.
+        /// </summary>
+        private static void PatchPreApplyDamageFlecks(Harmony harmony, MethodInfo target)
+        {
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefHediffShieldCompat),
+                nameof(PreApplyDamageDustPrefix));
+            MethodInfo? finalizer = AccessTools.Method(
+                typeof(VefHediffShieldCompat),
+                nameof(PreApplyDamageDustFinalizer));
+
+            if (prefix == null || finalizer == null)
+            {
+                Log.Warning("[Visual Tweaks] Cannot scope the hediff shield's hit dust;"
+                    + " it keeps its dust puff.");
+            }
+            else
+            {
+                try
+                {
+                    harmony.Patch(
+                        target,
+                        prefix: new HarmonyMethod(prefix),
+                        finalizer: new HarmonyMethod(finalizer));
+                    VisualTweaksLog.Info("Patched VEF HediffComp_Shield.PreApplyDamage"
+                        + " (hit dust).");
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("[Visual Tweaks] Failed to scope hediff shield hit dust: "
+                        + ex);
+                }
+            }
+
+            ShieldHitFleckPatches.PatchFlash(
+                harmony,
+                target,
+                "VEF HediffComp_Shield.PreApplyDamage");
+        }
+
+        private static void PreApplyDamageDustPrefix(HediffComp __instance)
+        {
+            if (!VisualTweaksSettings.personalShieldDisableHitDust
+                || !ShouldReplace(__instance))
+            {
+                return;
+            }
+
+            dustScopes++;
+            PersonalShieldPatches.BeginAbsorbedDustScope();
+        }
+
+        private static void PreApplyDamageDustFinalizer()
+        {
+            // Guarded so a prefix that never opened a scope cannot close someone
+            // else's: the only writer of this field is the prefix above.
+            if (dustScopes <= 0)
+            {
+                return;
+            }
+
+            dustScopes--;
+            PersonalShieldPatches.EndAbsorbedDustScope();
         }
 
         private struct DamageSnapshot

@@ -416,6 +416,79 @@ namespace VisualTweaks
             {
                 Log.Error("[Visual Tweaks] Failed to patch repulsor AbsorbDamage: " + ex);
             }
+
+            // The stock hit flecks, on the same method the bearing comes from. Dust is
+            // a scoped prefix here; the flash is redirected at its call site, because
+            // FleckMaker.Static is the game's general fleck entry point.
+            PatchAbsorbDamageDust(harmony, target);
+            ShieldHitFleckPatches.PatchFlash(
+                harmony,
+                target,
+                "VEF CompShieldField.AbsorbDamage");
+        }
+
+        /// <summary>
+        /// Scopes the shared hit-dust gate around this comp's absorb call. The role
+        /// decides which switch the player used: a worn field is a personal shield, a
+        /// projector is not, and the two families do not share a dust toggle.
+        /// </summary>
+        private static void PatchAbsorbDamageDust(Harmony harmony, MethodInfo target)
+        {
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefRepulsorShieldCompat),
+                nameof(AbsorbDamageDustPrefix));
+            MethodInfo? finalizer = AccessTools.Method(
+                typeof(VefRepulsorShieldCompat),
+                nameof(AbsorbDamageDustFinalizer));
+
+            if (prefix == null || finalizer == null)
+            {
+                Log.Warning("[Visual Tweaks] Cannot scope the shield field's hit dust;"
+                    + " it keeps its dust puff.");
+                return;
+            }
+
+            try
+            {
+                harmony.Patch(
+                    target,
+                    prefix: new HarmonyMethod(prefix),
+                    finalizer: new HarmonyMethod(finalizer));
+                VisualTweaksLog.Info("Patched VEF CompShieldField.AbsorbDamage"
+                    + " (hit dust).");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[Visual Tweaks] Failed to scope shield field hit dust: " + ex);
+            }
+        }
+
+        private static void AbsorbDamageDustPrefix(
+            ThingComp __instance,
+            out bool __state)
+        {
+            __state = __instance.parent is Apparel
+                ? VisualTweaksSettings.personalShieldDisableHitDust
+                    && ShouldReplaceWorn(__instance)
+                : VisualTweaksSettings.largeShieldDisableHitDust
+                    && ShouldReplaceDome(__instance);
+
+            if (__state)
+            {
+                PersonalShieldPatches.BeginAbsorbedDustScope();
+            }
+        }
+
+        private static Exception? AbsorbDamageDustFinalizer(
+            Exception? __exception,
+            bool __state)
+        {
+            if (__state)
+            {
+                PersonalShieldPatches.EndAbsorbedDustScope();
+            }
+
+            return __exception;
         }
 
         /// <summary>
@@ -1324,6 +1397,31 @@ namespace VisualTweaks
         /// <summary>VEF's own "is this shield up" expression for both roles.</summary>
         private static bool PresentOf(ThingComp comp) =>
             activeOf!(comp) && (energyOf!(comp) > 0f || indestructibleOf!(comp));
+
+        /// <summary>
+        /// The worn role's answer to "is this mod drawing this shield right now" —
+        /// the same question the draw and the wearer's hit reaction ask. The hit
+        /// flecks and the flash gate read it so a hidden fleck never outlives a
+        /// shield that was handed back to VEF.
+        /// </summary>
+        internal static bool ShouldReplaceWorn(ThingComp? comp) =>
+            !fatal
+            && wornPatched
+            && IsWornShield(comp)
+            && ShieldDomeBridge.VefApparelActive
+            && AllowWornReplacement(comp);
+
+        /// <summary>
+        /// The building role's answer. Separate from <see cref="ShouldReplaceWorn"/>
+        /// because the two roles answer to different switches: a projection dome is a
+        /// large shield, a suit is a personal one.
+        /// </summary>
+        internal static bool ShouldReplaceDome(ThingComp? comp) =>
+            !fatal
+            && patched
+            && IsRepulsor(comp)
+            && ShieldDomeBridge.RepulsorActive
+            && AllowReplacement(comp);
 
         /// <summary>
         /// Records the bearing of the damage that may take a worn shield down. Called

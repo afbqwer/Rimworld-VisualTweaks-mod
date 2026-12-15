@@ -1380,6 +1380,17 @@ namespace VisualTweaks
                 ref VisualTweaksSettings.largeShieldDisableHitDust,
                 "VisualTweaks_ShieldDome_DisableHitDustTip".Translate());
 
+            // Repulsors are the only large shields that spawn a hit flash; vanilla
+            // interceptors do not, so the switch would have nothing to act on without
+            // VEF and is hidden in that case.
+            if (VefRepulsorShieldCompat.Available)
+            {
+                listing.CheckboxLabeled(
+                    "VisualTweaks_ShieldDome_DisableHitFlash".Translate(),
+                    ref VisualTweaksSettings.repulsorDisableHitFlash,
+                    "VisualTweaks_ShieldDome_DisableHitFlashTip".Translate());
+            }
+
             SettingsLayout.SubHeader(
                 listing,
                 "VisualTweaks_ShieldDome_BreakGroup".Translate());
@@ -1578,6 +1589,10 @@ namespace VisualTweaks
                 "VisualTweaks_ShieldDome_PersonalDisableHitDust".Translate(),
                 ref VisualTweaksSettings.personalShieldDisableHitDust,
                 "VisualTweaks_ShieldDome_PersonalDisableHitDustTip".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_ShieldDome_PersonalDisableHitFlash".Translate(),
+                ref VisualTweaksSettings.personalShieldDisableHitFlash,
+                "VisualTweaks_ShieldDome_PersonalDisableHitFlashTip".Translate());
 
             PersonalShieldHitStyle hitStyle =
                 VisualTweaksSettings.personalShieldHitStyle;

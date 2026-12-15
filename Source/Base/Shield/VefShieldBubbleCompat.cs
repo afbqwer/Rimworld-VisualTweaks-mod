@@ -174,6 +174,18 @@ namespace VisualTweaks
                 comp.parent.def);
         }
 
+        /// <summary>
+        /// Whether this comp's bubble is one this mod is drawing right now. The hit
+        /// flecks and the flash gate both ask this, so hiding a fleck always agrees
+        /// with whether the surface above it is ours.
+        /// </summary>
+        internal static bool ShouldReplace(ThingComp? comp) =>
+            !fatal
+            && patched
+            && IsShieldBubble(comp)
+            && ShieldDomeBridge.VefBubbleActive
+            && AllowReplacement(comp);
+
         internal static void Apply(Harmony harmony)
         {
             try
@@ -202,6 +214,7 @@ namespace VisualTweaks
                     nameof(CompDrawWornExtrasPrefix),
                     "worn shield bubble");
                 PatchAbsorbDamage(harmony);
+                PatchAbsorbedDamageFlecks(harmony);
             }
             catch (Exception ex)
             {
@@ -424,6 +437,90 @@ namespace VisualTweaks
                 Log.Error("[Visual Tweaks] Failed to patch bubble AbsorbingDamage: "
                     + ex);
             }
+        }
+
+        /// <summary>
+        /// The stock bubble's hit dust and flash live in the private
+        /// <c>AbsorbedDamage</c>, the same shape vanilla's belt uses: only an absorbed,
+        /// non-breaking hit reaches it, so scoping on it leaves the break burst and
+        /// every other fleck in the game alone.
+        ///
+        /// The dust is a prefix and a finalizer around the call, read by the shared
+        /// <c>ThrowDustPuff</c> gate. The flash is not a prefix — it is redirected at
+        /// the call site inside this method, because <c>FleckMaker.Static</c> is the
+        /// game's general fleck entry point and must not carry a prefix.
+        /// </summary>
+        private static void PatchAbsorbedDamageFlecks(Harmony harmony)
+        {
+            Type? type = compType;
+            if (type == null)
+            {
+                return;
+            }
+
+            MethodInfo? target = AccessTools.Method(
+                type,
+                "AbsorbedDamage",
+                new[] { typeof(DamageInfo) });
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefShieldBubbleCompat),
+                nameof(AbsorbedDamageDustPrefix));
+            MethodInfo? finalizer = AccessTools.Method(
+                typeof(VefShieldBubbleCompat),
+                nameof(AbsorbedDamageDustFinalizer));
+
+            if (target == null || prefix == null || finalizer == null)
+            {
+                Log.Warning("[Visual Tweaks] Cannot patch VEF CompShieldBubble."
+                    + "AbsorbedDamage; its hit dust cannot be switched off.");
+            }
+            else
+            {
+                try
+                {
+                    harmony.Patch(
+                        target,
+                        prefix: new HarmonyMethod(prefix),
+                        finalizer: new HarmonyMethod(finalizer));
+                    VisualTweaksLog.Info("Patched VEF CompShieldBubble.AbsorbedDamage"
+                        + " (hit dust).");
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("[Visual Tweaks] Failed to patch bubble AbsorbedDamage: "
+                        + ex);
+                }
+            }
+
+            ShieldHitFleckPatches.PatchFlash(
+                harmony,
+                target,
+                "VEF CompShieldBubble.AbsorbedDamage");
+        }
+
+        private static void AbsorbedDamageDustPrefix(
+            ThingComp __instance,
+            out bool __state)
+        {
+            __state = VisualTweaksSettings.personalShieldDisableHitDust
+                && ShouldReplace(__instance);
+
+            if (__state)
+            {
+                PersonalShieldPatches.BeginAbsorbedDustScope();
+            }
+        }
+
+        private static Exception? AbsorbedDamageDustFinalizer(
+            Exception? __exception,
+            bool __state)
+        {
+            if (__state)
+            {
+                PersonalShieldPatches.EndAbsorbedDustScope();
+            }
+
+            return __exception;
         }
 
         private struct DamageSnapshot

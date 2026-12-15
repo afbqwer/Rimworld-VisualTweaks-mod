@@ -735,6 +735,13 @@ namespace VisualTweaks
         // removed; the sound and flash, and every other dust puff in the game, stay.
         public static bool largeShieldDisableHitDust = true;
 
+        // The other half of the same hit feedback. VEF's repulsor is the only large
+        // shield that spawns an ExplosionFlash on absorb; vanilla interceptors have
+        // none. Its own switch rather than a share of the dust one, because a bright
+        // flash and a puff of dust read very differently on a dome — one marks the
+        // hit, the other buries it.
+        public static bool repulsorDisableHitFlash = true;
+
         // Which surface the replacement dome draws. Crisp is the original analytic
         // ring; Hex is the spherical panel shell; Vanilla reproduces the matching
         // stock texture — the narrow ForceField ring on a dome, the broader
@@ -1045,6 +1052,16 @@ namespace VisualTweaks
         // off by default. Only AbsorbedDamage's dust is affected: the break burst and
         // every other dust puff in the game are untouched.
         public static bool personalShieldDisableHitDust = true;
+
+        // The flash that comes with every absorb: ExplosionFlash, the stock white burst
+        // at the impact point. It is the brightest thing on a hit and it lands on top of
+        // the surface this mod just drew, so it is off by default for the same reason
+        // the dust is. Applies to every personal family — belts, VEF bubbles, VEF worn
+        // fields and VEF hediff shields — because they all draw the same stock fleck.
+        //
+        // Removal is per call site, not a prefix: FleckMaker.Static is the game's
+        // general fleck entry point and must keep its cost.
+        public static bool personalShieldDisableHitFlash = true;
 
         // Amplitude of the vanilla-style push. Only the Jitter effect uses it.
         public const float MinPersonalShieldJitterDistance = 0f;
@@ -1466,6 +1483,10 @@ namespace VisualTweaks
                 ref largeShieldDisableHitDust,
                 "largeShieldDisableHitDust",
                 true);
+            Scribe_Values.Look(
+                ref repulsorDisableHitFlash,
+                "repulsorDisableHitFlash",
+                true);
 
             Scribe_Values.Look(
                 ref shieldDomeStyle,
@@ -1653,6 +1674,10 @@ namespace VisualTweaks
             Scribe_Values.Look(
                 ref personalShieldDisableHitDust,
                 "personalShieldDisableHitDust",
+                true);
+            Scribe_Values.Look(
+                ref personalShieldDisableHitFlash,
+                "personalShieldDisableHitFlash",
                 true);
             Scribe_Values.Look(
                 ref personalShieldJitterDistance,

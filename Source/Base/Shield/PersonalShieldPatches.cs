@@ -221,6 +221,14 @@ namespace VisualTweaks
             // future version calls.
             PatchDustOverload(harmony, typeof(Vector3), dustPrefix);
             PatchDustOverload(harmony, typeof(IntVec3), dustPrefix);
+
+            // The flash is the same call, in the same method, removed the other way:
+            // a prefix on FleckMaker.Static would be paid by every fleck in the game,
+            // so this one is redirected at its call site instead.
+            ShieldHitFleckPatches.PatchFlash(
+                harmony,
+                absorbed,
+                "CompShield.AbsorbedDamage");
         }
 
         private static void PatchDustOverload(
@@ -259,33 +267,66 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// True only for the duration of vanilla's <c>AbsorbedDamage</c> when the
-        /// player turned hit dust off. Read by the <c>ThrowDustPuff</c> prefix; the
-        /// game runs this logic on the main thread, and the finalizer above clears it
-        /// even when the original throws.
+        /// How many absorb calls are currently suppressing their hit dust. A count
+        /// rather than a flag because four families now scope the same
+        /// <c>FleckMaker.ThrowDustPuff</c> — vanilla belts, VEF bubbles, VEF suits and
+        /// VEF hediff shields — and one prefix failing to pop must not leave the next
+        /// family's dust switched off for the rest of the session.
         /// </summary>
-        private static bool suppressAbsorbedDust;
+        private static int absorbedDustScopes;
 
-        private static void AbsorbedDamagePrefix(CompShield __instance)
+        internal static void BeginAbsorbedDustScope()
+        {
+            absorbedDustScopes++;
+        }
+
+        internal static void EndAbsorbedDustScope()
+        {
+            if (absorbedDustScopes > 0)
+            {
+                absorbedDustScopes--;
+            }
+        }
+
+        /// <summary>
+        /// True only for the duration of an absorb call on a shield this mod draws.
+        /// Read by the <c>ThrowDustPuff</c> prefix; the game runs this logic on the
+        /// main thread, and every family's finalizer pops its own scope even when the
+        /// original throws.
+        /// </summary>
+        private static bool SuppressAbsorbedDust => absorbedDustScopes > 0;
+
+        private static void AbsorbedDamagePrefix(CompShield __instance, out bool __state)
         {
             // Only while this mod is the one drawing the belt: the replacement being
             // off, or a draw failure that latched fatal, hands the whole presentation
             // — dust included — back to vanilla instead of leaving one hidden visual
             // change behind.
-            suppressAbsorbedDust = !fatal
+            __state = !fatal
                 && VisualTweaksSettings.personalShieldDisableHitDust
                 && ShieldDomeBridge.ShouldReplace(__instance);
+
+            if (__state)
+            {
+                BeginAbsorbedDustScope();
+            }
         }
 
-        private static Exception? AbsorbedDamageFinalizer(Exception? __exception)
+        private static Exception? AbsorbedDamageFinalizer(
+            Exception? __exception,
+            bool __state)
         {
-            suppressAbsorbedDust = false;
+            if (__state)
+            {
+                EndAbsorbedDustScope();
+            }
+
             return __exception;
         }
 
         private static bool ThrowDustPuffPrefix()
         {
-            return !suppressAbsorbedDust;
+            return !SuppressAbsorbedDust;
         }
 
         /// <summary>
