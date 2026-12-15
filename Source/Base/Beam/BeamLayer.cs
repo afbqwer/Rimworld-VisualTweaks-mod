@@ -48,8 +48,10 @@ namespace VisualTweaks
             // live slider change widens the quad together with the glow.
             ComputeGeometry(
                 VisualTweaksSettings.beamHaloWidth,
+                BeamRenderer.FlareWidth,
                 VisualTweaksSettings.beamMuzzleSize,
                 VisualTweaksSettings.beamImpactSize,
+                BeamRenderer.ArcSize,
                 out float quadW,
                 out float pad);
 
@@ -59,6 +61,9 @@ namespace VisualTweaks
             // the length carries a pad at each end for the muzzle/impact glow.
             Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+            Vector3 forward = rotationQuat * Vector3.forward;
+            float dirX = forward.x;
+            float dirZ = forward.z;
             Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
             Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
 
@@ -85,6 +90,8 @@ namespace VisualTweaks
                 beam.QuadWidth = quadW;
                 beam.Pad = pad;
                 beam.Intensity = VisualTweaksSettings.beamIntensity;
+                beam.DirX = dirX;
+                beam.DirZ = dirZ;
                 beam.Matrix = matrix;
                 beams[mote] = beam;
                 return;
@@ -119,6 +126,8 @@ namespace VisualTweaks
                 InvLife = 1f / life,
                 Intensity = VisualTweaksSettings.beamIntensity,
                 Seed = Rand.Value,
+                DirX = dirX,
+                DirZ = dirZ,
                 Matrix = matrix,
                 StartTick = startTick,
                 StartRealtime = Time.realtimeSinceStartup,
@@ -129,22 +138,36 @@ namespace VisualTweaks
         /// <summary>
         /// Auto-fit of the quad from the visible radii, identical to
         /// computeGeometry() in Tools/BeamPreview.html:
-        ///   lateral: halo + outer bloom tail, impact bloom, wide muzzle lobe
-        ///   along:   pad beyond the muzzle (radial glow) and beyond the target
-        /// The +0.10 / +0.12 guard bands keep the shader's soft edge fade on the
+        ///   lateral: flared halo + outer bloom tail, impact bloom, wide muzzle lobe,
+        ///            the impact cross flash arms
+        ///   along:   pad beyond the muzzle (radial glow), beyond the target
+        ///            (radial glow + cross flash), and the soft halo wrap past
+        ///            both ends
+        /// At the muzzle the flare widens the halo by (1 + flareWidth * 0.85);
+        /// that flared halo is the widest lateral glow, and the shader lets the
+        /// halo / bloom fade past both beam ends over ~1.9 local haloW, so the
+        /// pad has to cover that fade too. The impact cross flash is world-axis
+        /// aligned, so its arm length (arcSize * 2.2) has to fit both axes. The
+        /// +0.10 / +0.12 guard bands keep the shader's soft edge fade on the
         /// extreme tails instead of visible glow.
         /// </summary>
         internal static void ComputeGeometry(
             float haloW,
+            float flareWidth,
             float muzzleSize,
             float impactSize,
+            float arcSize,
             out float quadW,
             out float pad)
         {
+            float effHalo = haloW * (1f + flareWidth * 0.85f);
+            float arcExt = arcSize * 2.2f;
             float halfW = Mathf.Max(
-                Mathf.Max(haloW * 4.6f, impactSize * 2.6f),
-                muzzleSize * 3.0f) + 0.10f;
-            pad = Mathf.Max(impactSize * 2.9f, muzzleSize * 3.0f) + 0.12f;
+                Mathf.Max(effHalo * 4.6f, impactSize * 2.6f),
+                Mathf.Max(muzzleSize * 3.0f, arcExt)) + 0.10f;
+            pad = Mathf.Max(
+                Mathf.Max(impactSize * 2.9f, muzzleSize * 3.0f),
+                Mathf.Max(effHalo * 2.0f, arcExt)) + 0.12f;
             quadW = halfW * 2f;
         }
 
@@ -260,6 +283,12 @@ namespace VisualTweaks
         public float InvLife;
         public float Intensity;
         public float Seed;
+
+        // World-space unit direction (x, z) from muzzle to target, read from the
+        // quad's local +Z: the fragment shader converts its beam-local offset
+        // from the impact point back to world axes for the world-aligned cross.
+        public float DirX;
+        public float DirZ;
 
         public Matrix4x4 Matrix;
 

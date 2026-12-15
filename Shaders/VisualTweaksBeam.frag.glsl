@@ -24,6 +24,8 @@
 // Per-shot data arrives through the vertex stage:
 //   vBeamB  length (cells), seed, t (0..1), age (seconds)
 //   vBeamC  intensity, quad width (cells), pad (cells), unused
+//   vBeamD  world direction (dir.x, dir.z), unused, unused — for the world-axis
+//           aligned impact cross flash
 //
 // Material constants (shared by every shot, set from VisualTweaksSettings):
 //   _Shape      core width, halo width, modulation, energy frequency
@@ -31,11 +33,12 @@
 //   _TimeK      decay power, flash boost, unused, unused
 //   _Gain       core gain, halo gain, muzzle gain, impact gain
 //   _Ends       muzzle radius, impact radius, flare length, flare width
+//   _Arc        impact cross radius, arm width, flicker, gain (pulse constants)
 //   _CoreColor  white-hot core colour
 //   _HaloColor  coloured halo colour
 //
-// _BeamB / _BeamC are only read by the non-instanced fallback path in the
-// vertex shader; the declarations must stay in sync between stages.
+// _BeamB / _BeamC / _BeamD are only read by the non-instanced fallback path in
+// the vertex shader; the declarations must stay in sync between stages.
 //
 // Output is additive (the ShaderDef uses queue 3179, above vanilla's multiply
 // shadows and fog of war, below darkness): rgb carries the light, alpha 1 keeps
@@ -53,6 +56,7 @@ layout(std430, set = 2, binding = 3) readonly buffer _BeamParams
 layout(location = 0) in vec2 vUv;
 layout(location = 1) in vec4 vBeamB;
 layout(location = 2) in vec4 vBeamC;
+layout(location = 3) in vec4 vBeamD;
 
 layout(location = 0) out vec4 outColor;
 
@@ -60,11 +64,13 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
 {
     vec4 _BeamB;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _BeamC;     // @default = vec4(1.0, 1.97, 1.11, 0.0)
+    vec4 _BeamD;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _Shape;     // @default = vec4(0.04, 0.18, 0.35, 0.9)
     vec4 _Flow;      // @default = vec4(5.0, 3.0, 2.5, 0.35)
     vec4 _TimeK;     // @default = vec4(1.8, 0.9, 0.0, 0.0)
     vec4 _Gain;      // @default = vec4(1.6, 1.0, 1.0, 1.0)
     vec4 _Ends;      // @default = vec4(0.24, 0.34, 0.65, 1.1)
+    vec4 _Arc;       // @default = vec4(0.42, 0.032, 0.25, 1.2)
     vec4 _CoreColor; // @default = vec4(0.90, 0.98, 1.0, 1.0)
     vec4 _HaloColor; // @default = vec4(0.14, 0.55, 1.0, 1.0)
 } u;
@@ -157,17 +163,26 @@ void main()
     float halo = exp(-(lateral * lateral) / max(haloW * haloW, 1e-7));
     float bloom = exp(-(lateral * lateral) / max(haloW * haloW * 4.5, 1e-7));
 
-    // Body exists only between muzzle (along 0) and target (along length); the
-    // pad regions are reserved for the muzzle / impact glow.
-    float span = smoothstep(0.0, 0.02, along)
-               * (1.0 - smoothstep(lengthT - 0.02, lengthT, along));
-    float body = span * env * emerge;
+    // Core lives only between muzzle (along 0) and target (along length). The
+    // wide halo / bloom wraps softly past both ends over ~1.9 haloW.
+    // The core ends with a tiny rounded tip just past the target (~0.22
+    // impactSize, about 0.075 cells) instead of a blunt 0.02-cell cut. The
+    // impact flare decays faster than the beam body, so late in the shot that
+    // cut was fully exposed; a short tip is enough to round it off.
+    float coreTail = max(u._Ends.y * 0.22, 0.05);
+    float spanCore = smoothstep(0.0, 0.02, along)
+                   * (1.0 - smoothstep(lengthT - 0.02, lengthT + coreTail, along));
+    float wideFade = max(haloW * 1.9, 0.1);
+    float spanWide = smoothstep(-wideFade, 0.0, along)
+                   * (1.0 - smoothstep(lengthT, lengthT + wideFade, along));
+    float bodyCore = spanCore * env * emerge;
+    float bodyWide = spanWide * env;
 
     vec3 col = vec3(0.0);
     col += u._CoreColor.rgb * (core * 0.85 + hot * 0.90) * u._Gain.x
-         * bodyEnergy * energy * body;
+         * bodyEnergy * energy * bodyCore;
     col += u._HaloColor.rgb * (halo + bloom * 0.28) * u._Gain.y
-         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * body;
+         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
 
     // ---- muzzle flash: brief radial bloom at the emitter --------------------
     float mR = max(u._Ends.x, 0.02);
@@ -180,19 +195,33 @@ void main()
     col += u._HaloColor.rgb * (muzzle * 0.70 + muzzleWide * 0.35) * u._Gain.z;
     col += u._CoreColor.rgb * muzzleCore * 1.15 * u._Gain.z;
 
-    // ---- impact flare: cross flare + hot core at the target -----------------
+    // ---- impact flare: radial glow + world-aligned white cross flash ---------
+    // The cross arms follow the world axes (map X / Z = screen horizontal /
+    // vertical), not the beam direction: no matter where the beam points the
+    // "+" stays upright. vBeamD carries the beam's world direction, so the
+    // beam-local offset from the impact point is converted back to world xz.
     float impactT = attack * pow(max(1.0 - t, 0.0), 2.2);
     float iR = max(u._Ends.y, 0.04) * (0.90 + 0.35 * t);
     vec2 irel = vec2(along - lengthT, lateral);
     float id2 = dot(irel, irel);
     float impact = exp(-id2 / (iR * iR));
     float impactCore = exp(-id2 / (iR * iR * 0.12));
-    float flareX = exp(-(lateral * lateral) / max(iR * iR * 0.03, 1e-5))
-                 * exp(-abs(along - lengthT) / (iR * 1.6));
-    float flareY = exp(-((along - lengthT) * (along - lengthT)) / max(iR * iR * 0.03, 1e-5))
-                 * exp(-abs(lateral) / (iR * 1.1));
-    col += u._HaloColor.rgb * (impact + flareX * 0.55 + flareY * 0.35) * impactT * u._Gain.w;
+    col += u._HaloColor.rgb * impact * impactT * u._Gain.w;
     col += u._CoreColor.rgb * impactCore * impactT * 1.25 * u._Gain.w;
+
+    vec2 wdir = vBeamD.xy;
+    vec2 wperp = vec2(-wdir.y, wdir.x);
+    vec2 hw = irel.x * wdir + irel.y * wperp;
+    float hx2 = hw.x * hw.x;
+    float hz2 = hw.y * hw.y;
+    float aR = max(u._Arc.x, 0.02);
+    float aW = max(u._Arc.y, 0.004);
+    float flick = 1.0 + (vnoise1(age * 26.0 + seed * 37.0) - 0.5) * 2.0 * u._Arc.z;
+    float arcCore = exp(-(hx2 + hz2) / (aR * aR * 0.06));
+    float crossH = exp(-hz2 / (aW * aW)) * exp(-hx2 / (aR * aR * 0.55));
+    float crossV = exp(-hx2 / (aW * aW)) * exp(-hz2 / (aR * aR * 0.55));
+    float arc = (arcCore * 1.25 + (crossH + crossV) * 0.85) * flick * u._Arc.w;
+    col += vec3(1.00, 0.98, 0.94) * arc * env * u._Gain.w;
 
     outColor = vec4(clamp(col * gain, 0.0, 1.0), 1.0);
 }

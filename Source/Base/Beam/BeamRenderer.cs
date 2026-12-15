@@ -16,7 +16,7 @@ namespace VisualTweaks
     /// rides in the instance matrix and the animated values travel through a
     /// per-instance storage buffer. Below the threshold the renderer keeps one
     /// cheap DrawMesh per beam. Same two-path structure as the spark renderer,
-    /// with two vec4 per instance.
+    /// with three vec4 per instance.
     ///
     /// Geometry: one 1x1 plane10 stretched by the instance matrix to
     /// (quad width, 1, beam length + 2 * pad), local +Z along the beam. The
@@ -61,15 +61,25 @@ namespace VisualTweaks
         private const float MuzzleGain = 1f;
         private const float ImpactGain = 1f;
         private const float FlareLen = 0.65f;
-        private const float FlareWidth = 1.1f;
+        internal const float FlareWidth = 1.1f;
+
+        // White world-axis-aligned cross flash at the impact point (preview
+        // defaults from Tools/BeamPreview.html). The cross arms follow the map
+        // axes, not the beam; ArcSize also feeds the quad auto-fit.
+        internal const float ArcSize = 0.42f;
+        internal const float ArcWidth = 0.032f;
+        internal const float ArcFlicker = 0.25f;
+        internal const float ArcGain = 1.2f;
 
         private static readonly int BeamBId = Shader.PropertyToID("_BeamB");
         private static readonly int BeamCId = Shader.PropertyToID("_BeamC");
+        private static readonly int BeamDId = Shader.PropertyToID("_BeamD");
         private static readonly int ShapeId = Shader.PropertyToID("_Shape");
         private static readonly int FlowId = Shader.PropertyToID("_Flow");
         private static readonly int TimeKId = Shader.PropertyToID("_TimeK");
         private static readonly int GainId = Shader.PropertyToID("_Gain");
         private static readonly int EndsId = Shader.PropertyToID("_Ends");
+        private static readonly int ArcId = Shader.PropertyToID("_Arc");
         private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
         private static readonly int HaloColorId = Shader.PropertyToID("_HaloColor");
         private static readonly int BeamParamsId = Shader.PropertyToID("_BeamParams");
@@ -79,8 +89,9 @@ namespace VisualTweaks
         // capacity (no per-frame allocation once warmed up).
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
-        // Two vec4 per beam, matching _BeamParams in the shaders:
-        //   (length, seed, t, age), (intensity, quadW, pad, unused)
+        // Three vec4 per beam, matching _BeamParams in the shaders:
+        //   (length, seed, t, age), (intensity, quadW, pad, unused),
+        //   (dir.x, dir.z, 0, 0)   -- world direction for the world-axis cross
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
@@ -88,7 +99,7 @@ namespace VisualTweaks
 
         // Small-count path. The engine copies this span straight into its
         // property arena, with no MaterialPropertyBlock dictionary in between.
-        private readonly DrawProperty[] drawProperties = new DrawProperty[2];
+        private readonly DrawProperty[] drawProperties = new DrawProperty[3];
 
         private Material? material;
         private ComputeBuffer? paramsBuffer;
@@ -125,8 +136,8 @@ namespace VisualTweaks
                 float t = Mathf.Clamp01(age * beam.InvLife);
 
                 instanceMatrices.Add(beam.Matrix);
-                int p = count * 2;
-                EnsureParamsCapacity(p + 2);
+                int p = count * 3;
+                EnsureParamsCapacity(p + 3);
                 instanceParams[p] = new NVector4(
                     beam.Length,
                     beam.Seed,
@@ -136,6 +147,11 @@ namespace VisualTweaks
                     beam.Intensity,
                     beam.QuadWidth,
                     beam.Pad,
+                    0f);
+                instanceParams[p + 2] = new NVector4(
+                    beam.DirX,
+                    beam.DirZ,
+                    0f,
                     0f);
                 count++;
             }
@@ -163,9 +179,10 @@ namespace VisualTweaks
         {
             for (int i = 0; i < count; i++)
             {
-                int p = i * 2;
+                int p = i * 3;
                 drawProperties[0] = DrawProperty.Vector(BeamBId, instanceParams[p]);
                 drawProperties[1] = DrawProperty.Vector(BeamCId, instanceParams[p + 1]);
+                drawProperties[2] = DrawProperty.Vector(BeamDId, instanceParams[p + 2]);
 
                 Graphics.DrawMesh(
                     MeshPool.plane10,
@@ -196,7 +213,7 @@ namespace VisualTweaks
 
         private void DrawInstanced(int count, Material material)
         {
-            int needed = count * 2;
+            int needed = count * 3;
             if (paramsBuffer == null || paramsBufferCapacity < needed)
             {
                 // Grow on demand; only the used prefix is written each frame.
@@ -248,6 +265,7 @@ namespace VisualTweaks
             material.SetVector(TimeKId, new Vector4(DecayPow, FlashBoost, 0f, 0f));
             material.SetVector(GainId, new Vector4(CoreGain, HaloGain, MuzzleGain, ImpactGain));
             material.SetVector(EndsId, new Vector4(muzzle, impact, FlareLen, FlareWidth));
+            material.SetVector(ArcId, new Vector4(ArcSize, ArcWidth, ArcFlicker, ArcGain));
 
             Palette(VisualTweaksSettings.beamPalette, out Color core, out Color halo);
             material.SetVector(CoreColorId, new Vector4(core.r, core.g, core.b, 1f));

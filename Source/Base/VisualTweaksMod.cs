@@ -811,6 +811,8 @@ namespace VisualTweaks
 
             DoBeamSection(listing);
 
+            DoGraserBeamSection(listing);
+
             SettingsLayout.Finish(listing);
         }
 
@@ -1039,6 +1041,113 @@ namespace VisualTweaks
             {
                 VisualTweaksSettings.beamPalette = (BeamPalette)picked;
             }
+        }
+
+        /// <summary>
+        /// Procedural sweeping-beam visual for the Beam Graser (Mote_GraserBeamBase).
+        /// Completely separate from the Beam Repeater section above: the sweep has
+        /// its own lifecycle (driven by Mote.Alpha), colour scheme (the Mote's real
+        /// colour as core, halo hue derived from it), welding-arc flash and ground
+        /// heat marks, so each beam can be replaced or tuned without touching the
+        /// other.
+        /// </summary>
+        private static void DoGraserBeamSection(Listing_Standard listing)
+        {
+            SettingsLayout.Header(listing, "VisualTweaks_Graser_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Graser_Enable".Translate(),
+                ref VisualTweaksSettings.graserBeamEnabled,
+                "VisualTweaks_Graser_EnableTip".Translate());
+
+            if (!GraserBeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Graser_ShaderMissing".Translate());
+            }
+
+            VisualTweaksSettings.graserIntensity = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_Intensity".Translate(),
+                VisualTweaksSettings.graserIntensity,
+                VisualTweaksSettings.MinGraserIntensity,
+                VisualTweaksSettings.MaxGraserIntensity,
+                "VisualTweaks_Graser_IntensityTip".Translate());
+            VisualTweaksSettings.graserCoreWidth = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_CoreWidth".Translate(),
+                VisualTweaksSettings.graserCoreWidth,
+                VisualTweaksSettings.MinGraserCoreWidth,
+                VisualTweaksSettings.MaxGraserCoreWidth,
+                "VisualTweaks_Graser_CoreWidthTip".Translate(),
+                step: 0.002f,
+                valueText: VisualTweaksSettings.graserCoreWidth.ToString("0.000"));
+            VisualTweaksSettings.graserSheathWidth = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_SheathWidth".Translate(),
+                VisualTweaksSettings.graserSheathWidth,
+                VisualTweaksSettings.MinGraserSheathWidth,
+                VisualTweaksSettings.MaxGraserSheathWidth,
+                "VisualTweaks_Graser_SheathWidthTip".Translate(),
+                step: 0.005f,
+                valueText: VisualTweaksSettings.graserSheathWidth.ToString("0.000"));
+            VisualTweaksSettings.graserHaloWidth = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_HaloWidth".Translate(),
+                VisualTweaksSettings.graserHaloWidth,
+                VisualTweaksSettings.MinGraserHaloWidth,
+                VisualTweaksSettings.MaxGraserHaloWidth,
+                "VisualTweaks_Graser_HaloWidthTip".Translate());
+            VisualTweaksSettings.graserMuzzleSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_MuzzleSize".Translate(),
+                VisualTweaksSettings.graserMuzzleSize,
+                VisualTweaksSettings.MinGraserMuzzleSize,
+                VisualTweaksSettings.MaxGraserMuzzleSize,
+                "VisualTweaks_Graser_MuzzleSizeTip".Translate());
+            VisualTweaksSettings.graserImpactSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_ImpactSize".Translate(),
+                VisualTweaksSettings.graserImpactSize,
+                VisualTweaksSettings.MinGraserImpactSize,
+                VisualTweaksSettings.MaxGraserImpactSize,
+                "VisualTweaks_Graser_ImpactSizeTip".Translate());
+
+            SettingsLayout.SubHeader(listing, "VisualTweaks_Graser_SubHeat".Translate());
+
+            VisualTweaksSettings.graserArcSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_ArcSize".Translate(),
+                VisualTweaksSettings.graserArcSize,
+                VisualTweaksSettings.MinGraserArcSize,
+                VisualTweaksSettings.MaxGraserArcSize,
+                "VisualTweaks_Graser_ArcSizeTip".Translate());
+            VisualTweaksSettings.graserArcGain = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_ArcGain".Translate(),
+                VisualTweaksSettings.graserArcGain,
+                VisualTweaksSettings.MinGraserArcGain,
+                VisualTweaksSettings.MaxGraserArcGain,
+                "VisualTweaks_Graser_ArcGainTip".Translate());
+            VisualTweaksSettings.graserHeatSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_HeatSize".Translate(),
+                VisualTweaksSettings.graserHeatSize,
+                VisualTweaksSettings.MinGraserHeatSize,
+                VisualTweaksSettings.MaxGraserHeatSize,
+                "VisualTweaks_Graser_HeatSizeTip".Translate());
+            VisualTweaksSettings.graserHeatCool = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_HeatCool".Translate(),
+                VisualTweaksSettings.graserHeatCool,
+                VisualTweaksSettings.MinGraserHeatCool,
+                VisualTweaksSettings.MaxGraserHeatCool,
+                "VisualTweaks_Graser_HeatCoolTip".Translate());
+            VisualTweaksSettings.graserHeatGain = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Graser_HeatGain".Translate(),
+                VisualTweaksSettings.graserHeatGain,
+                VisualTweaksSettings.MinGraserHeatGain,
+                VisualTweaksSettings.MaxGraserHeatGain,
+                "VisualTweaks_Graser_HeatGainTip".Translate());
         }
 
         /// <summary>

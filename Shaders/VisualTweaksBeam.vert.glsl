@@ -5,9 +5,9 @@
 // Mirrors the spark / building-impact layout: the instance matrix carries the
 // world transform — quad width x 1 x (length + 2 * pad), with local +Z
 // pointing from the muzzle anchor to the target — and the per-shot parameters
-// ride in the _BeamParams storage buffer (two vec4 per instance, written by
+// ride in the _BeamParams storage buffer (three vec4 per instance, written by
 // BeamRenderer). The non-instanced variant is kept for the small-count path
-// and reads the _BeamB / _BeamC material uniforms instead.
+// and reads the _BeamB / _BeamC / _BeamD material uniforms instead.
 //
 // The storage buffer is declared in the fragment shader as well even though it
 // does not read it: Waylith builds the material descriptor set from the
@@ -31,6 +31,7 @@ layout(push_constant) uniform Push { mat4 modelMatrix; } push;
 layout(location = 0) out vec2 vUv;
 layout(location = 1) out vec4 vBeamB;  // length (cells), seed, t (0..1), age (seconds)
 layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), unused
+layout(location = 3) out vec4 vBeamD;  // world direction x, z (unit), unused, unused
 
 layout(set = 0, binding = 0) uniform VertexUniforms
 {
@@ -43,11 +44,13 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
 {
     vec4 _BeamB;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _BeamC;     // @default = vec4(1.0, 1.97, 1.11, 0.0)
+    vec4 _BeamD;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _Shape;     // @default = vec4(0.04, 0.18, 0.35, 0.9)
     vec4 _Flow;      // @default = vec4(5.0, 3.0, 2.5, 0.35)
     vec4 _TimeK;     // @default = vec4(1.8, 0.9, 0.0, 0.0)
     vec4 _Gain;      // @default = vec4(1.6, 1.0, 1.0, 1.0)
     vec4 _Ends;      // @default = vec4(0.24, 0.34, 0.65, 1.1)
+    vec4 _Arc;       // @default = vec4(0.42, 0.032, 0.25, 1.2)
     vec4 _CoreColor; // @default = vec4(0.90, 0.98, 1.0, 1.0)
     vec4 _HaloColor; // @default = vec4(0.14, 0.55, 1.0, 1.0)
 } u;
@@ -56,12 +59,14 @@ void main()
 {
 #ifdef INSTANCED
     vec4 world = instanceTransforms[gl_InstanceIndex] * vec4(inPosition, 1.0);
-    vBeamB = beamParams[gl_InstanceIndex * 2];
-    vBeamC = beamParams[gl_InstanceIndex * 2 + 1];
+    vBeamB = beamParams[gl_InstanceIndex * 3];
+    vBeamC = beamParams[gl_InstanceIndex * 3 + 1];
+    vBeamD = beamParams[gl_InstanceIndex * 3 + 2];
 #else
     vec4 world = push.modelMatrix * vec4(inPosition, 1.0);
     vBeamB = u._BeamB;
     vBeamC = u._BeamC;
+    vBeamD = u._BeamD;
 #endif
 
     gl_Position = uVertex.ViewProj * world;

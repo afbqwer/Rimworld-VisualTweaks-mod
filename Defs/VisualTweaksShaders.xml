@@ -307,6 +307,52 @@
   </ShaderDef>
 
   <!--
+    Sweeping beam (Beam Graser / Mote_GraserBeamBase), fully procedural: smooth
+    plasma flow, coloured core, hue-following halo, muzzle / sweep-head glow,
+    world-axis-aligned white welding-arc cross flash. No texture is sampled and
+    no scene grab is needed. Same late queue as the pulse beam (3179, shared
+    with the vacuum leak and shockwave band): above vanilla's multiply sun
+    shadows and fog of war, below darkness. One auto-fitted quad per sweep.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaksGraserBeam</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaksGraserBeam.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaksGraserBeam.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3179</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+
+  <!--
+    Residual ground heat marks deposited along a Graser sweep, fully procedural
+    cooling embers (2D value noise, no texture). Same late queue 3179 as the
+    beam, but drawn at a floor altitude below filth / buildings / pawns so the
+    map mesh occludes it like any other ground decal while shadows stay below.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaksGraserHeat</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaksGraserHeat.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaksGraserHeat.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3179</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+
+  <!--
     Building-impact debris and dust, fully procedural: chips are rotating box
     SDFs, smoke is hash-based fbm noise — no texture is sampled and no scene
     grab is needed.

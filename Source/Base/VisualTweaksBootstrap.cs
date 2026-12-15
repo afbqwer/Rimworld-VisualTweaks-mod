@@ -20,6 +20,7 @@ namespace VisualTweaks
                 MechSparkBridge.Initialize();
                 BuildingImpactBridge.Initialize();
                 BeamBridge.Initialize();
+                GraserBeamBridge.Initialize();
 
                 int culledDefsFixed = ShieldCullFix.Apply();
 
@@ -73,6 +74,8 @@ namespace VisualTweaks
                     + (BuildingImpactBridge.ShaderReady ? "ready" : "disabled")
                     + ", procedural beams "
                     + (BeamBridge.ShaderReady ? "ready" : "disabled")
+                    + ", procedural Graser beam "
+                    + (GraserBeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", off-screen shield culling fixed on "
                     + culledDefsFixed + " def(s)).");
             }

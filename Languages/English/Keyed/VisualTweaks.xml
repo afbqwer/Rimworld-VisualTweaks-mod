@@ -149,10 +149,10 @@
   <VisualTweaks_BuildingImpact_MinDamage>Minimum damage to trigger</VisualTweaks_BuildingImpact_MinDamage>
   <VisualTweaks_BuildingImpact_MinDamageTip>Hits dealing less damage than this are ignored, so small-arms chip damage can be filtered out. A blow that destroys the building always bursts regardless. Range 0–20.</VisualTweaks_BuildingImpact_MinDamageTip>
 
-  <!-- Procedural beam: replaces the Beam Repeater's vanilla beam visual -->
-  <VisualTweaks_Beam_Group>Procedural beam (Beam Repeater)</VisualTweaks_Beam_Group>
+  <!-- Beam enhancement: replaces the Beam Repeater's vanilla beam visual -->
+  <VisualTweaks_Beam_Group>Beam enhancement (Beam Repeater)</VisualTweaks_Beam_Group>
   <VisualTweaks_Beam_Enable>Replace the Beam Repeater's beam visual</VisualTweaks_Beam_Enable>
-  <VisualTweaks_Beam_EnableTip>Replaces the vanilla Beam Repeater's short, smeared texture beam with a fully shader-generated beam: straight, a white-hot thin core with a matching halo, a radial flash at the muzzle and at the impact point; each shot lights the whole path on the frame it is fired (the hit is instant) and fades cleanly over 0.16 s. During a burst each shot reads as its own pulse instead of smearing into one continuous band. Everything is computed in the shader: no texture, no vanilla Mote spawned. Other beams (such as the Graser) are unaffected.</VisualTweaks_Beam_EnableTip>
+  <VisualTweaks_Beam_EnableTip>Replaces the vanilla Beam Repeater's short, smeared texture beam with a fully shader-generated beam: straight, a white-hot thin core with a matching halo, a radial flash at the muzzle and at the impact point; each shot lights the whole path on the frame it is fired (the hit is instant) and fades cleanly over 0.16 s. During a burst each shot reads as its own pulse instead of smearing into one continuous band. Everything is computed in the shader: no texture, no vanilla Mote spawned. Sweeping beams (the Graser) have their own section and are not affected by this switch.</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>Follow launcher and target positions (vanilla behaviour)</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>When on, each beam keeps tracking the current positions of its launcher and target during the 0.16 s flash, like the vanilla Mote, so its endpoints move with them. When off (the default) the beam stays locked to the muzzle and target positions it had when fired: the hit is instant, so a pulse that stays where it was fired reads better than one swinging after a moving target. Turn it on if you prefer the vanilla behaviour.</VisualTweaks_Beam_TrackTargetsTip>
   <VisualTweaks_Beam_ShaderMissing>The beam shader failed to compile or is missing; this effect is disabled and the vanilla beam is used. Check the log for details.</VisualTweaks_Beam_ShaderMissing>
@@ -177,6 +177,35 @@
   <VisualTweaks_Beam_Palette_VioletTip>White-violet core → violet halo.</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>Gold-white</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>White core → amber-gold halo.</VisualTweaks_Beam_Palette_GoldTip>
+
+  <!-- Beam enhancement: replaces the Beam Graser's vanilla sweep visual -->
+  <VisualTweaks_Graser_Group>Beam enhancement (Beam Graser)</VisualTweaks_Graser_Group>
+  <VisualTweaks_Graser_Enable>Replace the Beam Graser's sweeping beam visual</VisualTweaks_Graser_Enable>
+  <VisualTweaks_Graser_EnableTip>Replaces the vanilla Beam Graser's textured sweeping beam with a fully shader-generated beam: sustained, a thin core in the beam's real colour (the Mote's graphicData.color × instanceColor; white in vanilla) with a matching hue-following halo (near-white cores get a warm ember halo), smooth flowing energy noise; the whole beam fades in (0.2 s), holds, and fades out (0.3 s) after the sweep with the vanilla Mote. The sweep head carries a bright white welding-arc cross flash (world-axis aligned, it does not rotate with the beam), and the ground it passes over keeps cooling heat marks. Everything is computed in the shader: no texture, no extra Mote; the vanilla Mote and Verb_ShootBeam's sweep path, damage and sounds are unchanged.</VisualTweaks_Graser_EnableTip>
+  <VisualTweaks_Graser_ShaderMissing>The sweeping-beam shader failed to compile or is missing; this effect is disabled and the vanilla sweep beam is used. Check the log for details.</VisualTweaks_Graser_ShaderMissing>
+  <VisualTweaks_Graser_Intensity>Brightness</VisualTweaks_Graser_Intensity>
+  <VisualTweaks_Graser_IntensityTip>Overall brightness of the sweep (beam, muzzle and head glow, welding arc). Default 0.85. Range 0.2–2.5.</VisualTweaks_Graser_IntensityTip>
+  <VisualTweaks_Graser_CoreWidth>Core width (cells)</VisualTweaks_Graser_CoreWidth>
+  <VisualTweaks_Graser_CoreWidthTip>Half-width of the coloured core, default 0.055 cells. Range 0.02–0.14.</VisualTweaks_Graser_CoreWidthTip>
+  <VisualTweaks_Graser_SheathWidth>Sheath width (cells)</VisualTweaks_Graser_SheathWidth>
+  <VisualTweaks_Graser_SheathWidthTip>Half-width of the transition layer between core and halo (core hue blending into halo hue), default 0.110 cells. Range 0.04–0.30.</VisualTweaks_Graser_SheathWidthTip>
+  <VisualTweaks_Graser_HaloWidth>Halo width (cells)</VisualTweaks_Graser_HaloWidth>
+  <VisualTweaks_Graser_HaloWidthTip>Half-width of the outer halo, default 0.30 cells. The quad grows automatically with the halo and endpoint radii, so the halo is never clipped. Range 0.08–0.70.</VisualTweaks_Graser_HaloWidthTip>
+  <VisualTweaks_Graser_MuzzleSize>Muzzle glow radius (cells)</VisualTweaks_Graser_MuzzleSize>
+  <VisualTweaks_Graser_MuzzleSizeTip>Radius of the steady emitter glow that lasts for the whole sweep, default 0.30 cells. Also widens the quad and its extra length behind the muzzle. Range 0.05–0.70.</VisualTweaks_Graser_MuzzleSizeTip>
+  <VisualTweaks_Graser_ImpactSize>Sweep head radius (cells)</VisualTweaks_Graser_ImpactSize>
+  <VisualTweaks_Graser_ImpactSizeTip>Radius of the sweep head's steady glow and core, default 0.40 cells. Also widens the quad and its extra length past the head. Range 0.10–1.00.</VisualTweaks_Graser_ImpactSizeTip>
+  <VisualTweaks_Graser_SubHeat>Welding-arc cross and heat marks</VisualTweaks_Graser_SubHeat>
+  <VisualTweaks_Graser_ArcSize>Welding-arc cross radius (cells)</VisualTweaks_Graser_ArcSize>
+  <VisualTweaks_Graser_ArcSizeTip>Arm length of the white cross flash at the sweep head, default 0.50 cells. The cross follows the world axes and does not rotate with the beam. Range 0.10–1.00.</VisualTweaks_Graser_ArcSizeTip>
+  <VisualTweaks_Graser_ArcGain>Welding-arc brightness</VisualTweaks_Graser_ArcGain>
+  <VisualTweaks_Graser_ArcGainTip>Intensity of the white cross flash, default 1.20; set to 0 to turn it off. It sits exactly where heat marks are deposited, so each mark appears to be welded out. Range 0–3.</VisualTweaks_Graser_ArcGainTip>
+  <VisualTweaks_Graser_HeatSize>Heat mark radius (cells)</VisualTweaks_Graser_HeatSize>
+  <VisualTweaks_Graser_HeatSizeTip>Radius of the residual embers left where the sweep head passed, default 0.24 cells. Range 0.06–0.60.</VisualTweaks_Graser_HeatSizeTip>
+  <VisualTweaks_Graser_HeatCool>Heat mark cool time (s)</VisualTweaks_Graser_HeatCool>
+  <VisualTweaks_Graser_HeatCoolTip>How long one heat mark takes to cool from a white-yellow core to a dark red smoulder and fade out, default 1.40 s. Follows game speed and freezes while paused. Range 0.3–4.0.</VisualTweaks_Graser_HeatCoolTip>
+  <VisualTweaks_Graser_HeatGain>Heat mark brightness</VisualTweaks_Graser_HeatGain>
+  <VisualTweaks_Graser_HeatGainTip>Brightness of the ground heat marks, default 0.55; set to 0 to turn them off. Range 0–2.</VisualTweaks_Graser_HeatGainTip>
 
   <!-- Shields: common switches, large shields, personal belts, then hit ripple -->
   <VisualTweaks_Shield_GroupCommon>General</VisualTweaks_Shield_GroupCommon>

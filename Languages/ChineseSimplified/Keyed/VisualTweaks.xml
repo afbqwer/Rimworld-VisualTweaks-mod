@@ -149,10 +149,10 @@
   <VisualTweaks_BuildingImpact_MinDamage>触发伤害下限</VisualTweaks_BuildingImpact_MinDamage>
   <VisualTweaks_BuildingImpact_MinDamageTip>低于此伤害的命中会被忽略，可用来过滤轻武器的零星擦伤。摧毁建筑的一击无论如何都会触发。范围 0–20。</VisualTweaks_BuildingImpact_MinDamageTip>
 
-  <!-- 程序化光束：替换 Beam Repeater 的原版光束视觉 -->
-  <VisualTweaks_Beam_Group>程序化光束（Beam Repeater）</VisualTweaks_Beam_Group>
+  <!-- 光束美化：替换 Beam Repeater 的原版光束视觉 -->
+  <VisualTweaks_Beam_Group>光束美化（Beam Repeater）</VisualTweaks_Beam_Group>
   <VisualTweaks_Beam_Enable>替换 Beam Repeater 的光束视觉</VisualTweaks_Beam_Enable>
-  <VisualTweaks_Beam_EnableTip>把原版 Beam Repeater 那束短促、糊在一起的贴图光束，换成完全由着色器生成的程序化光束：直线、白热细核 + 同色光晕，枪口与命中处各有一次径向闪光；每发整条光路当帧出现（命中是瞬时结算的），在 0.16 秒内干净熄灭。连射时一发一发地读成脉冲，而不是一条持续的光带。全部由着色器计算：零贴图、不生成原版 Mote。其它光束（如 Graser）不受影响。</VisualTweaks_Beam_EnableTip>
+  <VisualTweaks_Beam_EnableTip>把原版 Beam Repeater 那束短促、糊在一起的贴图光束，换成完全由着色器生成的光束：直线、白热细核 + 同色光晕，枪口与命中处各有一次径向闪光；每发整条光路当帧出现（命中是瞬时结算的），在 0.16 秒内干净熄灭。连射时一发一发地读成脉冲，而不是一条持续的光带。全部由着色器计算：零贴图、不生成原版 Mote。扫射型光束（Graser）有独立的设置区段，不受此开关影响。</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>跟随发射者与目标的位置移动（原版行为）</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>开启后，每发光束在 0.16 秒的闪灭期间会像原版 Mote 一样持续追踪发射者与目标的当前位置，两者移动时光束端点会跟着改变。关闭（默认）则锁定在开火瞬间的枪口与目标位置：命中是瞬时结算的，光束打出去后就应当定在那里，原地跟着目标摆动反而显得奇怪。喜欢原版观感的可以打开。</VisualTweaks_Beam_TrackTargetsTip>
   <VisualTweaks_Beam_ShaderMissing>光束着色器编译失败或缺失，该特效已禁用，恢复原版光束。详情请查看日志。</VisualTweaks_Beam_ShaderMissing>
@@ -177,6 +177,35 @@
   <VisualTweaks_Beam_Palette_VioletTip>白紫核心 → 紫色光晕。</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>金白</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>白核 → 琥珀金光晕。</VisualTweaks_Beam_Palette_GoldTip>
+
+  <!-- 光束美化：替换 Beam Graser 的原版扫射光束视觉 -->
+  <VisualTweaks_Graser_Group>光束美化（Beam Graser）</VisualTweaks_Graser_Group>
+  <VisualTweaks_Graser_Enable>替换 Beam Graser 的扫射光束视觉</VisualTweaks_Graser_Enable>
+  <VisualTweaks_Graser_EnableTip>把原版 Beam Graser 那束贴图扫射光束，换成完全由着色器生成的光束：持续光束、光束自身真实颜色的细核（取 Mote 的 graphicData.color × instanceColor；原版为白色）+ 随核色适配的同色系光晕（近白核则为暖红余烬晕）、平滑流动的能量噪声；整束随原版 Mote 淡入（0.2 秒）、保持，并在扫射结束后淡出（0.3 秒）。扫射头有一记高亮度白色电焊十字闪光（沿世界轴对齐、不随光束旋转），经过的地面会留下逐渐冷却的炙热痕迹。全部由着色器计算：零贴图、不生成额外 Mote；原版 Mote 与 Verb_ShootBeam 的扫射路径、伤害与音效保持不变。</VisualTweaks_Graser_EnableTip>
+  <VisualTweaks_Graser_ShaderMissing>扫射光束着色器编译失败或缺失，该特效已禁用，恢复原版扫射光束。详情请查看日志。</VisualTweaks_Graser_ShaderMissing>
+  <VisualTweaks_Graser_Intensity>亮度</VisualTweaks_Graser_Intensity>
+  <VisualTweaks_Graser_IntensityTip>扫射光束的整体亮度（光束、枪口与扫射头辉光、电焊十字）。默认 0.85。范围 0.2–2.5。</VisualTweaks_Graser_IntensityTip>
+  <VisualTweaks_Graser_CoreWidth>核心宽度（格）</VisualTweaks_Graser_CoreWidth>
+  <VisualTweaks_Graser_CoreWidthTip>着色核心的半宽，默认 0.055 格。范围 0.02–0.14。</VisualTweaks_Graser_CoreWidthTip>
+  <VisualTweaks_Graser_SheathWidth>等离子鞘宽度（格）</VisualTweaks_Graser_SheathWidth>
+  <VisualTweaks_Graser_SheathWidthTip>核心与光晕之间的过渡层（核色到晕色）半宽，默认 0.110 格。范围 0.04–0.30。</VisualTweaks_Graser_SheathWidthTip>
+  <VisualTweaks_Graser_HaloWidth>光晕宽度（格）</VisualTweaks_Graser_HaloWidth>
+  <VisualTweaks_Graser_HaloWidthTip>外圈光晕的半宽，默认 0.30 格。quad 尺寸会随光晕与端点半径自动放大，不会把光晕切边。范围 0.08–0.70。</VisualTweaks_Graser_HaloWidthTip>
+  <VisualTweaks_Graser_MuzzleSize>枪口辉光半径（格）</VisualTweaks_Graser_MuzzleSize>
+  <VisualTweaks_Graser_MuzzleSizeTip>整段扫射期间持续存在的发射端光源半径，默认 0.30 格。同时扩大 quad 的宽度与前端留白。范围 0.05–0.70。</VisualTweaks_Graser_MuzzleSizeTip>
+  <VisualTweaks_Graser_ImpactSize>扫射头半径（格）</VisualTweaks_Graser_ImpactSize>
+  <VisualTweaks_Graser_ImpactSizeTip>扫射头持续辉光与核心的半径，默认 0.40 格。同时扩大 quad 的宽度与末端留白。范围 0.10–1.00。</VisualTweaks_Graser_ImpactSizeTip>
+  <VisualTweaks_Graser_SubHeat>电焊十字与炙热痕迹</VisualTweaks_Graser_SubHeat>
+  <VisualTweaks_Graser_ArcSize>电焊十字半径（格）</VisualTweaks_Graser_ArcSize>
+  <VisualTweaks_Graser_ArcSizeTip>扫射头白色十字闪光的臂长，默认 0.50 格。十字沿世界轴对齐，不随光束朝向旋转。范围 0.10–1.00。</VisualTweaks_Graser_ArcSizeTip>
+  <VisualTweaks_Graser_ArcGain>电焊十字亮度</VisualTweaks_Graser_ArcGain>
+  <VisualTweaks_Graser_ArcGainTip>扫射头白色十字闪光的强度，默认 1.20；设为 0 关闭十字闪光。它正落在炙热痕迹的落点上，让痕迹看起来像被电焊出来。范围 0–3。</VisualTweaks_Graser_ArcGainTip>
+  <VisualTweaks_Graser_HeatSize>炙热痕迹半径（格）</VisualTweaks_Graser_HeatSize>
+  <VisualTweaks_Graser_HeatSizeTip>扫射头经过地面时留下的余烬半径，默认 0.24 格。范围 0.06–0.60。</VisualTweaks_Graser_HeatSizeTip>
+  <VisualTweaks_Graser_HeatCool>炙热痕迹冷却时间（秒）</VisualTweaks_Graser_HeatCool>
+  <VisualTweaks_Graser_HeatCoolTip>单枚炙热痕迹从白黄热核冷却到暗红熄灭的时间，默认 1.40 秒。跟随游戏速度，暂停时冻结。范围 0.3–4.0。</VisualTweaks_Graser_HeatCoolTip>
+  <VisualTweaks_Graser_HeatGain>炙热痕迹亮度</VisualTweaks_Graser_HeatGain>
+  <VisualTweaks_Graser_HeatGainTip>地面炙热痕迹的亮度，默认 0.55；设为 0 关闭痕迹。范围 0–2。</VisualTweaks_Graser_HeatGainTip>
 
   <!-- 护盾：通用开关 → 大型护盾 → 个人护盾 → 受击涟漪 -->
   <VisualTweaks_Shield_GroupCommon>通用</VisualTweaks_Shield_GroupCommon>

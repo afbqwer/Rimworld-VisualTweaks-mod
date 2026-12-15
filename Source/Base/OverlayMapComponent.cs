@@ -31,6 +31,7 @@ namespace VisualTweaks
         private readonly MechSparkLayer mechSparks;
         private readonly BuildingImpactLayer buildingImpacts;
         private readonly BeamLayer beams;
+        private readonly GraserBeamLayer graserBeams;
 
         // Structural events that refresh the port table early. Doors go through the
         // per-cell path, everything else through the throttled full scan. Stored as
@@ -64,6 +65,7 @@ namespace VisualTweaks
             mechSparks = new MechSparkLayer();
             buildingImpacts = new BuildingImpactLayer();
             beams = new BeamLayer();
+            graserBeams = new GraserBeamLayer();
 
             structureChangedHandler = vacuumLeak.MarkStructureDirty;
             doorChangedHandler = OnDoorChanged;
@@ -225,6 +227,25 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the same Mote.DrawMote prefix once per frame while a
+        /// Mote_GraserBeamBase is drawn, after its MoteDualAttached has resolved
+        /// both links. Handed the live transform plus the Mote's own envelope
+        /// (Alpha), age and instance colour; the layer tracks the sweep and
+        /// deposits ground heat marks along its head path.
+        /// </summary>
+        internal void NotifyGraserBeamMote(
+            Mote mote,
+            Vector3 center,
+            float rotation,
+            float length,
+            float alpha,
+            float ageSecs,
+            Color instanceColor)
+        {
+            graserBeams.Track(mote, center, rotation, length, alpha, ageSecs, instanceColor);
+        }
+
+        /// <summary>
         /// Called by the destruction patch before the host leaves the map. The comp's
         /// PostDraw is about to stop existing, so the break has to be drawn from here.
         /// The state is shared with the live dissolve path, which lets a break that was
@@ -343,6 +364,7 @@ namespace VisualTweaks
             // shadows and fog of war, below darkness), so call order here is
             // irrelevant to what covers what.
             DrawLayer(beams, in frame);
+            DrawLayer(graserBeams, in frame);
         }
 
         /// <summary>
@@ -414,6 +436,7 @@ namespace VisualTweaks
             mechSparks.Dispose();
             buildingImpacts.Dispose();
             beams.Dispose();
+            graserBeams.Dispose();
             wind?.Dispose();
             wind = null;
         }

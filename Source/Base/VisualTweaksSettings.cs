@@ -363,6 +363,76 @@ namespace VisualTweaks
 
         public static BeamPalette beamPalette = BeamPalette.Cyan;
 
+        // Procedural sweeping-beam visual replacing the vanilla
+        // Mote_GraserBeamBase of the Beam Graser. Independent from the pulse
+        // beam above: its own switch, knobs and shaders. The defaults are the
+        // ones tuned in Tools/GraserBeamPreview.html.
+        //
+        // There is no colour preset: the beam's core colour is the Mote's real
+        // colour — graphicData.color * instanceColor — which is white for the
+        // vanilla Graser. The halo hue is derived from that core in the shader
+        // (near-neutral white gets the warm ember rim). The sweep's lifecycle is
+        // not a setting either: the Mote stays alive while Verb_ShootBeam
+        // maintains it, and Mote.Alpha supplies the fade-in (0.2 s), sustained
+        // plateau and fade-out (0.3 s) exactly like vanilla.
+        public static bool graserBeamEnabled = true;
+
+        public const float MinGraserIntensity = 0.2f;
+        public const float MaxGraserIntensity = 2.5f;
+        public static float graserIntensity = 0.85f;
+
+        // Half-widths of the core, plasma sheath and halo, in cells. The quad
+        // width is derived from these plus the endpoint/arc radii
+        // (GraserBeamLayer.ComputeGeometry), so changing any of them widens the
+        // glow and the quad together.
+        public const float MinGraserCoreWidth = 0.02f;
+        public const float MaxGraserCoreWidth = 0.14f;
+        public static float graserCoreWidth = 0.055f;
+
+        public const float MinGraserSheathWidth = 0.04f;
+        public const float MaxGraserSheathWidth = 0.30f;
+        public static float graserSheathWidth = 0.11f;
+
+        public const float MinGraserHaloWidth = 0.08f;
+        public const float MaxGraserHaloWidth = 0.70f;
+        public static float graserHaloWidth = 0.30f;
+
+        // Visible radius of the steady muzzle glow and the sweep-head glow, in
+        // cells.
+        public const float MinGraserMuzzleSize = 0.05f;
+        public const float MaxGraserMuzzleSize = 0.70f;
+        public static float graserMuzzleSize = 0.30f;
+
+        public const float MinGraserImpactSize = 0.10f;
+        public const float MaxGraserImpactSize = 1.00f;
+        public static float graserImpactSize = 0.40f;
+
+        // White welding-arc cross flash at the sweep head: arm radius in cells
+        // and overall gain (0 turns the flash off).
+        public const float MinGraserArcSize = 0.10f;
+        public const float MaxGraserArcSize = 1.00f;
+        public static float graserArcSize = 0.50f;
+
+        public const float MinGraserArcGain = 0.0f;
+        public const float MaxGraserArcGain = 3.0f;
+        public static float graserArcGain = 1.20f;
+
+        // Ground heat marks deposited along the sweep head's path: visible
+        // radius in cells, cooling time in seconds, and brightness. Heat marks
+        // are a separate ground layer drawn at floor altitude, not part of the
+        // beam quad.
+        public const float MinGraserHeatSize = 0.06f;
+        public const float MaxGraserHeatSize = 0.60f;
+        public static float graserHeatSize = 0.24f;
+
+        public const float MinGraserHeatCool = 0.3f;
+        public const float MaxGraserHeatCool = 4.0f;
+        public static float graserHeatCool = 1.4f;
+
+        public const float MinGraserHeatGain = 0.0f;
+        public const float MaxGraserHeatGain = 2.0f;
+        public static float graserHeatGain = 0.55f;
+
         // Shield hit ripples. Separate from the shockwave switches above because the
         // two answer different questions: one is "do explosions distort the air", the
         // other is "do I get feedback that a shield stopped the shot". A player who
@@ -1427,6 +1497,18 @@ namespace VisualTweaks
             Scribe_Values.Look(ref beamMuzzleSize, "beamMuzzleSize", 0.24f);
             Scribe_Values.Look(ref beamImpactSize, "beamImpactSize", 0.34f);
             Scribe_Values.Look(ref beamPalette, "beamPalette", BeamPalette.Cyan);
+            Scribe_Values.Look(ref graserBeamEnabled, "graserBeamEnabled", true);
+            Scribe_Values.Look(ref graserIntensity, "graserIntensity", 0.85f);
+            Scribe_Values.Look(ref graserCoreWidth, "graserCoreWidth", 0.055f);
+            Scribe_Values.Look(ref graserSheathWidth, "graserSheathWidth", 0.11f);
+            Scribe_Values.Look(ref graserHaloWidth, "graserHaloWidth", 0.30f);
+            Scribe_Values.Look(ref graserMuzzleSize, "graserMuzzleSize", 0.30f);
+            Scribe_Values.Look(ref graserImpactSize, "graserImpactSize", 0.40f);
+            Scribe_Values.Look(ref graserArcSize, "graserArcSize", 0.50f);
+            Scribe_Values.Look(ref graserArcGain, "graserArcGain", 1.20f);
+            Scribe_Values.Look(ref graserHeatSize, "graserHeatSize", 0.24f);
+            Scribe_Values.Look(ref graserHeatCool, "graserHeatCool", 1.4f);
+            Scribe_Values.Look(ref graserHeatGain, "graserHeatGain", 0.55f);
             Scribe_Values.Look(ref shieldRippleEnabled, "shieldRippleEnabled", true);
             Scribe_Values.Look(
                 ref shieldRippleOnBigPersonal,
@@ -1912,6 +1994,50 @@ namespace VisualTweaks
                 beamImpactSize,
                 MinBeamImpactSize,
                 MaxBeamImpactSize);
+            graserIntensity = Mathf.Clamp(
+                graserIntensity,
+                MinGraserIntensity,
+                MaxGraserIntensity);
+            graserCoreWidth = Mathf.Clamp(
+                graserCoreWidth,
+                MinGraserCoreWidth,
+                MaxGraserCoreWidth);
+            graserSheathWidth = Mathf.Clamp(
+                graserSheathWidth,
+                MinGraserSheathWidth,
+                MaxGraserSheathWidth);
+            graserHaloWidth = Mathf.Clamp(
+                graserHaloWidth,
+                MinGraserHaloWidth,
+                MaxGraserHaloWidth);
+            graserMuzzleSize = Mathf.Clamp(
+                graserMuzzleSize,
+                MinGraserMuzzleSize,
+                MaxGraserMuzzleSize);
+            graserImpactSize = Mathf.Clamp(
+                graserImpactSize,
+                MinGraserImpactSize,
+                MaxGraserImpactSize);
+            graserArcSize = Mathf.Clamp(
+                graserArcSize,
+                MinGraserArcSize,
+                MaxGraserArcSize);
+            graserArcGain = Mathf.Clamp(
+                graserArcGain,
+                MinGraserArcGain,
+                MaxGraserArcGain);
+            graserHeatSize = Mathf.Clamp(
+                graserHeatSize,
+                MinGraserHeatSize,
+                MaxGraserHeatSize);
+            graserHeatCool = Mathf.Clamp(
+                graserHeatCool,
+                MinGraserHeatCool,
+                MaxGraserHeatCool);
+            graserHeatGain = Mathf.Clamp(
+                graserHeatGain,
+                MinGraserHeatGain,
+                MaxGraserHeatGain);
             shieldRippleIntensity = Mathf.Clamp(
                 shieldRippleIntensity,
                 MinShieldRippleIntensity,

@@ -603,6 +603,8 @@ namespace VisualTweaks
                 case "VisualTweaksVacuumLeak":
                 case "VisualTweaksExplosionRipple":
                 case "VisualTweaksBeam":
+                case "VisualTweaksGraserBeam":
+                case "VisualTweaksGraserHeat":
                 case "VisualTweaksShieldDome":
                     return true;
                 default:
