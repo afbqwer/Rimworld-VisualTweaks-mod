@@ -1456,7 +1456,11 @@ namespace VisualTweaks
         /// dissolve was started from <see cref="EnergyDepletedPostfix"/>, and a hit
         /// reaction on a shield that is not there would be a second, wrong answer.
         /// </summary>
-        private static void HandleWornHit(ThingComp comp, float angle)
+        private static void HandleWornHit(
+            ThingComp comp,
+            float amount,
+            float angle,
+            bool shot)
         {
             TakeWornBreakAngle(comp);
 
@@ -1478,6 +1482,7 @@ namespace VisualTweaks
                 }
 
                 PersonalShieldHitLog.Notify(comp, angle);
+                NotifyWornRipple(comp, amount, angle, shot);
             }
             catch (Exception ex)
             {
@@ -1487,6 +1492,59 @@ namespace VisualTweaks
                     "[Visual Tweaks] Worn shield hit bookkeeping failed; hit and break"
                         + " effects disabled for this session: " + ex,
                     typeof(VefRepulsorShieldCompat).GetHashCode() ^ 0x7E1);
+            }
+        }
+
+        /// <summary>
+        /// Ring on the worn field's surface, behind the big-personal switch. The suit is
+        /// the widest personal shield in the game at two cells out, so the effect reads
+        /// here even though it is left off vanilla belts for being too small to make
+        /// out. Geometry is the dome branch's, with the wearer standing in for the
+        /// building; the layer projects the point onto the silhouette either way.
+        /// </summary>
+        private static void NotifyWornRipple(
+            ThingComp comp,
+            float amount,
+            float angle,
+            bool shot)
+        {
+            if (!shot
+                || !ShieldRippleLayer.Active
+                || !VisualTweaksSettings.shieldRippleOnBigPersonal
+                || comp.parent is not Apparel apparel)
+            {
+                return;
+            }
+
+            try
+            {
+                Pawn? pawn = apparel.Wearer;
+                float radius = shieldRadiusOf!(comp);
+                if (pawn == null
+                    || !pawn.Spawned
+                    || pawn.Map == null
+                    || radius <= 0.05f)
+                {
+                    return;
+                }
+
+                Vector3 center = pawn.DrawPos;
+                Vector3 toward = Vector3Utility.HorizontalVectorFromAngle(angle);
+                Vector3 hitPos = new Vector3(
+                    center.x - (toward.x * radius),
+                    0f,
+                    center.z - (toward.z * radius));
+
+                pawn.Map.GetComponent<OverlayMapComponent>()
+                    ?.NotifyShieldHit(pawn, radius, hitPos, amount);
+            }
+            catch (Exception ex)
+            {
+                // The hit reaction is cosmetic; losing ripples must not cost the shield.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Worn shield ripple failed and is disabled for this"
+                        + " session: " + ex,
+                    typeof(VefRepulsorShieldCompat).GetHashCode() ^ 0x7E2);
             }
         }
 
@@ -1528,6 +1586,7 @@ namespace VisualTweaks
         private static void AbsorbDamagePostfix(
             ThingComp __instance,
             float amount,
+            DamageDef def,
             float angle)
         {
             // Consume the pending projectile before any early exit, so the single slot
@@ -1535,10 +1594,17 @@ namespace VisualTweaks
             Thing? projectile = TakePendingProjectile(__instance);
 
             // A worn field is a personal shield: its hit reaction is the personal
-            // family's, not the dome's, and it has no ripple to place on a silhouette.
+            // family's, not the dome's. It still gets a ripple, on the big-personal
+            // switch, because the suit is large enough for one.
             if (__instance?.parent is Apparel)
             {
-                HandleWornHit(__instance, angle);
+                // Skyfaller and tornado scratch also come through here on buildings;
+                // a ring only reads as "a shot was stopped", so ask the damage type.
+                HandleWornHit(
+                    __instance,
+                    amount,
+                    angle,
+                    def != null && (def.isRanged || def.isExplosive));
                 return;
             }
 

@@ -528,6 +528,16 @@ namespace VisualTweaks
             public bool WasActive;
             public float EnergyBefore;
             public float Angle;
+
+            /// <summary>What the blocked hit was going to deal; feeds the ripple.</summary>
+            public float Amount;
+
+            /// <summary>
+            /// True for a shot rather than a melee swing. A bubble can block both, but
+            /// the ripple reads as "a projectile stopped", the same event the projector
+            /// domes report, so a blade on the barrier does not get one.
+            /// </summary>
+            public bool Shot;
         }
 
         /// <summary>
@@ -560,6 +570,9 @@ namespace VisualTweaks
                 __state.WasActive = true;
                 __state.EnergyBefore = energyOf!(__instance);
                 __state.Angle = dinfo.Angle;
+                __state.Amount = dinfo.Amount;
+                __state.Shot = dinfo.Def != null
+                    && (dinfo.Def.isRanged || dinfo.Def.isExplosive);
             }
             catch (Exception ex)
             {
@@ -623,6 +636,7 @@ namespace VisualTweaks
                 if (absorbed)
                 {
                     PersonalShieldHitLog.Notify(__instance, __state.Angle);
+                    NotifyBubbleRipple(__instance, __state);
                 }
             }
             catch (Exception ex)
@@ -633,6 +647,74 @@ namespace VisualTweaks
                     "[Visual Tweaks] Bubble hit bookkeeping failed; hit and break"
                         + " effects disabled for this session: " + ex,
                     typeof(VefShieldBubbleCompat).GetHashCode() ^ 0x2B9);
+            }
+        }
+
+        /// <summary>
+        /// Ring on the bubble's own surface, for players who want it. The radius is the
+        /// one that was on screen a frame ago: VEF grows the bubble from
+        /// <c>minShieldSize</c> to <c>maxShieldSize</c> with charge, so a fixed radius
+        /// would float the ring off a nearly empty shield.
+        /// </summary>
+        private static void NotifyBubbleRipple(ThingComp comp, in DamageSnapshot state)
+        {
+            if (!state.Shot
+                || !ShieldRippleLayer.Active
+                || !VisualTweaksSettings.shieldRippleOnBigPersonal)
+            {
+                return;
+            }
+
+            try
+            {
+                Thing? host = pawnOf?.Invoke(comp);
+                if (host is null && comp.parent is Apparel apparel)
+                {
+                    host = apparel.Wearer;
+                }
+
+                if (host is null)
+                {
+                    host = comp.parent;
+                }
+
+                object? propsObject = comp.props;
+                if (host == null
+                    || !host.Spawned
+                    || propsObject == null
+                    || !IsStockBubble(propsObject))
+                {
+                    return;
+                }
+
+                float radius = Mathf.Lerp(
+                    minShieldSizeOf!(propsObject),
+                    maxShieldSizeOf!(propsObject),
+                    state.EnergyBefore) * 0.5f;
+                if (radius <= 0.05f)
+                {
+                    return;
+                }
+
+                // Same convention the ripple uses everywhere: the hit point sits on the
+                // surface the shot came in through, i.e. back along its flight.
+                Vector3 center = host.DrawPos;
+                Vector3 flight = Vector3Utility.HorizontalVectorFromAngle(state.Angle);
+                Vector3 hitPos = new Vector3(
+                    center.x - (flight.x * radius),
+                    0f,
+                    center.z - (flight.z * radius));
+
+                host.Map?.GetComponent<OverlayMapComponent>()
+                    ?.NotifyShieldHit(host, radius, hitPos, state.Amount);
+            }
+            catch (Exception ex)
+            {
+                // Drawing already works without this, so a failure just loses ripples.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Bubble ripple failed and is disabled for this"
+                        + " session: " + ex,
+                    typeof(VefShieldBubbleCompat).GetHashCode() ^ 0x2BA);
             }
         }
 

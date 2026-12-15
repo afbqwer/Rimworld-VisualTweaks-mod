@@ -1298,6 +1298,16 @@ namespace VisualTweaks
                 VisualTweaksSettings.MinShieldRippleDamageScale,
                 VisualTweaksSettings.MaxShieldRippleDamageScale,
                 "VisualTweaks_ShieldRipple_DamageScaleTip".Translate());
+
+            // Scope, not tuning: the family the settings above apply to.
+            if (VefShieldBubbleCompat.Available || VefRepulsorShieldCompat.WornAvailable)
+            {
+                listing.Gap(SettingsLayout.RowGap);
+                listing.CheckboxLabeled(
+                    "VisualTweaks_ShieldRipple_BigPersonal".Translate(),
+                    ref VisualTweaksSettings.shieldRippleOnBigPersonal,
+                    "VisualTweaks_ShieldRipple_BigPersonalTip".Translate());
+            }
         }
 
         /// <summary>

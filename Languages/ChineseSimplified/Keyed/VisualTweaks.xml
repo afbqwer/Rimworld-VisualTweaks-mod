@@ -421,6 +421,8 @@
   <VisualTweaks_ShieldRipple_Group>受击涟漪</VisualTweaks_ShieldRipple_Group>
   <VisualTweaks_ShieldRipple_Enable>挡下攻击时产生涟漪</VisualTweaks_ShieldRipple_Enable>
   <VisualTweaks_ShieldRipple_EnableTip>护盾挡下子弹或拦截轰炸时，表面扩散一圈涟漪。</VisualTweaks_ShieldRipple_EnableTip>
+  <VisualTweaks_ShieldRipple_BigPersonal>大号个人护盾也产生涟漪</VisualTweaks_ShieldRipple_BigPersonal>
+  <VisualTweaks_ShieldRipple_BigPersonalTip>VEF 的气泡护盾与战衣护盾比原版腰带大得多，涟漪在上面才看得出形状。勾选后这两族护盾挡下子弹或爆炸时同样扩散涟漪，强度与时长沿用上面的滑块；原版腰带不受影响。</VisualTweaks_ShieldRipple_BigPersonalTip>
   <VisualTweaks_ShieldRipple_Intensity>强度</VisualTweaks_ShieldRipple_Intensity>
   <VisualTweaks_ShieldRipple_IntensityTip>涟漪的基础强度，实际强度随伤害提高；过高会显得地面被扯动。</VisualTweaks_ShieldRipple_IntensityTip>
   <VisualTweaks_ShieldRipple_Duration>持续时间</VisualTweaks_ShieldRipple_Duration>

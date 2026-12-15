@@ -373,6 +373,14 @@ namespace VisualTweaks
         // vanilla's own Interceptor_BlockedProjectile flash lasts.
         public static bool shieldRippleEnabled = true;
 
+        // Ripples were only ever drawn on projector domes, because the effect needs a
+        // surface wide enough for a ring to read as a bend instead of a smudge: a
+        // vanilla belt's 0.55-0.75 cell radius is too small for one. VEF's two larger
+        // personal shields are not — a worn field is 2 cells out and a bubble up to
+        // 1.25 — so they get the ripple on their own switch rather than by loosening
+        // the rule for every belt in the game.
+        public static bool shieldRippleOnBigPersonal = true;
+
         public const float MinShieldRippleIntensity = 0.1f;
         public const float MaxShieldRippleIntensity = 3f;
         public static float shieldRippleIntensity = 1f;
@@ -1420,6 +1428,10 @@ namespace VisualTweaks
             Scribe_Values.Look(ref beamImpactSize, "beamImpactSize", 0.34f);
             Scribe_Values.Look(ref beamPalette, "beamPalette", BeamPalette.Cyan);
             Scribe_Values.Look(ref shieldRippleEnabled, "shieldRippleEnabled", true);
+            Scribe_Values.Look(
+                ref shieldRippleOnBigPersonal,
+                "shieldRippleOnBigPersonal",
+                true);
             Scribe_Values.Look(ref shieldRippleIntensity, "shieldRippleIntensity", 1f);
             Scribe_Values.Look(ref shieldRippleDuration, "shieldRippleDuration", 0.2f);
             Scribe_Values.Look(

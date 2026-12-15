@@ -421,6 +421,8 @@
   <VisualTweaks_ShieldRipple_Group>Hit ripple</VisualTweaks_ShieldRipple_Group>
   <VisualTweaks_ShieldRipple_Enable>Ripple when a hit is blocked</VisualTweaks_ShieldRipple_Enable>
   <VisualTweaks_ShieldRipple_EnableTip>A ring spreads across the shield when it stops a shot or intercepts bombardment.</VisualTweaks_ShieldRipple_EnableTip>
+  <VisualTweaks_ShieldRipple_BigPersonal>Also ripple on large personal shields</VisualTweaks_ShieldRipple_BigPersonal>
+  <VisualTweaks_ShieldRipple_BigPersonalTip>VEF's bubbles and shield-field suits are far larger than a vanilla belt, so a ring actually reads on them. Ticked, those two families ripple as well when they stop a shot or blast, using the strength and duration above. Vanilla belts are unaffected.</VisualTweaks_ShieldRipple_BigPersonalTip>
   <VisualTweaks_ShieldRipple_Intensity>Strength</VisualTweaks_ShieldRipple_Intensity>
   <VisualTweaks_ShieldRipple_IntensityTip>Baseline ripple strength; actual strength scales with damage. Too high and the ground looks torn.</VisualTweaks_ShieldRipple_IntensityTip>
   <VisualTweaks_ShieldRipple_Duration>Duration</VisualTweaks_ShieldRipple_Duration>
