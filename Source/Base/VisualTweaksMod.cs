@@ -14,10 +14,11 @@ namespace VisualTweaks
             Ripple = 1,
             Temperature = 2,
             Shield = 3,
-            Wind = 4
+            Beam = 4,
+            Wind = 5
         }
 
-        private const int TabCount = 5;
+        private const int TabCount = 6;
 
         /// <summary>Inner margin of the tab body.</summary>
         private const float PageMargin = 16f;
@@ -144,6 +145,15 @@ namespace VisualTweaks
                 delegate { currentTab = SettingsTab.Shield; },
                 () => currentTab == SettingsTab.Shield));
 
+            // All beam settings live together on one tab: the pulse and sweeping
+            // beam replacements plus the heat marks they share. They used to share
+            // the shockwave tab with the hit feedback only because both are combat
+            // visuals, which buried them under the explosion controls.
+            tabs.Add(new TabRecord(
+                "VisualTweaks_Tab_Beam".Translate(),
+                delegate { currentTab = SettingsTab.Beam; },
+                () => currentTab == SettingsTab.Beam));
+
             // Without AO the streamline layer does not exist at all, so a tab full of
             // controls that configure nothing would be worse than no tab.
             if (wind)
@@ -223,6 +233,9 @@ namespace VisualTweaks
                     break;
                 case SettingsTab.Shield:
                     DoShieldTab(listing);
+                    break;
+                case SettingsTab.Beam:
+                    DoBeamTab(listing);
                     break;
             }
 
@@ -809,6 +822,17 @@ namespace VisualTweaks
 
             DoBuildingImpactSection(listing);
 
+            SettingsLayout.Finish(listing);
+        }
+
+        /// <summary>
+        /// Every beam visual lives on this tab: the pulse beam replacement (Beam
+        /// Repeater), the sweeping beam replacement (Beam Graser), and the ground
+        /// heat marks both share. Kept apart from the shockwave tab so the hit
+        /// feedback there stays about sparks, debris and blast ripples.
+        /// </summary>
+        private static void DoBeamTab(Listing_Standard listing)
+        {
             DoBeamSection(listing);
 
             DoGraserBeamSection(listing);
@@ -952,11 +976,11 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Procedural beam visual for the Beam Repeater. Shares the combat tab
-        /// with the sparks and debris: all three are hit feedback tuned together.
-        /// The sliders mirror the knobs in Tools/BeamPreview.html; the remaining
-        /// energy-structure constants stay fixed at the preview defaults in
-        /// BeamRenderer until someone actually needs to tune them.
+        /// Procedural beam visual for the Beam Repeater. Lives on the Beam tab
+        /// together with the sweeping beam and the shared heat marks. The sliders
+        /// mirror the knobs in Tools/BeamPreview.html; the remaining energy-structure
+        /// constants stay fixed at the preview defaults in BeamRenderer until
+        /// someone actually needs to tune them.
         /// </summary>
         private static void DoBeamSection(Listing_Standard listing)
         {
