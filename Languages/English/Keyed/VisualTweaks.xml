@@ -155,6 +155,10 @@
   <VisualTweaks_Beam_EnableTip>Replaces the vanilla Beam Repeater's short, smeared texture beam with a fully shader-generated beam: straight, a white-hot thin core with a matching halo, a radial flash at the muzzle and at the impact point; each shot lights the whole path on the frame it is fired (the hit is instant) and fades cleanly over 0.16 s. During a burst each shot reads as its own pulse instead of smearing into one continuous band. Everything is computed in the shader: no texture, no vanilla Mote spawned. Sweeping beams (the Graser) have their own section and are not affected by this switch.</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>Follow launcher and target positions (vanilla behaviour)</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>When on, each beam keeps tracking the current positions of its launcher and target during the 0.16 s flash, like the vanilla Mote, so its endpoints move with them. When off (the default) the beam stays locked to the muzzle and target positions it had when fired: the hit is instant, so a pulse that stays where it was fired reads better than one swinging after a moving target. Turn it on if you prefer the vanilla behaviour.</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_HeatMark>Leave a heat mark at the impact point</VisualTweaks_Beam_HeatMark>
+  <VisualTweaks_Beam_HeatMarkTip>When on (the default), every pulse beam shot leaves one heat mark at its impact point. It is the same procedural ember the sweeping beam leaves, drawn in the same batch; rapid fire keeps heating the same patch of ground. Its radius, cool time and brightness are the settings in the Heat marks section below. Turn off to keep only the beam's own impact flash. Works even when the sweeping-beam replacement is switched off.</VisualTweaks_Beam_HeatMarkTip>
+  <VisualTweaks_Beam_ScorchMark>Leave a vanilla scorch mark at the impact point</VisualTweaks_Beam_ScorchMark>
+  <VisualTweaks_Beam_ScorchMarkTip>Off by default. When on, every pulse beam shot also spawns vanilla's ground scorch mark — the dark burn the vanilla Graser leaves under its sweep head (Fleck_BeamBurn) — at its impact point. The dark scorch lingers for about 10 seconds before fading, and rapid fire darkens the same spot further. It is a vanilla textured Fleck, separate from the short-lived glowing embers of the Heat marks section below; it needs the Biotech DLC for the def and does nothing without it. Each scorch is its own draw for about 10 seconds, which is why it is off by default.</VisualTweaks_Beam_ScorchMarkTip>
   <VisualTweaks_Beam_ShaderMissing>The beam shader failed to compile or is missing; this effect is disabled and the vanilla beam is used. Check the log for details.</VisualTweaks_Beam_ShaderMissing>
   <VisualTweaks_Beam_Intensity>Brightness</VisualTweaks_Beam_Intensity>
   <VisualTweaks_Beam_IntensityTip>Overall brightness of the beam, muzzle flash and impact glow. 1 is the default look. Range 0.2–2.5.</VisualTweaks_Beam_IntensityTip>
@@ -195,17 +199,23 @@
   <VisualTweaks_Graser_MuzzleSizeTip>Radius of the steady emitter glow that lasts for the whole sweep, default 0.30 cells. Also widens the quad and its extra length behind the muzzle. Range 0.05–0.70.</VisualTweaks_Graser_MuzzleSizeTip>
   <VisualTweaks_Graser_ImpactSize>Sweep head radius (cells)</VisualTweaks_Graser_ImpactSize>
   <VisualTweaks_Graser_ImpactSizeTip>Radius of the sweep head's steady glow and core, default 0.40 cells. Also widens the quad and its extra length past the head. Range 0.10–1.00.</VisualTweaks_Graser_ImpactSizeTip>
-  <VisualTweaks_Graser_SubHeat>Welding-arc cross and heat marks</VisualTweaks_Graser_SubHeat>
+  <VisualTweaks_Graser_SubArc>Welding-arc cross flash</VisualTweaks_Graser_SubArc>
   <VisualTweaks_Graser_ArcSize>Welding-arc cross radius (cells)</VisualTweaks_Graser_ArcSize>
   <VisualTweaks_Graser_ArcSizeTip>Arm length of the white cross flash at the sweep head, default 0.50 cells. The cross follows the world axes and does not rotate with the beam. Range 0.10–1.00.</VisualTweaks_Graser_ArcSizeTip>
   <VisualTweaks_Graser_ArcGain>Welding-arc brightness</VisualTweaks_Graser_ArcGain>
   <VisualTweaks_Graser_ArcGainTip>Intensity of the white cross flash, default 1.20; set to 0 to turn it off. It sits exactly where heat marks are deposited, so each mark appears to be welded out. Range 0–3.</VisualTweaks_Graser_ArcGainTip>
-  <VisualTweaks_Graser_HeatSize>Heat mark radius (cells)</VisualTweaks_Graser_HeatSize>
-  <VisualTweaks_Graser_HeatSizeTip>Radius of the residual embers left where the sweep head passed, default 0.24 cells. Range 0.06–0.60.</VisualTweaks_Graser_HeatSizeTip>
-  <VisualTweaks_Graser_HeatCool>Heat mark cool time (s)</VisualTweaks_Graser_HeatCool>
-  <VisualTweaks_Graser_HeatCoolTip>How long one heat mark takes to cool from a white-yellow core to a dark red smoulder and fade out, default 1.40 s. Follows game speed and freezes while paused. Range 0.3–4.0.</VisualTweaks_Graser_HeatCoolTip>
-  <VisualTweaks_Graser_HeatGain>Heat mark brightness</VisualTweaks_Graser_HeatGain>
-  <VisualTweaks_Graser_HeatGainTip>Brightness of the ground heat marks, default 0.55; set to 0 to turn them off. Range 0–2.</VisualTweaks_Graser_HeatGainTip>
+  <VisualTweaks_HeatMark_Size>Heat mark radius (cells)</VisualTweaks_HeatMark_Size>
+  <VisualTweaks_HeatMark_SizeTip>Visible radius of one residual heat mark, default 0.24 cells. Range 0.06–0.60.</VisualTweaks_HeatMark_SizeTip>
+  <VisualTweaks_HeatMark_Cool>Heat mark cool time (s)</VisualTweaks_HeatMark_Cool>
+  <VisualTweaks_HeatMark_CoolTip>How long one heat mark takes to cool from a white-yellow core to a dark red smoulder and fade out, default 1.40 s. Follows game speed and freezes while paused. Range 0.3–4.0.</VisualTweaks_HeatMark_CoolTip>
+  <VisualTweaks_HeatMark_Gain>Heat mark brightness</VisualTweaks_HeatMark_Gain>
+  <VisualTweaks_HeatMark_GainTip>Brightness of the ground heat marks, default 0.55; set to 0 to hide them. Range 0–2.</VisualTweaks_HeatMark_GainTip>
+
+  <!-- Heat marks: shared by the sweep trail and the pulse impact point -->
+  <VisualTweaks_HeatMark_Group>Heat marks</VisualTweaks_HeatMark_Group>
+  <VisualTweaks_HeatMark_Note>A sweeping beam leaves heat marks along the ground it crosses; with "Leave a heat mark at the impact point" on, each pulse beam shot drops one at its impact point. Both share the appearance settings below.</VisualTweaks_HeatMark_Note>
+  <VisualTweaks_HeatMark_AbovePlants>Draw above grass and bushes</VisualTweaks_HeatMark_AbovePlants>
+  <VisualTweaks_HeatMark_AbovePlantsTip>When on (the default), heat marks are drawn just above the low-plant layer (grass, bushes and similar low plants) so they do not hide the embers. Trees, walls, furniture, pawns and other taller things stay above and still occlude the marks as before. Turn off to put them back on the floor slot under grass and bushes. Only affects this mod's procedural heat marks, not the vanilla scorch Fleck.</VisualTweaks_HeatMark_AbovePlantsTip>
 
   <!-- Shields: common switches, large shields, personal belts, then hit ripple -->
   <VisualTweaks_Shield_GroupCommon>General</VisualTweaks_Shield_GroupCommon>

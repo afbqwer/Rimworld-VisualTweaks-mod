@@ -10,16 +10,20 @@ using NVector4 = System.Numerics.Vector4;
 namespace VisualTweaks
 {
     /// <summary>
-    /// Draws the residual ground heat marks deposited along a Graser sweep as
-    /// small additive quads. Each mark is one plane10 stretched to a square of
-    /// 2.4 * heat radius centred on the mark; the fragment shader computes the
-    /// cooling ember from the per-mark age and seed, so no texture is sampled.
+    /// Draws the live ground heat marks (from both the sweeping beam and the
+    /// pulse beam) as small additive quads. Each mark is one plane10 stretched
+    /// to a square of 2.4 * heat radius centred on the mark; the fragment shader
+    /// computes the cooling ember from the per-mark age and seed, so no texture
+    /// is sampled.
     ///
-    /// Same late queue as the beams (3179) but at a ground altitude below
-    /// filth / buildings / pawns: the map mesh writes depth, so pawns and walls
-    /// occlude the marks while shadows and fog of war stay below them.
+    /// Same late queue as the beams (3179). By default the marks sit just above
+    /// the low-plant layer (grass, bushes) so low vegetation does not hide the
+    /// embers (see heatMarkAbovePlants); switched off, they fall back to the
+    /// floor slot below filth / plants / pawns. The map mesh writes depth, so
+    /// trees, walls, pawns and other Building-layer things still occlude the
+    /// marks while shadows and fog of war stay below them.
     /// </summary>
-    internal sealed class GraserHeatRenderer : IDisposable
+    internal sealed class HeatMarkRenderer : IDisposable
     {
         private const int RenderQueue = 3179;
         private const int InstancedThreshold = 8;
@@ -29,15 +33,23 @@ namespace VisualTweaks
         // noise is evaluated. The quad side is therefore 2.4 * size: any larger
         // would only add fully transparent fragments and overdraw.
         private const float QuadSizeFactor = 2.4f;
-        internal static readonly float Altitude =
+        // Floor slot: below filth, buildings, plants and pawns.
+        internal static readonly float GroundAltitude =
             Altitudes.AltitudeFor(AltitudeLayer.FloorEmplacement) + Altitudes.AltInc;
+
+        // Above low-plant slot: just over LowPlant (grass, bushes, most farm
+        // crops) and well under MoteLow / Building, so trees (TreeBase also uses
+        // Building), walls and other buildings still occlude the marks by depth.
+        // +AltInc keeps it clear of anything sitting exactly on the LowPlant layer.
+        internal static readonly float AbovePlantsAltitude =
+            Altitudes.AltitudeFor(AltitudeLayer.LowPlant) + Altitudes.AltInc;
 
         private static readonly int HeatAId = Shader.PropertyToID("_HeatA");
         private static readonly int HeatKId = Shader.PropertyToID("_HeatK");
         private static readonly int HeatParamsId = Shader.PropertyToID("_HeatParams");
 
         // Reused every frame. The layer caps the live mark count (see
-        // GraserBeamLayer.MaxHeatMarks) so one instanced draw always covers them.
+        // HeatMarkLayer.MaxHeatMarks) so one instanced draw always covers them.
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
         // One vec4 per mark: age (seconds), seed, unused, unused.
@@ -56,24 +68,28 @@ namespace VisualTweaks
 
         internal void Draw(
             CellRect view,
-            List<GraserHeatMark> marks,
+            List<HeatMark> marks,
             int nowTick,
             float realtime)
         {
             EnsureMaterial();
 
-            float size = Math.Max(VisualTweaksSettings.graserHeatSize, 0.02f);
-            float cool = Math.Max(VisualTweaksSettings.graserHeatCool, 0.05f);
-            float gain = VisualTweaksSettings.graserHeatGain;
+            float size = Math.Max(VisualTweaksSettings.heatMarkSize, 0.02f);
+            float cool = Math.Max(VisualTweaksSettings.heatMarkCool, 0.05f);
+            float gain = VisualTweaksSettings.heatMarkGain;
             float quadSize = size * QuadSizeFactor;
             float radius = size * 1.2f;
+
+            float altitude = VisualTweaksSettings.heatMarkAbovePlants
+                ? AbovePlantsAltitude
+                : GroundAltitude;
 
             instanceMatrices.Clear();
             int count = 0;
 
             for (int i = 0; i < marks.Count; i++)
             {
-                GraserHeatMark mark = marks[i];
+                HeatMark mark = marks[i];
                 float age = mark.AgeSeconds(nowTick, realtime);
                 if (age >= cool)
                 {
@@ -89,7 +105,7 @@ namespace VisualTweaks
                 }
 
                 instanceMatrices.Add(Matrix4x4.TRS(
-                    new Vector3(mark.X, Altitude, mark.Z),
+                    new Vector3(mark.X, altitude, mark.Z),
                     Quaternion.identity,
                     new Vector3(quadSize, 1f, quadSize)));
 
@@ -114,7 +130,7 @@ namespace VisualTweaks
                 DrawInstanced(count, material);
             }
 
-            VisualTweaksLog.TraceOnce(ref loggedDraw, "Graser heat marks drawing.");
+            VisualTweaksLog.TraceOnce(ref loggedDraw, "Heat marks drawing.");
         }
 
         private void DrawIndividually(int count, Material material)
@@ -177,7 +193,7 @@ namespace VisualTweaks
 
             VisualTweaksLog.TraceOnce(
                 ref loggedInstanced,
-                "Graser heat marks instanced batch active (" + count + " marks).");
+                "Heat marks instanced batch active (" + count + " marks).");
         }
 
         [MemberNotNull(nameof(material))]
@@ -192,12 +208,12 @@ namespace VisualTweaks
             if (def == null)
             {
                 throw new InvalidOperationException(
-                    "Graser heat shader def is not available.");
+                    "Heat mark shader def is not available.");
             }
 
             material = new Material((Shader)def)
             {
-                name = "VisualTweaksGraserHeatMat",
+                name = "VisualTweaksHeatMarkMat",
                 renderQueue = RenderQueue,
             };
         }

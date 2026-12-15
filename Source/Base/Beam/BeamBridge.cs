@@ -22,15 +22,24 @@ namespace VisualTweaks
         // null when Odyssey is not loaded, in which case nothing is intercepted.
         private const string BeamRepeaterMoteDefName = "Mote_BeamRepeaterLaser";
 
+        // Vanilla's ground scorch Fleck (Biotech). The pulse beam's optional
+        // "vanilla scorch mark" spawns this at its impact point, the same Fleck
+        // the vanilla Graser deposits under its sweep head. Null without Biotech,
+        // in which case that option quietly does nothing.
+        private const string BeamBurnFleckDefName = "Fleck_BeamBurn";
+
         private static bool initialized;
         private static bool shaderReady;
         private static bool runtimeDisabled;
         private static ShaderDef? shaderDef;
         private static ThingDef? beamRepeaterMoteDef;
+        private static FleckDef? beamBurnFleckDef;
 
         internal static ShaderDef? BeamShaderDef => shaderDef;
 
         internal static ThingDef? BeamRepeaterMoteDef => beamRepeaterMoteDef;
+
+        internal static FleckDef? BeamBurnFleckDef => beamBurnFleckDef;
 
         public static bool ShaderReady => shaderReady;
 
@@ -81,6 +90,8 @@ namespace VisualTweaks
 
             beamRepeaterMoteDef =
                 DefDatabase<ThingDef>.GetNamedSilentFail(BeamRepeaterMoteDefName);
+            beamBurnFleckDef =
+                DefDatabase<FleckDef>.GetNamedSilentFail(BeamBurnFleckDefName);
             shaderReady = true;
         }
 

@@ -155,6 +155,10 @@
   <VisualTweaks_Beam_EnableTip>把原版 Beam Repeater 那束短促、糊在一起的贴图光束，换成完全由着色器生成的光束：直线、白热细核 + 同色光晕，枪口与命中处各有一次径向闪光；每发整条光路当帧出现（命中是瞬时结算的），在 0.16 秒内干净熄灭。连射时一发一发地读成脉冲，而不是一条持续的光带。全部由着色器计算：零贴图、不生成原版 Mote。扫射型光束（Graser）有独立的设置区段，不受此开关影响。</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>跟随发射者与目标的位置移动（原版行为）</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>开启后，每发光束在 0.16 秒的闪灭期间会像原版 Mote 一样持续追踪发射者与目标的当前位置，两者移动时光束端点会跟着改变。关闭（默认）则锁定在开火瞬间的枪口与目标位置：命中是瞬时结算的，光束打出去后就应当定在那里，原地跟着目标摆动反而显得奇怪。喜欢原版观感的可以打开。</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_HeatMark>命中点留下炙热痕迹</VisualTweaks_Beam_HeatMark>
+  <VisualTweaks_Beam_HeatMarkTip>开启（默认）后，每发脉冲光束都会在命中点留下一枚炙热痕迹，和扫射光束的痕迹是同一种程序化余烬，共用同一个批次绘制；连射时会不断加热同一处地面。痕迹的半径、冷却时间与亮度沿用下方「炙热痕迹」区段的设置。关闭则只保留光束本身的命中闪光。即使关闭扫射光束替换，本功能仍可单独生效。</VisualTweaks_Beam_HeatMarkTip>
+  <VisualTweaks_Beam_ScorchMark>命中点留下原版焦黑痕迹</VisualTweaks_Beam_ScorchMark>
+  <VisualTweaks_Beam_ScorchMarkTip>默认关闭。开启后，每发脉冲光束还会在命中点生成一枚原版 Graser 贴在地面的焦黑痕迹（Fleck_BeamBurn）：深色焦痕会停留约 10 秒后才淡出，连射时同一处会越烧越黑。它是原版贴图 Fleck，与下方「炙热痕迹」区段的短促发亮余烬相互独立；需要 Biotech DLC 提供该定义，未启用时本项不生效。每枚焦黑痕迹都要单独绘制、持续约 10 秒，所以默认不开启。</VisualTweaks_Beam_ScorchMarkTip>
   <VisualTweaks_Beam_ShaderMissing>光束着色器编译失败或缺失，该特效已禁用，恢复原版光束。详情请查看日志。</VisualTweaks_Beam_ShaderMissing>
   <VisualTweaks_Beam_Intensity>亮度</VisualTweaks_Beam_Intensity>
   <VisualTweaks_Beam_IntensityTip>光束、枪口闪光与命中辉光的整体亮度。1 为默认效果。范围 0.2–2.5。</VisualTweaks_Beam_IntensityTip>
@@ -195,17 +199,23 @@
   <VisualTweaks_Graser_MuzzleSizeTip>整段扫射期间持续存在的发射端光源半径，默认 0.30 格。同时扩大 quad 的宽度与前端留白。范围 0.05–0.70。</VisualTweaks_Graser_MuzzleSizeTip>
   <VisualTweaks_Graser_ImpactSize>扫射头半径（格）</VisualTweaks_Graser_ImpactSize>
   <VisualTweaks_Graser_ImpactSizeTip>扫射头持续辉光与核心的半径，默认 0.40 格。同时扩大 quad 的宽度与末端留白。范围 0.10–1.00。</VisualTweaks_Graser_ImpactSizeTip>
-  <VisualTweaks_Graser_SubHeat>电焊十字与炙热痕迹</VisualTweaks_Graser_SubHeat>
+  <VisualTweaks_Graser_SubArc>电焊十字闪光</VisualTweaks_Graser_SubArc>
   <VisualTweaks_Graser_ArcSize>电焊十字半径（格）</VisualTweaks_Graser_ArcSize>
   <VisualTweaks_Graser_ArcSizeTip>扫射头白色十字闪光的臂长，默认 0.50 格。十字沿世界轴对齐，不随光束朝向旋转。范围 0.10–1.00。</VisualTweaks_Graser_ArcSizeTip>
   <VisualTweaks_Graser_ArcGain>电焊十字亮度</VisualTweaks_Graser_ArcGain>
   <VisualTweaks_Graser_ArcGainTip>扫射头白色十字闪光的强度，默认 1.20；设为 0 关闭十字闪光。它正落在炙热痕迹的落点上，让痕迹看起来像被电焊出来。范围 0–3。</VisualTweaks_Graser_ArcGainTip>
-  <VisualTweaks_Graser_HeatSize>炙热痕迹半径（格）</VisualTweaks_Graser_HeatSize>
-  <VisualTweaks_Graser_HeatSizeTip>扫射头经过地面时留下的余烬半径，默认 0.24 格。范围 0.06–0.60。</VisualTweaks_Graser_HeatSizeTip>
-  <VisualTweaks_Graser_HeatCool>炙热痕迹冷却时间（秒）</VisualTweaks_Graser_HeatCool>
-  <VisualTweaks_Graser_HeatCoolTip>单枚炙热痕迹从白黄热核冷却到暗红熄灭的时间，默认 1.40 秒。跟随游戏速度，暂停时冻结。范围 0.3–4.0。</VisualTweaks_Graser_HeatCoolTip>
-  <VisualTweaks_Graser_HeatGain>炙热痕迹亮度</VisualTweaks_Graser_HeatGain>
-  <VisualTweaks_Graser_HeatGainTip>地面炙热痕迹的亮度，默认 0.55；设为 0 关闭痕迹。范围 0–2。</VisualTweaks_Graser_HeatGainTip>
+  <VisualTweaks_HeatMark_Size>炙热痕迹半径（格）</VisualTweaks_HeatMark_Size>
+  <VisualTweaks_HeatMark_SizeTip>单枚炙热痕迹的可见半径，默认 0.24 格。范围 0.06–0.60。</VisualTweaks_HeatMark_SizeTip>
+  <VisualTweaks_HeatMark_Cool>炙热痕迹冷却时间（秒）</VisualTweaks_HeatMark_Cool>
+  <VisualTweaks_HeatMark_CoolTip>单枚炙热痕迹从白黄热核冷却到暗红熄灭的时间，默认 1.40 秒。跟随游戏速度，暂停时冻结。范围 0.3–4.0。</VisualTweaks_HeatMark_CoolTip>
+  <VisualTweaks_HeatMark_Gain>炙热痕迹亮度</VisualTweaks_HeatMark_Gain>
+  <VisualTweaks_HeatMark_GainTip>地面炙热痕迹的亮度，默认 0.55；设为 0 关闭痕迹显示。范围 0–2。</VisualTweaks_HeatMark_GainTip>
+
+  <!-- 炙热痕迹：扫射轨迹与脉冲命中点共用 -->
+  <VisualTweaks_HeatMark_Group>炙热痕迹</VisualTweaks_HeatMark_Group>
+  <VisualTweaks_HeatMark_Note>扫射光束经过地面时会持续留下炙热痕迹；脉冲光束在开启「命中点留下炙热痕迹」后，每发在命中点落下一枚。两者共用下面的外观参数。</VisualTweaks_HeatMark_Note>
+  <VisualTweaks_HeatMark_AbovePlants>显示在草和灌木之上</VisualTweaks_HeatMark_AbovePlants>
+  <VisualTweaks_HeatMark_AbovePlantsTip>开启（默认）后，炙热痕迹绘制在草、灌木等低矮植物的上方，不会被它们挡住；同时仍在树木、墙体、家具、殖民者等更高物体之下，遮挡关系照旧。关闭则回到贴地层的原位置，会压在草和灌木之下。只影响本 Mod 的程序化炙热痕迹，不影响原版焦黑痕迹。</VisualTweaks_HeatMark_AbovePlantsTip>
 
   <!-- 护盾：通用开关 → 大型护盾 → 个人护盾 → 受击涟漪 -->
   <VisualTweaks_Shield_GroupCommon>通用</VisualTweaks_Shield_GroupCommon>

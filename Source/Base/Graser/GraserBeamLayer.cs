@@ -6,18 +6,17 @@ using Verse;
 namespace VisualTweaks
 {
     /// <summary>
-    /// Procedural sweeping beams and their ground heat marks, one tracked entry
-    /// per Mote_GraserBeamBase. The vanilla Mote stays alive and is driven by
+    /// Procedural sweeping-beam layer, one tracked entry per
+    /// Mote_GraserBeamBase. The vanilla Mote stays alive and is driven by
     /// Verb_ShootBeam exactly as before (it moves the sweep head every tick and
     /// owns the fade-in / fade-out through Mote.Alpha); every frame its
     /// DrawMote prefix hands us the resolved transform, Alpha, AgeSecs and
     /// instance colour. We rebuild the auto-fitted quad from the live transform
-    /// and deposit ground heat marks along the head's path.
+    /// and deposit ground heat marks (through the shared HeatMarkLayer) along
+    /// the head's path.
     ///
     /// Unlike the pulse beam there is no separate lifetime: the sweep lasts as
-    /// long as the Mote lives and fades with Mote.Alpha. Heat marks outlive the
-    /// Mote and cool independently over graserHeatCool seconds (tick time, so
-    /// they freeze while paused and follow game speed).
+    /// long as the Mote lives and fades with Mote.Alpha.
     /// </summary>
     internal sealed class GraserBeamLayer : IOverlayLayer
     {
@@ -31,26 +30,22 @@ namespace VisualTweaks
         // teleport (or a modded verb) never floods the list.
         private const int MaxHeatStepsPerFrame = 64;
 
-        // Safety ceiling for live marks. Marks only live graserHeatCool seconds,
-        // so in normal play this is never reached; when many Grasers sweep at
-        // once the oldest (coolest) marks are dropped instead of growing without
-        // bound. Also keeps the whole set inside one instanced draw call.
-        internal const int MaxHeatMarks = 960;
+        private readonly HeatMarkLayer heatMarks;
 
         private readonly Dictionary<Mote, GraserBeamInstance> beams =
             new Dictionary<Mote, GraserBeamInstance>();
 
-        // Ground heat marks, oldest first (deposit order).
-        private readonly List<GraserHeatMark> heatMarks = new List<GraserHeatMark>();
-
         // Reused every frame.
         private readonly List<GraserBeamInstance> drawBeams = new List<GraserBeamInstance>();
-        private readonly List<GraserHeatMark> drawMarks = new List<GraserHeatMark>();
         private readonly List<Mote> removeList = new List<Mote>();
 
         private GraserBeamRenderer? beamRenderer;
-        private GraserHeatRenderer? heatRenderer;
         private bool errorLogged;
+
+        internal GraserBeamLayer(HeatMarkLayer heatMarks)
+        {
+            this.heatMarks = heatMarks;
+        }
 
         /// <summary>
         /// Called once per drawn frame by the Mote.DrawMote prefix, after the
@@ -108,7 +103,7 @@ namespace VisualTweaks
 
             if (beams.TryGetValue(mote, out GraserBeamInstance beam))
             {
-                if (alpha > 0f)
+                if (alpha > 0f && GraserBeamBridge.HeatActive)
                 {
                     DepositHeat(ref beam.MarkX, ref beam.MarkZ, headX, headZ, nowTick, realtime, useTicks);
                 }
@@ -132,9 +127,9 @@ namespace VisualTweaks
                 return;
             }
 
-            if (alpha > 0f)
+            if (alpha > 0f && GraserBeamBridge.HeatActive)
             {
-                AddHeatMark(headX, headZ, nowTick, realtime, useTicks);
+                heatMarks.AddMark(headX, headZ, nowTick, realtime, useTicks);
             }
 
             beams.Add(mote, new GraserBeamInstance
@@ -171,25 +166,11 @@ namespace VisualTweaks
             return core;
         }
 
-        private void AddHeatMark(float x, float z, int nowTick, float realtime, bool useTicks)
-        {
-            if (heatMarks.Count >= MaxHeatMarks)
-            {
-                // Oldest = coolest; dropping it is the least visible choice.
-                heatMarks.RemoveAt(0);
-            }
-
-            heatMarks.Add(new GraserHeatMark
-            {
-                X = x,
-                Z = z,
-                Seed = Rand.Value,
-                BirthTick = nowTick,
-                BirthRealtime = realtime,
-                UseTicks = useTicks,
-            });
-        }
-
+        /// <summary>
+        /// Deposits a chain of marks from the last deposited point toward the
+        /// current sweep head, leaving a remainder shorter than HeatSpacing for
+        /// the next frame.
+        /// </summary>
         private void DepositHeat(
             ref float markX,
             ref float markZ,
@@ -212,7 +193,7 @@ namespace VisualTweaks
                 float f = HeatSpacing / dist;
                 markX += dx * f;
                 markZ += dz * f;
-                AddHeatMark(markX, markZ, nowTick, realtime, useTicks);
+                heatMarks.AddMark(markX, markZ, nowTick, realtime, useTicks);
             }
 
             // The head moved an implausible distance in one frame: resync rather
@@ -225,22 +206,25 @@ namespace VisualTweaks
         {
             if (!GraserBeamBridge.Active)
             {
+                // Feature switched off (or screenshot mode): drop every tracked
+                // sweep so no stale beam reappears when it is switched back on.
+                // Live heat marks are owned by HeatMarkLayer and fade naturally.
                 if (beams.Count > 0)
                 {
                     beams.Clear();
-                }
-
-                if (heatMarks.Count > 0)
-                {
-                    heatMarks.Clear();
                 }
 
                 return;
             }
 
             // Vanilla hides motes during cutscenes / clean screenshots; hide the
-            // replacement and the ground marks with them.
+            // replacement with them.
             if (Find.UIRoot.HideMotes)
+            {
+                return;
+            }
+
+            if (beams.Count == 0)
             {
                 return;
             }
@@ -274,56 +258,24 @@ namespace VisualTweaks
                 beams.TrimExcess();
             }
 
-            // Expire cooled marks and compact the list in place (order preserved).
-            drawMarks.Clear();
-            float cool = Mathf.Max(VisualTweaksSettings.graserHeatCool, 0.05f);
-            int live = 0;
-            for (int i = 0; i < heatMarks.Count; i++)
-            {
-                GraserHeatMark mark = heatMarks[i];
-                if (mark.AgeSeconds(frame.Tick, frame.Realtime) >= cool)
-                {
-                    continue;
-                }
-
-                heatMarks[live++] = mark;
-                drawMarks.Add(mark);
-            }
-
-            if (live < heatMarks.Count)
-            {
-                heatMarks.RemoveRange(live, heatMarks.Count - live);
-            }
-
-            if (drawBeams.Count == 0 && drawMarks.Count == 0)
+            if (drawBeams.Count == 0)
             {
                 return;
             }
 
-            if (drawBeams.Count > 0 && beamRenderer == null)
+            if (beamRenderer == null)
             {
                 beamRenderer = new GraserBeamRenderer();
             }
 
-            if (drawMarks.Count > 0 && heatRenderer == null)
-            {
-                heatRenderer = new GraserHeatRenderer();
-            }
-
             try
             {
-                if (beamRenderer != null && drawBeams.Count > 0)
-                {
-                    beamRenderer.Draw(frame.View, drawBeams);
-                }
-
-                if (heatRenderer != null && drawMarks.Count > 0)
-                {
-                    heatRenderer.Draw(frame.View, drawMarks, frame.Tick, frame.Realtime);
-                }
+                beamRenderer.Draw(frame.View, drawBeams);
             }
             catch (Exception ex)
             {
+                // A persistent draw failure must not spam the log or leave a broken
+                // renderer alive. Disable the sweep for this session instead.
                 if (!errorLogged)
                 {
                     errorLogged = true;
@@ -333,10 +285,8 @@ namespace VisualTweaks
                 GraserBeamBridge.DisableRuntime(ex.Message);
                 beamRenderer?.Dispose();
                 beamRenderer = null;
-                heatRenderer?.Dispose();
-                heatRenderer = null;
                 beams.Clear();
-                heatMarks.Clear();
+                drawBeams.Clear();
             }
         }
 
@@ -344,12 +294,8 @@ namespace VisualTweaks
         {
             beamRenderer?.Dispose();
             beamRenderer = null;
-            heatRenderer?.Dispose();
-            heatRenderer = null;
             beams.Clear();
-            heatMarks.Clear();
             drawBeams.Clear();
-            drawMarks.Clear();
             removeList.Clear();
             errorLogged = false;
         }
@@ -415,23 +361,5 @@ namespace VisualTweaks
         // Last deposited heat-mark position on this sweep's head path.
         public float MarkX;
         public float MarkZ;
-    }
-
-    internal struct GraserHeatMark
-    {
-        public float X;
-        public float Z;
-        public float Seed;
-        public int BirthTick;
-        public float BirthRealtime;
-        public bool UseTicks;
-
-        public float AgeSeconds(int nowTick, float realtime)
-        {
-            float age = UseTicks
-                ? (nowTick - BirthTick) / 60f
-                : realtime - BirthRealtime;
-            return age > 0f ? age : 0f;
-        }
     }
 }

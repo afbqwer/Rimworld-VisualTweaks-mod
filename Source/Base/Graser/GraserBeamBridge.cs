@@ -12,8 +12,9 @@ namespace VisualTweaks
     /// Resolves and validates the sweeping-beam shaders (the beam body and the
     /// ground heat marks) and reads the vanilla Mote_GraserBeamBase attributes
     /// this replacement respects. Kept separate from the pulse beam bridge so a
-    /// missing Graser shader only disables this effect: the two beams have
-    /// independent switches, shaders and settings.
+    /// missing Graser shader only disables this effect; the heat-mark shader is
+    /// resolved independently because the pulse beam can also leave single heat
+    /// marks even when the sweep replacement is switched off.
     /// </summary>
     public static class GraserBeamBridge
     {
@@ -39,8 +40,10 @@ namespace VisualTweaks
             typeof(ShaderParameter).GetField("value", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private static bool initialized;
-        private static bool shaderReady;
-        private static bool runtimeDisabled;
+        private static bool beamShaderReady;
+        private static bool heatShaderReady;
+        private static bool beamRuntimeDisabled;
+        private static bool heatRuntimeDisabled;
         private static ShaderDef? beamShaderDef;
         private static ShaderDef? heatShaderDef;
         private static ThingDef? graserMoteDef;
@@ -57,7 +60,8 @@ namespace VisualTweaks
         /// <summary>The def's graphicData.color (white in vanilla).</summary>
         internal static Color MoteDefColor => moteDefColor;
 
-        public static bool ShaderReady => shaderReady;
+        /// <summary>True when both Graser shaders compiled (the sweep can be replaced).</summary>
+        public static bool ShaderReady => beamShaderReady && heatShaderReady;
 
         /// <summary>
         /// True when the sweep should replace the vanilla Mote_GraserBeamBase
@@ -66,9 +70,20 @@ namespace VisualTweaks
         /// </summary>
         public static bool Active =>
             initialized
-            && shaderReady
-            && !runtimeDisabled
+            && beamShaderReady
+            && !beamRuntimeDisabled
             && VisualTweaksSettings.graserBeamEnabled
+            && !ScreenshotModeGate.Active;
+
+        /// <summary>
+        /// True when the ground heat-mark layer may draw. Independent of the
+        /// Graser switch: the pulse beam's optional heat mark uses the same
+        /// shader. Screenshot mode is excluded like every other overlay.
+        /// </summary>
+        public static bool HeatActive =>
+            initialized
+            && heatShaderReady
+            && !heatRuntimeDisabled
             && !ScreenshotModeGate.Active;
 
         internal static void Initialize()
@@ -80,47 +95,53 @@ namespace VisualTweaks
 
             initialized = true;
 
+            // Resolve the two shader programs independently so a failure in one
+            // never takes the other down (e.g. the sweep body fails to compile
+            // but pulse-beam heat marks could still use the heat shader).
             beamShaderDef = DefDatabase<ShaderDef>.GetNamedSilentFail(BeamShaderDefName);
             if (beamShaderDef == null)
             {
                 Log.Warning("[Visual Tweaks] Shader def '" + BeamShaderDefName
-                    + "' not found; procedural Graser beam disabled.");
-                return;
+                    + "' not found; Graser beam disabled.");
+            }
+            else if (!ShaderSourceLoader.TryResolveShaderPath(BeamVertexFile, out _)
+                || !ShaderSourceLoader.TryResolveShaderPath(BeamFragmentFile, out _))
+            {
+                Log.Warning("[Visual Tweaks] Graser beam shader sources not found; beam disabled.");
+            }
+            else if (!ShaderRegistry.TryResolve(BeamShaderDefName, out Waylith.Rendering.Shader? beamShader)
+                || beamShader == null
+                || beamShader.HasErrors)
+            {
+                Log.Warning("[Visual Tweaks] Graser beam shader '" + BeamShaderDefName
+                    + "' failed to compile or parse; beam disabled.");
+            }
+            else
+            {
+                beamShaderReady = true;
             }
 
             heatShaderDef = DefDatabase<ShaderDef>.GetNamedSilentFail(HeatShaderDefName);
             if (heatShaderDef == null)
             {
                 Log.Warning("[Visual Tweaks] Shader def '" + HeatShaderDefName
-                    + "' not found; procedural Graser beam disabled.");
-                return;
+                    + "' not found; procedural heat marks disabled.");
             }
-
-            if (!ShaderSourceLoader.TryResolveShaderPath(BeamVertexFile, out _)
-                || !ShaderSourceLoader.TryResolveShaderPath(BeamFragmentFile, out _)
-                || !ShaderSourceLoader.TryResolveShaderPath(HeatVertexFile, out _)
+            else if (!ShaderSourceLoader.TryResolveShaderPath(HeatVertexFile, out _)
                 || !ShaderSourceLoader.TryResolveShaderPath(HeatFragmentFile, out _))
             {
-                Log.Warning("[Visual Tweaks] Graser beam shader sources not found; disabled.");
-                return;
+                Log.Warning("[Visual Tweaks] Heat-mark shader sources not found; heat marks disabled.");
             }
-
-            if (!ShaderRegistry.TryResolve(BeamShaderDefName, out Waylith.Rendering.Shader? beamShader)
-                || beamShader == null
-                || beamShader.HasErrors)
-            {
-                Log.Warning("[Visual Tweaks] Graser beam shader '" + BeamShaderDefName
-                    + "' failed to compile or parse; disabled.");
-                return;
-            }
-
-            if (!ShaderRegistry.TryResolve(HeatShaderDefName, out Waylith.Rendering.Shader? heatShader)
+            else if (!ShaderRegistry.TryResolve(HeatShaderDefName, out Waylith.Rendering.Shader? heatShader)
                 || heatShader == null
                 || heatShader.HasErrors)
             {
-                Log.Warning("[Visual Tweaks] Graser heat-mark shader '" + HeatShaderDefName
-                    + "' failed to compile or parse; disabled.");
-                return;
+                Log.Warning("[Visual Tweaks] Heat-mark shader '" + HeatShaderDefName
+                    + "' failed to compile or parse; heat marks disabled.");
+            }
+            else
+            {
+                heatShaderReady = true;
             }
 
             graserMoteDef = DefDatabase<ThingDef>.GetNamedSilentFail(GraserMoteDefName);
@@ -129,8 +150,6 @@ namespace VisualTweaks
                 moteIntensity = ReadMoteIntensity(graserMoteDef);
                 moteDefColor = graserMoteDef.graphicData?.color ?? Color.white;
             }
-
-            shaderReady = true;
         }
 
         private static float ReadMoteIntensity(ThingDef def)
@@ -176,13 +195,24 @@ namespace VisualTweaks
 
         internal static void DisableRuntime(string reason)
         {
-            if (runtimeDisabled)
+            if (beamRuntimeDisabled)
             {
                 return;
             }
 
-            runtimeDisabled = true;
+            beamRuntimeDisabled = true;
             Log.Error("[Visual Tweaks] Procedural Graser beam disabled at runtime: " + reason);
+        }
+
+        internal static void DisableHeatRuntime(string reason)
+        {
+            if (heatRuntimeDisabled)
+            {
+                return;
+            }
+
+            heatRuntimeDisabled = true;
+            Log.Error("[Visual Tweaks] Procedural heat marks disabled at runtime: " + reason);
         }
     }
 }

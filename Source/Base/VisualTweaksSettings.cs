@@ -330,6 +330,21 @@ namespace VisualTweaks
         // vanilla's tracking back.
         public static bool beamTrackTargets = false;
 
+        // Whether each Beam Repeater shot leaves one procedural heat mark at its
+        // impact point (default on). The mark is the same procedural ember the
+        // sweeping beam leaves; its radius, cool time and brightness are the
+        // shared settings of the Heat marks section.
+        public static bool beamHeatMarkEnabled = true;
+
+        // Whether each Beam Repeater shot also spawns vanilla's ground scorch
+        // mark (Fleck_BeamBurn, the dark burn the vanilla Graser leaves under
+        // its sweep head) at the impact point (default off). This is the vanilla
+        // textured Fleck with its ~10 s life, separate from the short-lived
+        // procedural ember above; it needs Biotech's Fleck def and is skipped
+        // silently without it. Off by default because each Fleck is its own
+        // DrawMesh for ~10 s.
+        public static bool beamScorchMarkEnabled = false;
+
         public const float MinBeamIntensity = 0.2f;
         public const float MaxBeamIntensity = 2.5f;
         public static float beamIntensity = 1f;
@@ -417,21 +432,30 @@ namespace VisualTweaks
         public const float MaxGraserArcGain = 3.0f;
         public static float graserArcGain = 1.20f;
 
-        // Ground heat marks deposited along the sweep head's path: visible
-        // radius in cells, cooling time in seconds, and brightness. Heat marks
-        // are a separate ground layer drawn at floor altitude, not part of the
-        // beam quad.
-        public const float MinGraserHeatSize = 0.06f;
-        public const float MaxGraserHeatSize = 0.60f;
-        public static float graserHeatSize = 0.24f;
+        // Shared ground heat-mark appearance, used by both the sweep's trail of
+        // marks and the pulse beam's single impact mark: visible radius in
+        // cells, cooling time in seconds, and brightness. Heat marks are a
+        // separate ground layer drawn at floor altitude, not part of any beam
+        // quad.
+        public const float MinHeatMarkSize = 0.06f;
+        public const float MaxHeatMarkSize = 0.60f;
+        public static float heatMarkSize = 0.24f;
 
-        public const float MinGraserHeatCool = 0.3f;
-        public const float MaxGraserHeatCool = 4.0f;
-        public static float graserHeatCool = 1.4f;
+        public const float MinHeatMarkCool = 0.3f;
+        public const float MaxHeatMarkCool = 4.0f;
+        public static float heatMarkCool = 1.4f;
 
-        public const float MinGraserHeatGain = 0.0f;
-        public const float MaxGraserHeatGain = 2.0f;
-        public static float graserHeatGain = 0.55f;
+        public const float MinHeatMarkGain = 0.0f;
+        public const float MaxHeatMarkGain = 2.0f;
+        public static float heatMarkGain = 0.55f;
+
+        // Whether the heat-mark layer is drawn above low plants (grass, bushes;
+        // default on) instead of at the floor layer, where they cover it. Raised
+        // just above AltitudeLayer.LowPlant only: trees, walls and other
+        // Building-layer things stay above and still occlude the marks by depth.
+        // The vanilla scorch Fleck (Fleck_BeamBurn) is not affected: it is a
+        // vanilla Fleck at its own MoteLow altitude.
+        public static bool heatMarkAbovePlants = true;
 
         // Shield hit ripples. Separate from the shockwave switches above because the
         // two answer different questions: one is "do explosions distort the air", the
@@ -1490,6 +1514,8 @@ namespace VisualTweaks
             Scribe_Values.Look(ref buildingImpactMinDamage, "buildingImpactMinDamage", 1f);
             Scribe_Values.Look(ref beamEnabled, "beamEnabled", true);
             Scribe_Values.Look(ref beamTrackTargets, "beamTrackTargets", false);
+            Scribe_Values.Look(ref beamHeatMarkEnabled, "beamHeatMarkEnabled", true);
+            Scribe_Values.Look(ref beamScorchMarkEnabled, "beamScorchMarkEnabled", false);
             Scribe_Values.Look(ref beamIntensity, "beamIntensity", 1f);
             Scribe_Values.Look(ref beamDuration, "beamDuration", BeamDurationBaseline);
             Scribe_Values.Look(ref beamCoreWidth, "beamCoreWidth", 0.04f);
@@ -1506,9 +1532,10 @@ namespace VisualTweaks
             Scribe_Values.Look(ref graserImpactSize, "graserImpactSize", 0.40f);
             Scribe_Values.Look(ref graserArcSize, "graserArcSize", 0.50f);
             Scribe_Values.Look(ref graserArcGain, "graserArcGain", 1.20f);
-            Scribe_Values.Look(ref graserHeatSize, "graserHeatSize", 0.24f);
-            Scribe_Values.Look(ref graserHeatCool, "graserHeatCool", 1.4f);
-            Scribe_Values.Look(ref graserHeatGain, "graserHeatGain", 0.55f);
+            Scribe_Values.Look(ref heatMarkSize, "heatMarkSize", 0.24f);
+            Scribe_Values.Look(ref heatMarkCool, "heatMarkCool", 1.4f);
+            Scribe_Values.Look(ref heatMarkGain, "heatMarkGain", 0.55f);
+            Scribe_Values.Look(ref heatMarkAbovePlants, "heatMarkAbovePlants", true);
             Scribe_Values.Look(ref shieldRippleEnabled, "shieldRippleEnabled", true);
             Scribe_Values.Look(
                 ref shieldRippleOnBigPersonal,
@@ -2026,18 +2053,18 @@ namespace VisualTweaks
                 graserArcGain,
                 MinGraserArcGain,
                 MaxGraserArcGain);
-            graserHeatSize = Mathf.Clamp(
-                graserHeatSize,
-                MinGraserHeatSize,
-                MaxGraserHeatSize);
-            graserHeatCool = Mathf.Clamp(
-                graserHeatCool,
-                MinGraserHeatCool,
-                MaxGraserHeatCool);
-            graserHeatGain = Mathf.Clamp(
-                graserHeatGain,
-                MinGraserHeatGain,
-                MaxGraserHeatGain);
+            heatMarkSize = Mathf.Clamp(
+                heatMarkSize,
+                MinHeatMarkSize,
+                MaxHeatMarkSize);
+            heatMarkCool = Mathf.Clamp(
+                heatMarkCool,
+                MinHeatMarkCool,
+                MaxHeatMarkCool);
+            heatMarkGain = Mathf.Clamp(
+                heatMarkGain,
+                MinHeatMarkGain,
+                MaxHeatMarkGain);
             shieldRippleIntensity = Mathf.Clamp(
                 shieldRippleIntensity,
                 MinShieldRippleIntensity,

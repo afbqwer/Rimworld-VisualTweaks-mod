@@ -19,7 +19,7 @@ namespace VisualTweaks
     /// (quad width, 1, beam length + 2 * pad), local +Z along the beam from the
     /// muzzle to the sweep head. The fragment shader derives along/lateral from
     /// vUv, so the auto-fitted quad is the clip. The ground heat marks are drawn
-    /// by GraserHeatRenderer with its own material and altitude, never here.
+    /// by HeatMarkRenderer with its own material and altitude, never here.
     /// </summary>
     internal sealed class GraserBeamRenderer : IDisposable
     {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RimWorld;
 using UnityEngine;
 using Verse;
 
@@ -17,6 +18,10 @@ namespace VisualTweaks
     /// </summary>
     internal sealed class BeamLayer : IOverlayLayer
     {
+        // Shared ground heat-mark layer: each pulse shot drops one mark at its
+        // impact point when the pulse beam's "heat mark" option is on.
+        private readonly HeatMarkLayer heatMarks;
+
         // Keyed by the driving Mote so every frame updates the same entry. Entries
         // deliberately outlive the visual while the Mote lives (an expired beam
         // must not be registered again by the next DrawMote call) and survive the
@@ -31,13 +36,18 @@ namespace VisualTweaks
         private BeamRenderer? renderer;
         private bool errorLogged;
 
+        internal BeamLayer(HeatMarkLayer heatMarks)
+        {
+            this.heatMarks = heatMarks;
+        }
+
         /// <summary>
         /// Called once per drawn frame by the Mote.DrawMote prefix, after the Mote
         /// has resolved both links. <paramref name="rotation"/> is the Mote's
         /// exactRotation (Unity yaw, local +Z pointing at the second link) and
         /// <paramref name="length"/> its ExactScale.z (distance in cells).
         /// </summary>
-        internal void Track(Mote mote, Vector3 center, float rotation, float length)
+        internal void Track(Mote mote, Map map, Vector3 center, float rotation, float length)
         {
             if (length < 1e-3f)
             {
@@ -113,6 +123,38 @@ namespace VisualTweaks
                 VisualTweaksSettings.beamDuration,
                 VisualTweaksSettings.MinBeamDuration,
                 VisualTweaksSettings.MaxBeamDuration);
+
+            // One heat mark at the impact point per pulse shot (default on). It
+            // is dropped only on the first frame this Mote is tracked, so the
+            // mark lands where the shot hit even when the beam itself follows a
+            // moving target afterwards.
+            float impactX = center.x + dirX * length * 0.5f;
+            float impactZ = center.z + dirZ * length * 0.5f;
+            if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+            {
+                heatMarks.AddMark(impactX, impactZ);
+            }
+
+            // Optional vanilla scorch mark at the impact point (default on): the
+            // same Fleck_BeamBurn the vanilla Graser drops on the ground under
+            // its sweep head, spawned once per pulse shot where the shot hit.
+            // It is independent from the procedural heat mark above — that one
+            // is a short-lived glowing ember, this one is the vanilla dark burn
+            // texture that lingers for about 10 seconds. No-op without Biotech
+            // (the def is null) and in screenshot mode (Track is not called).
+            if (VisualTweaksSettings.beamScorchMarkEnabled)
+            {
+                FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
+                if (burnDef != null && map != null)
+                {
+                    // Altitude is set by the Fleck's own layer when drawn, so y
+                    // is irrelevant; 0 matches vanilla's own spawn vector.
+                    FleckMaker.Static(
+                        new Vector3(impactX, 0f, impactZ),
+                        map,
+                        burnDef);
+                }
+            }
 
             beams.Add(mote, new BeamInstance
             {

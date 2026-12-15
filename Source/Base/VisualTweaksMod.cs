@@ -813,6 +813,8 @@ namespace VisualTweaks
 
             DoGraserBeamSection(listing);
 
+            DoHeatMarkSection(listing);
+
             SettingsLayout.Finish(listing);
         }
 
@@ -967,6 +969,14 @@ namespace VisualTweaks
                 "VisualTweaks_Beam_TrackTargets".Translate(),
                 ref VisualTweaksSettings.beamTrackTargets,
                 "VisualTweaks_Beam_TrackTargetsTip".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Beam_HeatMark".Translate(),
+                ref VisualTweaksSettings.beamHeatMarkEnabled,
+                "VisualTweaks_Beam_HeatMarkTip".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Beam_ScorchMark".Translate(),
+                ref VisualTweaksSettings.beamScorchMarkEnabled,
+                "VisualTweaks_Beam_ScorchMarkTip".Translate());
 
             if (!BeamBridge.ShaderReady)
             {
@@ -1047,9 +1057,9 @@ namespace VisualTweaks
         /// Procedural sweeping-beam visual for the Beam Graser (Mote_GraserBeamBase).
         /// Completely separate from the Beam Repeater section above: the sweep has
         /// its own lifecycle (driven by Mote.Alpha), colour scheme (the Mote's real
-        /// colour as core, halo hue derived from it), welding-arc flash and ground
-        /// heat marks, so each beam can be replaced or tuned without touching the
-        /// other.
+        /// colour as core, halo hue derived from it) and welding-arc flash, so each
+        /// beam can be replaced or tuned without touching the other. The ground
+        /// heat marks both beams share live in DoHeatMarkSection below.
         /// </summary>
         private static void DoGraserBeamSection(Listing_Standard listing)
         {
@@ -1111,7 +1121,7 @@ namespace VisualTweaks
                 VisualTweaksSettings.MaxGraserImpactSize,
                 "VisualTweaks_Graser_ImpactSizeTip".Translate());
 
-            SettingsLayout.SubHeader(listing, "VisualTweaks_Graser_SubHeat".Translate());
+            SettingsLayout.SubHeader(listing, "VisualTweaks_Graser_SubArc".Translate());
 
             VisualTweaksSettings.graserArcSize = SettingsLayout.Slider(
                 listing,
@@ -1127,27 +1137,45 @@ namespace VisualTweaks
                 VisualTweaksSettings.MinGraserArcGain,
                 VisualTweaksSettings.MaxGraserArcGain,
                 "VisualTweaks_Graser_ArcGainTip".Translate());
-            VisualTweaksSettings.graserHeatSize = SettingsLayout.Slider(
+        }
+
+        /// <summary>
+        /// Shared ground heat marks: the sweeping beam's trail and the pulse
+        /// beam's optional single impact mark both draw from this one layer and
+        /// share these appearance settings, so they get their own section rather
+        /// than living under either beam's replacement switch.
+        /// </summary>
+        private static void DoHeatMarkSection(Listing_Standard listing)
+        {
+            SettingsLayout.Header(listing, "VisualTweaks_HeatMark_Group".Translate());
+            SettingsLayout.Note(listing, "VisualTweaks_HeatMark_Note".Translate());
+
+            listing.CheckboxLabeled(
+                "VisualTweaks_HeatMark_AbovePlants".Translate(),
+                ref VisualTweaksSettings.heatMarkAbovePlants,
+                "VisualTweaks_HeatMark_AbovePlantsTip".Translate());
+
+            VisualTweaksSettings.heatMarkSize = SettingsLayout.Slider(
                 listing,
-                "VisualTweaks_Graser_HeatSize".Translate(),
-                VisualTweaksSettings.graserHeatSize,
-                VisualTweaksSettings.MinGraserHeatSize,
-                VisualTweaksSettings.MaxGraserHeatSize,
-                "VisualTweaks_Graser_HeatSizeTip".Translate());
-            VisualTweaksSettings.graserHeatCool = SettingsLayout.Slider(
+                "VisualTweaks_HeatMark_Size".Translate(),
+                VisualTweaksSettings.heatMarkSize,
+                VisualTweaksSettings.MinHeatMarkSize,
+                VisualTweaksSettings.MaxHeatMarkSize,
+                "VisualTweaks_HeatMark_SizeTip".Translate());
+            VisualTweaksSettings.heatMarkCool = SettingsLayout.Slider(
                 listing,
-                "VisualTweaks_Graser_HeatCool".Translate(),
-                VisualTweaksSettings.graserHeatCool,
-                VisualTweaksSettings.MinGraserHeatCool,
-                VisualTweaksSettings.MaxGraserHeatCool,
-                "VisualTweaks_Graser_HeatCoolTip".Translate());
-            VisualTweaksSettings.graserHeatGain = SettingsLayout.Slider(
+                "VisualTweaks_HeatMark_Cool".Translate(),
+                VisualTweaksSettings.heatMarkCool,
+                VisualTweaksSettings.MinHeatMarkCool,
+                VisualTweaksSettings.MaxHeatMarkCool,
+                "VisualTweaks_HeatMark_CoolTip".Translate());
+            VisualTweaksSettings.heatMarkGain = SettingsLayout.Slider(
                 listing,
-                "VisualTweaks_Graser_HeatGain".Translate(),
-                VisualTweaksSettings.graserHeatGain,
-                VisualTweaksSettings.MinGraserHeatGain,
-                VisualTweaksSettings.MaxGraserHeatGain,
-                "VisualTweaks_Graser_HeatGainTip".Translate());
+                "VisualTweaks_HeatMark_Gain".Translate(),
+                VisualTweaksSettings.heatMarkGain,
+                VisualTweaksSettings.MinHeatMarkGain,
+                VisualTweaksSettings.MaxHeatMarkGain,
+                "VisualTweaks_HeatMark_GainTip".Translate());
         }
 
         /// <summary>

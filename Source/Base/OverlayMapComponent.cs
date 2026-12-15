@@ -32,6 +32,7 @@ namespace VisualTweaks
         private readonly BuildingImpactLayer buildingImpacts;
         private readonly BeamLayer beams;
         private readonly GraserBeamLayer graserBeams;
+        private readonly HeatMarkLayer heatMarks;
 
         // Structural events that refresh the port table early. Doors go through the
         // per-cell path, everything else through the throttled full scan. Stored as
@@ -64,8 +65,9 @@ namespace VisualTweaks
             vacuumLeak = new VacuumLeakLayer();
             mechSparks = new MechSparkLayer();
             buildingImpacts = new BuildingImpactLayer();
-            beams = new BeamLayer();
-            graserBeams = new GraserBeamLayer();
+            heatMarks = new HeatMarkLayer();
+            beams = new BeamLayer(heatMarks);
+            graserBeams = new GraserBeamLayer(heatMarks);
 
             structureChangedHandler = vacuumLeak.MarkStructureDirty;
             doorChangedHandler = OnDoorChanged;
@@ -223,7 +225,7 @@ namespace VisualTweaks
             float rotation,
             float length)
         {
-            beams.Track(mote, center, rotation, length);
+            beams.Track(mote, map, center, rotation, length);
         }
 
         /// <summary>
@@ -360,9 +362,9 @@ namespace VisualTweaks
             // sparks, so chips read on top of any spark flash on the same hit.
             DrawLayer(buildingImpacts, in frame);
 
-            // Procedural beams draw in their own late queue (3179, above sun
-            // shadows and fog of war, below darkness), so call order here is
-            // irrelevant to what covers what.
+            // Ground heat marks share queue 3179 but sit at a floor altitude, so
+            // they stay under both beam layers while sharing one instanced draw.
+            DrawLayer(heatMarks, in frame);
             DrawLayer(beams, in frame);
             DrawLayer(graserBeams, in frame);
         }
@@ -437,6 +439,7 @@ namespace VisualTweaks
             buildingImpacts.Dispose();
             beams.Dispose();
             graserBeams.Dispose();
+            heatMarks.Dispose();
             wind?.Dispose();
             wind = null;
         }
