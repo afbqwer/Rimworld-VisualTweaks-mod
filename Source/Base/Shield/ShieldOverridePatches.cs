@@ -320,6 +320,20 @@ namespace VisualTweaks
                                 }
                             }
                         }
+
+                        // A worn VEF shield field (an archoplate) is a personal shield
+                        // too, so the per-object gizmo has to appear on its wearer.
+                        if (VefRepulsorShieldCompat.WornAvailable)
+                        {
+                            List<ThingComp> comps = apparel.AllComps;
+                            for (int j = 0; j < comps.Count; j++)
+                            {
+                                if (VefRepulsorShieldCompat.IsWornShield(comps[j]))
+                                {
+                                    return true;
+                                }
+                            }
+                        }
                     }
                 }
 

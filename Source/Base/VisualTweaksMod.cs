@@ -1107,6 +1107,17 @@ namespace VisualTweaks
                     "VisualTweaks_ShieldHediff_EnableTip".Translate());
             }
 
+            // VEF's shield field worn as apparel. The same comp as the repulsors, but
+            // drawn from CompDrawWornExtras onto a pawn, so it is a personal shield and
+            // gets its own switch next to the other personal families.
+            if (VefRepulsorShieldCompat.WornAvailable)
+            {
+                listing.CheckboxLabeled(
+                    "VisualTweaks_ShieldApparel_Enable".Translate(),
+                    ref VisualTweaksSettings.replaceVefApparelShields,
+                    "VisualTweaks_ShieldApparel_EnableTip".Translate());
+            }
+
             listing.CheckboxLabeled(
                 "VisualTweaks_ShieldAlways_Enable".Translate(),
                 ref VisualTweaksSettings.alwaysShowShields,
@@ -1132,6 +1143,8 @@ namespace VisualTweaks
                 && VisualTweaksSettings.replaceVefShieldBubbles;
             bool hediffDrawing = VefHediffShieldCompat.Available
                 && VisualTweaksSettings.replaceVefHediffShields;
+            bool apparelDrawing = VefRepulsorShieldCompat.WornAvailable
+                && VisualTweaksSettings.replaceVefApparelShields;
 
             if (VisualTweaksSettings.replaceLargeShields || repulsorDrawing)
             {
@@ -1140,7 +1153,8 @@ namespace VisualTweaks
 
             if (VisualTweaksSettings.replacePersonalShields
                 || bubbleDrawing
-                || hediffDrawing)
+                || hediffDrawing
+                || apparelDrawing)
             {
                 DrawPersonalSection(listing);
             }
@@ -1149,7 +1163,8 @@ namespace VisualTweaks
                 || VisualTweaksSettings.replacePersonalShields
                 || repulsorDrawing
                 || bubbleDrawing
-                || hediffDrawing)
+                || hediffDrawing
+                || apparelDrawing)
             {
                 DrawHexColorSection(listing);
             }
@@ -1158,7 +1173,8 @@ namespace VisualTweaks
                 && !VisualTweaksSettings.replacePersonalShields
                 && !repulsorDrawing
                 && !bubbleDrawing
-                && !hediffDrawing)
+                && !hediffDrawing
+                && !apparelDrawing)
             {
                 SettingsLayout.Note(
                     listing,
@@ -1406,9 +1422,10 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Personal shields: vanilla belts and VEF's bubble comp. They choose their
-        /// own surface, opacity, break and hit feedback; every appearance and timing
-        /// slider below edits only the personal family, never the projector dome.
+        /// Personal shields: vanilla belts, VEF's bubble comp, VEF's hediff shields and
+        /// VEF's shield field when it is worn as apparel. They choose their own surface,
+        /// opacity, break and hit feedback; every appearance and timing slider below
+        /// edits only the personal family, never the projector dome.
         /// </summary>
         private static void DrawPersonalSection(Listing_Standard listing)
         {

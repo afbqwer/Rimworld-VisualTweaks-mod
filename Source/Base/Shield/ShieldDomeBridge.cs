@@ -88,6 +88,20 @@ namespace VisualTweaks
             && !ScreenshotModeGate.Active;
 
         /// <summary>
+        /// VEF's shield field worn as apparel (Vanilla Races Expanded's archoplate).
+        /// It is the same comp the repulsors use, but on a pawn it is a personal
+        /// shield: it follows the personal family's surface, opacity, hit and break
+        /// choices, and gets its own switch because a worn suit and a projector are
+        /// different objects even though one comp draws both.
+        /// </summary>
+        internal static bool VefApparelActive =>
+            initialized
+            && shaderReady
+            && !runtimeDisabled
+            && VisualTweaksSettings.replaceVefApparelShields
+            && !ScreenshotModeGate.Active;
+
+        /// <summary>
         /// True when this particular interceptor should be drawn by the mod. The
         /// vanilla-only switch compares the runtime type exactly, so modded subclasses
         /// keep their own drawing. Vanilla's own CompGravshipShieldGenerator is the one

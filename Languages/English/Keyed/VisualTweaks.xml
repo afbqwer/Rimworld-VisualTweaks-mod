@@ -192,6 +192,8 @@
   <VisualTweaks_ShieldBubble_EnableTip>Redraws VEF's pawn shield bubbles (warcasket armour, creature shields, ...) using the personal-shield settings below. Hidden when VEF is not loaded.</VisualTweaks_ShieldBubble_EnableTip>
   <VisualTweaks_ShieldHediff_Enable>Replace VEF hediff shields</VisualTweaks_ShieldHediff_Enable>
   <VisualTweaks_ShieldHediff_EnableTip>Redraws shields granted by VEF hediffs or abilities (such as Vanilla Psycasts Expanded's fire shield) using the personal-shield settings below. Hidden when VEF is not loaded.</VisualTweaks_ShieldHediff_EnableTip>
+  <VisualTweaks_ShieldApparel_Enable>Replace VEF worn shields</VisualTweaks_ShieldApparel_Enable>
+  <VisualTweaks_ShieldApparel_EnableTip>Redraws VEF field shields worn as apparel (Vanilla Races Expanded - Archon's archoplate, ...) using the personal-shield settings below, hit and break reactions included. Hidden when the required mods are not loaded.</VisualTweaks_ShieldApparel_EnableTip>
   <VisualTweaks_ShieldDome_OffNote>All shield types use the stock drawing; style settings are inactive.</VisualTweaks_ShieldDome_OffNote>
   <VisualTweaks_ShieldAlways_Enable>Always show large shields</VisualTweaks_ShieldAlways_Enable>
   <VisualTweaks_ShieldAlways_EnableTip>Keeps active large shields faintly visible when not selected. Personal belts still follow vanilla's visibility rules.</VisualTweaks_ShieldAlways_EnableTip>

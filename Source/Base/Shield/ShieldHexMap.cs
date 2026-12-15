@@ -276,6 +276,8 @@ namespace VisualTweaks
                         && VisualTweaksSettings.replaceVefShieldBubbles)
                     || (VefHediffShieldCompat.Available
                         && VisualTweaksSettings.replaceVefHediffShields)
+                    || (VefRepulsorShieldCompat.WornAvailable
+                        && VisualTweaksSettings.replaceVefApparelShields)
                 : VisualTweaksSettings.replaceLargeShields
                     || (VefRepulsorShieldCompat.Available
                         && VisualTweaksSettings.replaceRepulsorShields))

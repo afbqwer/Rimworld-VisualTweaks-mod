@@ -192,6 +192,8 @@
   <VisualTweaks_ShieldBubble_EnableTip>用着色器重画 VEF 的单位气泡护盾（战争棺材护甲、生物护盾等），外观沿用下方的个人护盾设置。未安装 VEF 时不显示。</VisualTweaks_ShieldBubble_EnableTip>
   <VisualTweaks_ShieldHediff_Enable>替换 VEF 状态护盾</VisualTweaks_ShieldHediff_Enable>
   <VisualTweaks_ShieldHediff_EnableTip>用着色器重画由 VEF 状态或能力给予的护盾（如 Vanilla Psycasts Expanded 的火焰护盾），外观沿用下方的个人护盾设置。未安装 VEF 时不显示。</VisualTweaks_ShieldHediff_EnableTip>
+  <VisualTweaks_ShieldApparel_Enable>替换 VEF 战衣护盾</VisualTweaks_ShieldApparel_Enable>
+  <VisualTweaks_ShieldApparel_EnableTip>用着色器重画穿在身上的 VEF 立场护盾（如 Vanilla Races Expanded - Archon 的战甲），外观与受击、破裂动画都沿用下方的个人护盾设置。未安装相关模组时不显示。</VisualTweaks_ShieldApparel_EnableTip>
   <VisualTweaks_ShieldDome_OffNote>所有护盾都已恢复原版绘制，样式设置暂不生效。</VisualTweaks_ShieldDome_OffNote>
   <VisualTweaks_ShieldAlways_Enable>总是显示大型护盾</VisualTweaks_ShieldAlways_Enable>
   <VisualTweaks_ShieldAlways_EnableTip>未选中时也让运作中的大型护盾淡淡显示。个人护盾是否显示仍由原版规则决定。</VisualTweaks_ShieldAlways_EnableTip>

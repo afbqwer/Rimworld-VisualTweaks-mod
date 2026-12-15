@@ -698,6 +698,13 @@ namespace VisualTweaks
         // VEF families, and the same personal appearance settings apply.
         public static bool replaceVefHediffShields = true;
 
+        // VEF's shield-field comp worn as apparel — the archoplate and anything built
+        // the same way. It is the same comp the repulsors use, but on a pawn it is a
+        // personal shield: it follows the personal family's surface, opacity, hit and
+        // break choices. Separate switch from the repulsor one so a player can redraw
+        // a suit without touching the field generators, or the reverse.
+        public static bool replaceVefApparelShields = true;
+
         // VEF stores the repulsor's opacity in the def's health colour alpha
         // (roughly 0.35 at low energy to 1.0 at full). That number was authored for
         // an additive MoteGlow billboard; the same alpha through an alpha-blended
@@ -1438,6 +1445,10 @@ namespace VisualTweaks
             Scribe_Values.Look(
                 ref replaceVefHediffShields,
                 "replaceVefHediffShields",
+                true);
+            Scribe_Values.Look(
+                ref replaceVefApparelShields,
+                "replaceVefApparelShields",
                 true);
             Scribe_Values.Look(
                 ref repulsorShieldOpacity,

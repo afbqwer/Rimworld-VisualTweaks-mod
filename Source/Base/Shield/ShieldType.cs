@@ -167,6 +167,25 @@ namespace VisualTweaks
                             }
                         }
                     }
+
+                    // VEF's shield field on a suit: the same comp a repulsor carries,
+                    // but worn, so it is a personal shield keyed on the suit's def.
+                    if (VefRepulsorShieldCompat.WornAvailable)
+                    {
+                        List<ThingComp> comps = apparel.AllComps;
+                        for (int j = 0; j < comps.Count; j++)
+                        {
+                            if (VefRepulsorShieldCompat.IsWornShield(comps[j]))
+                            {
+                                Add(
+                                    into,
+                                    ShieldHexTarget.Personal,
+                                    apparel.def,
+                                    comps[j].GetType());
+                                break;
+                            }
+                        }
+                    }
                 }
             }
 

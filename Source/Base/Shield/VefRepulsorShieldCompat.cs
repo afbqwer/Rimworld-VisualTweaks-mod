@@ -12,14 +12,30 @@ using Verse;
 namespace VisualTweaks
 {
     /// <summary>
-    /// Brings the VFES repulsors into the shield-dome replacement.
+    /// Brings every <c>VEF.Apparels.CompShieldField</c> into the shield replacement.
     ///
-    /// The repulsor does not use <see cref="CompProjectileInterceptor"/>. Its shield is
-    /// <c>VEF.Apparels.CompShieldField</c>, which lives in the Vanilla Expanded
-    /// Framework and draws a single billboard quad (<c>Other/ShieldBubble</c>) from
-    /// its own <c>PostDraw</c>. None of the vanilla shield patches can see that comp,
-    /// so without this file a repulsor keeps its stock billboard while every vanilla
-    /// projector nearby gets the new dome.
+    /// That comp has two roles, and VEF draws them from two different entry points.
+    /// A building (the VFES repulsors) is a projector dome: <c>PostDraw</c>, one wide
+    /// billboard at the comp's parent. A worn suit (Vanilla Races Expanded's
+    /// archoplate, and any other apparel built the same way) is a personal shield:
+    /// <c>CompDrawWornExtras</c>, one billboard centred on the wearer.
+    ///
+    /// The two roles get different treatment because they are different objects:
+    ///
+    ///   * the building keeps the large-shield family — dome surface, ripple, break
+    ///     tint, the repulsor opacity slider;
+    ///   * the worn one follows the personal family exactly like a shield belt does —
+    ///     personal surface, opacity, hit reaction, break and vanish animations — and
+    ///     is keyed per suit def in the style window, so one archoplate can differ
+    ///     from another.
+    ///
+    /// Both roles read the same reflected members, which is why they share one file
+    /// instead of two files binding the same seven members twice.
+    ///
+    /// Neither role uses <see cref="CompProjectileInterceptor"/>, and neither is a
+    /// vanilla comp, so none of the vanilla shield patches can see them: without this
+    /// file a repulsor and an archoplate keep their stock billboards while every
+    /// vanilla shield nearby gets the new drawing.
     ///
     /// Everything here is bound by reflection: VEF is not a compile reference of this
     /// assembly, and a missing VEF must cost nothing. When the type is absent the
@@ -38,10 +54,6 @@ namespace VisualTweaks
     /// The comp's own hit and break effects (sound, flash, dust, EMP flecks) are left
     /// alone. This file only takes over the surface, which is the same split the
     /// vanilla shield patches make.
-    ///
-    /// Built-in shields only: a shield field worn as apparel is a belt, and VEF gives
-    /// it the same bubble every other belt uses. Those are left to
-    /// <see cref="PersonalShieldPatches"/>' family rather than being drawn as a dome.
     /// </summary>
     internal static class VefRepulsorShieldCompat
     {
@@ -95,6 +107,20 @@ namespace VisualTweaks
         private static bool fatal;
         private static bool signalsBroken;
         private static bool patched;
+        private static bool wornPatched;
+
+        /// <summary>
+        /// The bearing of the damage that is currently taking a worn shield down.
+        /// <c>Energy</c>'s setter runs <c>Notify_EnergyDepleted</c> from inside the
+        /// absorb call, i.e. before that call's postfix, so the break signal fires
+        /// while the hit's angle is still only in a parameter. The slot carries it
+        /// across; the consumer clears it on every call, so it cannot leak.
+        /// </summary>
+        [ThreadStatic]
+        private static ThingComp? pendingBreakComp;
+
+        [ThreadStatic]
+        private static float pendingBreakAngle;
 
         /// <summary>
         /// True when VEF is loaded, the shield-field members were bound and the draw
@@ -104,8 +130,31 @@ namespace VisualTweaks
         /// </summary>
         internal static bool Available => patched;
 
-        /// <summary>True when this comp is VEF's shield field (a repulsor dome).</summary>
+        /// <summary>
+        /// True when the worn half of the family is drawing: the same binding, plus
+        /// the <c>CompDrawWornExtras</c> patch. The style window and the per-shield
+        /// gizmo ask this so they never offer a suit whose drawing is not installed.
+        /// </summary>
+        internal static bool WornAvailable => wornPatched;
+
+        /// <summary>
+        /// True when this comp is a shield field carried by a building — the repulsor
+        /// role. The type alone is not enough: the same comp on apparel is the worn
+        /// role below, which belongs to the personal family and must not be listed or
+        /// gated as a dome.
+        /// </summary>
         internal static bool IsRepulsor(ThingComp? comp) =>
+            IsField(comp) && comp!.parent is not Apparel;
+
+        /// <summary>
+        /// True when this comp is a shield field carried by apparel — a worn suit
+        /// rather than a building. The same type serves both roles, so the parent is
+        /// the only thing that separates them.
+        /// </summary>
+        internal static bool IsWornShield(ThingComp? comp) =>
+            IsField(comp) && comp!.parent is Apparel;
+
+        private static bool IsField(ThingComp? comp) =>
             comp != null && compType != null && compType.IsInstanceOfType(comp);
 
         internal static void Apply(Harmony harmony)
@@ -126,9 +175,11 @@ namespace VisualTweaks
                 }
 
                 PatchPostDraw(harmony);
+                PatchWornDraw(harmony);
                 PatchAbsorbDamage(harmony);
                 PatchEnergyDepleted(harmony);
                 PatchEnergyShieldTick(harmony);
+                PatchPostPreApplyDamage(harmony);
             }
             catch (Exception ex)
             {
@@ -262,6 +313,51 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// The worn half of the family. VEF draws a suit's field from
+        /// <c>CompDrawWornExtras</c> — the same entry point a vanilla shield belt uses —
+        /// and from nowhere else, so <c>PostDraw</c> above can never see it even
+        /// without the parent check the prefix makes.
+        ///
+        /// This is not optional for correctness: while it is missing the suit keeps a
+        /// stock billboard, which is exactly why it is a separate flag
+        /// (<see cref="WornAvailable"/>) rather than being folded into
+        /// <see cref="Available"/>.
+        /// </summary>
+        private static void PatchWornDraw(Harmony harmony)
+        {
+            Type? type = compType;
+            if (type == null)
+            {
+                return;
+            }
+
+            MethodInfo? target = AccessTools.Method(type, "CompDrawWornExtras");
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefRepulsorShieldCompat),
+                nameof(CompDrawWornExtrasPrefix));
+
+            if (target == null || prefix == null)
+            {
+                Log.Warning("[Visual Tweaks] Cannot patch VEF CompShieldField."
+                    + "CompDrawWornExtras; worn shield fields keep the stock drawing.");
+                return;
+            }
+
+            try
+            {
+                harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                wornPatched = true;
+                VisualTweaksLog.Info("Patched VEF CompShieldField.CompDrawWornExtras"
+                    + " (worn shield field bubble).");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[Visual Tweaks] Failed to patch worn CompShieldField draw: "
+                    + ex);
+            }
+        }
+
+        /// <summary>
         /// Both absorb overloads end in the float one, so patching that single method
         /// records every intercepted projectile exactly once.
         ///
@@ -289,11 +385,14 @@ namespace VisualTweaks
                 type,
                 "AbsorbDamage",
                 new[] { typeof(float), typeof(DamageDef), typeof(float) });
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefRepulsorShieldCompat),
+                nameof(AbsorbDamagePrefix));
             MethodInfo? postfix = AccessTools.Method(
                 typeof(VefRepulsorShieldCompat),
                 nameof(AbsorbDamagePostfix));
 
-            if (target == null || postfix == null)
+            if (target == null || prefix == null || postfix == null)
             {
                 Log.Warning("[Visual Tweaks] Cannot patch VEF CompShieldField.AbsorbDamage;"
                     + " repulsor hits will not ripple.");
@@ -306,9 +405,12 @@ namespace VisualTweaks
 
             try
             {
-                harmony.Patch(target, postfix: new HarmonyMethod(postfix));
+                harmony.Patch(
+                    target,
+                    prefix: new HarmonyMethod(prefix),
+                    postfix: new HarmonyMethod(postfix));
                 VisualTweaksLog.Info("Patched VEF CompShieldField.AbsorbDamage"
-                    + " (repulsor hit bearings).");
+                    + " (repulsor hit bearings, worn shield hits).");
             }
             catch (Exception ex)
             {
@@ -353,6 +455,52 @@ namespace VisualTweaks
             catch (Exception ex)
             {
                 Log.Error("[Visual Tweaks] Failed to patch repulsor energy depletion: "
+                    + ex);
+            }
+        }
+
+        /// <summary>
+        /// A direct EMP hit on the wearer takes the suit down through
+        /// <c>PostPreApplyDamage → BreakShield → Energy = 0</c>, not through
+        /// <c>AbsorbDamage</c>, so the break needs its bearing from here instead. This
+        /// patch only records the angle; VEF's own EMP handling is untouched.
+        /// </summary>
+        private static void PatchPostPreApplyDamage(Harmony harmony)
+        {
+            Type? type = compType;
+            if (type == null)
+            {
+                return;
+            }
+
+            MethodInfo? target = AccessTools.Method(
+                type,
+                "PostPreApplyDamage",
+                new[]
+                {
+                    typeof(DamageInfo).MakeByRefType(),
+                    typeof(bool).MakeByRefType(),
+                });
+            MethodInfo? prefix = AccessTools.Method(
+                typeof(VefRepulsorShieldCompat),
+                nameof(PostPreApplyDamagePrefix));
+
+            if (target == null || prefix == null)
+            {
+                Log.Warning("[Visual Tweaks] Cannot patch VEF CompShieldField."
+                    + "PostPreApplyDamage; worn shield EMP breaks open on a default side.");
+                return;
+            }
+
+            try
+            {
+                harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+                VisualTweaksLog.Info("Patched VEF CompShieldField.PostPreApplyDamage"
+                    + " (worn shield EMP bearing).");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[Visual Tweaks] Failed to patch worn shield EMP signal: "
                     + ex);
             }
         }
@@ -786,6 +934,150 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// The worn counterpart of <see cref="PostDrawPrefix"/>: VEF's suit bubble
+        /// re-drawn with the personal family's surface.
+        ///
+        /// Everything the stock <c>Draw()</c> decides is reproduced rather than
+        /// approximated, because the bubble has to occupy the footprint the billboard
+        /// did: the diameter is the def's shield radius times two, scaled by the health
+        /// lerp VEF applies to chargeable shields, and the tint is the same
+        /// health-colour ramp (a def with no health points — what the archoplate ships —
+        /// resolves to its flat shield colour).
+        ///
+        /// One deliberate difference: the charge fraction is clamped to 1 before the
+        /// size lerp. VEF divides energy by a maximum that a stat change can lower below
+        /// the stored charge, and an unclamped ratio would then grow the dome past the
+        /// stock billboard for as long as that lasted.
+        ///
+        /// VEF has no separate visibility rule for this comp: an active shield with
+        /// charge is drawn, full stop. "Available" and "visible" are therefore the same
+        /// value here; the renderer still takes both because a dissolve has to end the
+        /// moment the shield recharges.
+        /// </summary>
+        [HarmonyPriority(Priority.First)]
+        private static bool CompDrawWornExtrasPrefix(ThingComp __instance)
+        {
+            // Returning true means "let VEF draw". Every early exit is a case where the
+            // stock billboard is the right answer.
+            if (fatal
+                || __instance == null
+                || __instance.parent is not Apparel apparel
+                || !wornPatched
+                || !ShieldDomeBridge.VefApparelActive
+                || !AllowWornReplacement(__instance))
+            {
+                return true;
+            }
+
+            try
+            {
+                Pawn? pawn = apparel.Wearer;
+                if (pawn == null
+                    || !pawn.Spawned
+                    || pawn.Dead
+                    || pawn.Drawer == null)
+                {
+                    return true;
+                }
+
+                if (!TryReadWorn(
+                        __instance,
+                        out float size,
+                        out Color color,
+                        out bool present))
+                {
+                    return true;
+                }
+
+                return !PersonalShieldRenderer.Draw(
+                    __instance,
+                    pawn,
+                    size,
+                    present,
+                    present,
+                    color);
+            }
+            catch (Exception ex)
+            {
+                // A throwing prefix would be retried every frame by every suit.
+                fatal = true;
+                Log.Error("[Visual Tweaks] Worn shield draw failed, stock drawing"
+                    + " restored: " + ex);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// The stock <c>Draw()</c>'s size and colour, in the units the personal
+        /// renderer takes: a drawn diameter in cells, and an RGB tint.
+        ///
+        /// A shield that is not up still returns true with <paramref name="present"/>
+        /// false, so the renderer gets its chance to play a dissolve or a vanish. When
+        /// it submits nothing the caller hands the frame back to VEF, whose own gate
+        /// then draws nothing — the same result, without a second visibility rule.
+        /// </summary>
+        private static bool TryReadWorn(
+            ThingComp comp,
+            out float size,
+            out Color color,
+            out bool present)
+        {
+            size = 0f;
+            color = Color.white;
+            present = false;
+
+            object? propsObject = comp.props;
+            if (propsObject == null)
+            {
+                return false;
+            }
+
+            // Null-forgiving: BindMembers either found every member or disabled the
+            // file, so none of these can be null once a patch is installed.
+            float radius = shieldRadiusOf!(comp);
+            if (radius <= 0.01f)
+            {
+                return false;
+            }
+
+            bool isIndestructible = indestructibleOf!(comp);
+            float energyNow = energyOf!(comp);
+
+            // VEF's Draw condition, verbatim: a switched-on shield with charge left,
+            // or one that does not use charge at all.
+            present = activeOf!(comp) && (energyNow > 0f || isIndestructible);
+
+            float maxEnergyNow = maxEnergyOf!(comp);
+
+            // The stock plane is scaled by the diameter, and a chargeable shield also
+            // breathes between 90% and 110% of it with its charge.
+            size = radius * 2f;
+            if (isIndestructible)
+            {
+                color = shieldColourOf!(propsObject);
+            }
+            else
+            {
+                if (maxEnergyNow > 0f)
+                {
+                    size *= Mathf.Lerp(
+                        0.9f,
+                        1.1f,
+                        Mathf.Clamp01(energyNow / maxEnergyNow));
+                }
+
+                color = HealthColour(
+                    shieldColourOf!(propsObject),
+                    ColourCurves.GetValue(propsObject, CreateCurve),
+                    isIndestructible,
+                    energyNow,
+                    maxEnergyNow);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Turns the comp's reflected state into the same numbers a vanilla interceptor
         /// would supply: a world radius, an opacity and an RGB tint. The colour curve
         /// is VEF's own (lowest health point up to the shield colour at full energy),
@@ -1016,6 +1308,112 @@ namespace VisualTweaks
                 comp.parent.def);
 
         /// <summary>
+        /// Per-shield opt-out for a worn field. The host is the wearer and the type is
+        /// the suit's def, exactly the pair <see cref="PersonalShieldRenderer"/> asks
+        /// for, so a single archoplate can keep its stock bubble while the family stays
+        /// replaced.
+        /// </summary>
+        private static bool AllowWornReplacement(ThingComp? comp) =>
+            comp?.parent is Apparel apparel
+            && apparel.Wearer != null
+            && ShieldStyle.ReplacementAllowed(
+                ShieldHexTarget.Personal,
+                apparel.Wearer,
+                apparel.def);
+
+        /// <summary>VEF's own "is this shield up" expression for both roles.</summary>
+        private static bool PresentOf(ThingComp comp) =>
+            activeOf!(comp) && (energyOf!(comp) > 0f || indestructibleOf!(comp));
+
+        /// <summary>
+        /// Records the bearing of the damage that may take a worn shield down. Called
+        /// from the prefixes of the two entry points that can empty the charge, because
+        /// the notify they end in runs before either call returns.
+        /// </summary>
+        private static void RecordWornBreakAngle(ThingComp comp, float angle)
+        {
+            pendingBreakComp = comp;
+            pendingBreakAngle = angle;
+        }
+
+        /// <summary>
+        /// Hands the recorded bearing to the break signal and clears the slot. Clearing
+        /// happens for every call, including breaks with no matching record, so a stale
+        /// angle can never point a later tear.
+        /// </summary>
+        private static float? TakeWornBreakAngle(ThingComp? comp)
+        {
+            bool match = ReferenceEquals(pendingBreakComp, comp);
+            pendingBreakComp = null;
+            return match ? pendingBreakAngle : (float?)null;
+        }
+
+        /// <summary>
+        /// The worn half of the hit signal. VEF calls <c>AbsorbDamage</c> only for a
+        /// projectile that was actually blocked, so a call that leaves the shield up is
+        /// the whole condition — no charge comparison is needed, and none is correct:
+        /// an indestructible shield absorbs without ever losing energy.
+        ///
+        /// The break is the other branch: the charge is already gone by now, the
+        /// dissolve was started from <see cref="EnergyDepletedPostfix"/>, and a hit
+        /// reaction on a shield that is not there would be a second, wrong answer.
+        /// </summary>
+        private static void HandleWornHit(ThingComp comp, float angle)
+        {
+            TakeWornBreakAngle(comp);
+
+            if (fatal
+                || signalsBroken
+                || comp.parent is not Apparel
+                || !wornPatched
+                || !ShieldDomeBridge.VefApparelActive
+                || !AllowWornReplacement(comp))
+            {
+                return;
+            }
+
+            try
+            {
+                if (!PresentOf(comp))
+                {
+                    return;
+                }
+
+                PersonalShieldHitLog.Notify(comp, angle);
+            }
+            catch (Exception ex)
+            {
+                // One ErrorOnce rather than one per hit; the bubble keeps drawing.
+                signalsBroken = true;
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Worn shield hit bookkeeping failed; hit and break"
+                        + " effects disabled for this session: " + ex,
+                    typeof(VefRepulsorShieldCompat).GetHashCode() ^ 0x7E1);
+            }
+        }
+
+        /// <summary>
+        /// Captured before <c>AbsorbDamage</c> runs: for a worn shield, the bearing of
+        /// the hit. The original empties the charge inside this call, so the break
+        /// signal fires before the postfix and cannot read the parameter any more.
+        /// </summary>
+        private static void AbsorbDamagePrefix(ThingComp __instance, float angle)
+        {
+            if (__instance == null
+                || fatal
+                || signalsBroken
+                || __instance.parent is not Apparel
+                || !wornPatched
+                || !ShieldDomeBridge.VefApparelActive
+                || !AllowWornReplacement(__instance))
+            {
+                return;
+            }
+
+            RecordWornBreakAngle(__instance, angle);
+        }
+
+        /// <summary>
         /// Gate for the dome-signal patch. A repulsor this mod is not drawing keeps
         /// VEF's own reactions untouched.
         /// </summary>
@@ -1038,14 +1436,21 @@ namespace VisualTweaks
             // cannot survive into an unrelated hit.
             Thing? projectile = TakePendingProjectile(__instance);
 
+            // A worn field is a personal shield: its hit reaction is the personal
+            // family's, not the dome's, and it has no ripple to place on a silhouette.
+            if (__instance?.parent is Apparel)
+            {
+                HandleWornHit(__instance, angle);
+                return;
+            }
+
             // The two visuals are independent switches, like on vanilla shields: a
             // player can keep the hit ripple while the repulsor keeps its stock
             // surface, or replace the surface without the ripple.
             if (fatal
                 || signalsBroken
                 || __instance == null
-                || __instance.parent == null
-                || __instance.parent is Apparel)
+                || __instance.parent == null)
             {
                 return;
             }
@@ -1139,8 +1544,22 @@ namespace VisualTweaks
 
         private static void EnergyDepletedPostfix(ThingComp __instance)
         {
-            if (signalsBroken
-                || !ShouldRecord(__instance)
+            if (signalsBroken || __instance?.parent == null)
+            {
+                return;
+            }
+
+            // A worn field breaks into the personal dissolve, wearing the same style
+            // the bubble itself is drawn with. Its "down" window is real — the defs
+            // set a recharge delay — so the tear has room to play, unlike the ability
+            // barriers in the bubble family.
+            if (__instance.parent is Apparel worn)
+            {
+                BeginWornBreak(__instance, worn);
+                return;
+            }
+
+            if (!ShouldRecord(__instance)
                 || ShieldStyle.For(
                     ShieldHexTarget.Large,
                     __instance.parent,
@@ -1162,6 +1581,69 @@ namespace VisualTweaks
                         + " animations disabled for this session: " + ex,
                     typeof(VefRepulsorShieldCompat).GetHashCode() ^ 0x5A17);
             }
+        }
+
+        /// <summary>
+        /// Starts the tear for a suit whose charge just ran out. The bearing comes from
+        /// whichever entry point emptied it (<see cref="AbsorbDamagePrefix"/> for a
+        /// projectile, <see cref="PostPreApplyDamagePrefix"/> for a direct EMP); when
+        /// there is none the log picks a deterministic side, which is the same answer a
+        /// dev break gets.
+        ///
+        /// The pawn is passed as the host, not the apparel: the renderer keys the
+        /// dissolve, the hit log and the style on the wearer, and a host mismatch would
+        /// leave the tear looking for a comp nothing draws.
+        /// </summary>
+        private static void BeginWornBreak(ThingComp comp, Apparel worn)
+        {
+            float? angle = TakeWornBreakAngle(comp);
+
+            Pawn? pawn = worn.Wearer;
+            if (pawn == null
+                || !wornPatched
+                || !ShieldDomeBridge.VefApparelActive
+                || !AllowWornReplacement(comp)
+                || ShieldStyle.For(ShieldHexTarget.Personal, pawn, worn.def).Break
+                    == ShieldBreakStyle.Vanilla)
+            {
+                return;
+            }
+
+            try
+            {
+                PersonalShieldDissolveLog.Begin(comp, pawn, angle);
+            }
+            catch (Exception ex)
+            {
+                signalsBroken = true;
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Worn shield break bookkeeping failed; break"
+                        + " animations disabled for this session: " + ex,
+                    typeof(VefRepulsorShieldCompat).GetHashCode() ^ 0x5A18);
+            }
+        }
+
+        /// <summary>
+        /// A direct EMP hit on the wearer empties the suit through
+        /// <c>BreakShield</c>, not <c>AbsorbDamage</c>. Recording the bearing here is
+        /// the only thing this does; VEF's stun and EMP flecks stay its own.
+        /// </summary>
+        private static void PostPreApplyDamagePrefix(
+            ThingComp __instance,
+            ref DamageInfo dinfo)
+        {
+            if (__instance == null
+                || fatal
+                || signalsBroken
+                || __instance.parent is not Apparel
+                || !wornPatched
+                || !ShieldDomeBridge.VefApparelActive
+                || !AllowWornReplacement(__instance))
+            {
+                return;
+            }
+
+            RecordWornBreakAngle(__instance, dinfo.Angle);
         }
     }
 }
