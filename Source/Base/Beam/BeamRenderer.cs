@@ -1,0 +1,323 @@
+using System.Diagnostics.CodeAnalysis;
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Verse;
+using DrawProperty = Waylith.Rendering.DrawProperty;
+using DrawPropertyBlock = Waylith.Rendering.DrawPropertyBlock;
+using NVector4 = System.Numerics.Vector4;
+
+namespace VisualTweaks
+{
+    /// <summary>
+    /// Draws the active procedural beams as world-space quads. Above a small
+    /// threshold all visible beams go into one instanced draw: the per-beam quad
+    /// transform (rebuilt every frame from the driving Mote's live transform)
+    /// rides in the instance matrix and the animated values travel through a
+    /// per-instance storage buffer. Below the threshold the renderer keeps one
+    /// cheap DrawMesh per beam. Same two-path structure as the spark renderer,
+    /// with two vec4 per instance.
+    ///
+    /// Geometry: one 1x1 plane10 stretched by the instance matrix to
+    /// (quad width, 1, beam length + 2 * pad), local +Z along the beam. The
+    /// fragment shader derives the beam-local coordinates from vUv, so the quad
+    /// itself is the clip: pixels outside the auto-fitted rectangle never run.
+    /// </summary>
+    internal sealed class BeamRenderer : IDisposable
+    {
+        // Queue 3179: above vanilla's multiply-blended sun shadows (SunShadow 3170
+        // and the object drop shadows SunShadowFade 3175), so a shadow band never
+        // darkens the beam — it is emitted light, not a surface. This also clears
+        // fog of war / terrain curtain (3175), gravship shadow (3176) and
+        // distortion (3178), and stays below darkness (3180), matching the other
+        // late overlays (vacuum leak, shockwave). Additive blend comes from the
+        // ShaderDef.
+        private const int RenderQueue = 3179;
+
+        // Same break-even as the sparks: the instanced setup has a fixed cost in
+        // the low microsecond range, a single beam is cheaper with DrawMesh.
+        private const int InstancedThreshold = 8;
+
+        // One AltInc above the vanilla overhead motes keeps the beam on top of any
+        // fleck the hit itself spawned. Waylith orders transparent draws inside a
+        // queue by camera depth, so altitude is the only ordering knob.
+        internal static readonly float Altitude =
+            Altitudes.AltitudeFor(AltitudeLayer.MoteOverhead) + Altitudes.AltInc;
+
+        // Look constants shared by every shot, taken verbatim from the preview
+        // defaults (Tools/BeamPreview.html). The knobs a player tunes from the
+        // settings page — core/halo width, endpoint radii, brightness, lifetime,
+        // palette — are read from VisualTweaksSettings in UpdateMaterialParameters.
+        private const float Modulation = 0.35f;
+        private const float EnergyFreq = 0.9f;
+        private const float EnergySpeed = 5f;
+        private const float PulseSpacing = 3f;
+        private const float PulseSpeed = 2.5f;
+        private const float PulseAmt = 0.35f;
+        private const float DecayPow = 1.8f;
+        private const float FlashBoost = 0.9f;
+        private const float CoreGain = 1.6f;
+        private const float HaloGain = 1f;
+        private const float MuzzleGain = 1f;
+        private const float ImpactGain = 1f;
+        private const float FlareLen = 0.65f;
+        private const float FlareWidth = 1.1f;
+
+        private static readonly int BeamBId = Shader.PropertyToID("_BeamB");
+        private static readonly int BeamCId = Shader.PropertyToID("_BeamC");
+        private static readonly int ShapeId = Shader.PropertyToID("_Shape");
+        private static readonly int FlowId = Shader.PropertyToID("_Flow");
+        private static readonly int TimeKId = Shader.PropertyToID("_TimeK");
+        private static readonly int GainId = Shader.PropertyToID("_Gain");
+        private static readonly int EndsId = Shader.PropertyToID("_Ends");
+        private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
+        private static readonly int HaloColorId = Shader.PropertyToID("_HaloColor");
+        private static readonly int BeamParamsId = Shader.PropertyToID("_BeamParams");
+
+        // Reused every frame. No fixed cap: the draw count is bounded by the live
+        // driving Motes, so the buffers grow on demand and keep their high-water
+        // capacity (no per-frame allocation once warmed up).
+        private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
+
+        // Two vec4 per beam, matching _BeamParams in the shaders:
+        //   (length, seed, t, age), (intensity, quadW, pad, unused)
+        private NVector4[] instanceParams = Array.Empty<NVector4>();
+
+        private readonly MaterialPropertyBlock instancedProperties =
+            new MaterialPropertyBlock();
+
+        // Small-count path. The engine copies this span straight into its
+        // property arena, with no MaterialPropertyBlock dictionary in between.
+        private readonly DrawProperty[] drawProperties = new DrawProperty[2];
+
+        private Material? material;
+        private ComputeBuffer? paramsBuffer;
+        private int paramsBufferCapacity;
+        private bool loggedDraw;
+        private bool loggedInstanced;
+
+        internal void Draw(
+            CellRect view,
+            List<BeamInstance> beams,
+            int nowTick)
+        {
+            EnsureMaterial();
+
+            instanceMatrices.Clear();
+            int count = 0;
+
+            for (int i = beams.Count - 1; i >= 0; i--)
+            {
+                BeamInstance beam = beams[i];
+                float age = beam.AgeSeconds(nowTick);
+                if (age >= beam.Life)
+                {
+                    // The layer owns expiry; an entry still here is either kept
+                    // alive by its driving Mote or about to be pruned there.
+                    continue;
+                }
+
+                if (OutsideView(view, beam))
+                {
+                    continue;
+                }
+
+                float t = Mathf.Clamp01(age * beam.InvLife);
+
+                instanceMatrices.Add(beam.Matrix);
+                int p = count * 2;
+                EnsureParamsCapacity(p + 2);
+                instanceParams[p] = new NVector4(
+                    beam.Length,
+                    beam.Seed,
+                    t,
+                    age);
+                instanceParams[p + 1] = new NVector4(
+                    beam.Intensity,
+                    beam.QuadWidth,
+                    beam.Pad,
+                    0f);
+                count++;
+            }
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            UpdateMaterialParameters(material);
+
+            if (count <= InstancedThreshold)
+            {
+                DrawIndividually(count, material);
+            }
+            else
+            {
+                DrawInstanced(count, material);
+            }
+
+            VisualTweaksLog.TraceOnce(ref loggedDraw, "Procedural beams drawing.");
+        }
+
+        private void DrawIndividually(int count, Material material)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                int p = i * 2;
+                drawProperties[0] = DrawProperty.Vector(BeamBId, instanceParams[p]);
+                drawProperties[1] = DrawProperty.Vector(BeamCId, instanceParams[p + 1]);
+
+                Graphics.DrawMesh(
+                    MeshPool.plane10,
+                    instanceMatrices[i],
+                    material,
+                    0,
+                    null,
+                    0,
+                    new DrawPropertyBlock(drawProperties));
+            }
+        }
+
+        private void EnsureParamsCapacity(int needed)
+        {
+            if (instanceParams.Length >= needed)
+            {
+                return;
+            }
+
+            int size = Math.Max(16, instanceParams.Length);
+            while (size < needed)
+            {
+                size *= 2;
+            }
+
+            instanceParams = new NVector4[size];
+        }
+
+        private void DrawInstanced(int count, Material material)
+        {
+            int needed = count * 2;
+            if (paramsBuffer == null || paramsBufferCapacity < needed)
+            {
+                // Grow on demand; only the used prefix is written each frame.
+                // 16-byte stride = one vec4.
+                paramsBuffer?.Dispose();
+                int capacity = Math.Max(64, paramsBufferCapacity);
+                while (capacity < needed)
+                {
+                    capacity *= 2;
+                }
+
+                paramsBuffer = new ComputeBuffer(capacity, 16);
+                paramsBufferCapacity = capacity;
+                instancedProperties.SetBuffer(BeamParamsId, paramsBuffer);
+            }
+
+            paramsBuffer.SetData(instanceParams, 0, 0, needed);
+
+            Graphics.DrawMeshInstanced(
+                MeshPool.plane10,
+                0,
+                material,
+                instanceMatrices,
+                instancedProperties);
+
+            VisualTweaksLog.TraceOnce(
+                ref loggedInstanced,
+                "Procedural beams instanced batch active (" + count + " beams).");
+        }
+
+        private static bool OutsideView(CellRect view, BeamInstance beam)
+        {
+            float radius = beam.Radius;
+            return beam.CenterX + radius < view.minX
+                || beam.CenterX - radius > view.maxX
+                || beam.CenterZ + radius < view.minZ
+                || beam.CenterZ - radius > view.maxZ;
+        }
+
+        private static void UpdateMaterialParameters(Material material)
+        {
+            float coreW = VisualTweaksSettings.beamCoreWidth;
+            float haloW = VisualTweaksSettings.beamHaloWidth;
+            float muzzle = VisualTweaksSettings.beamMuzzleSize;
+            float impact = VisualTweaksSettings.beamImpactSize;
+
+            material.SetVector(ShapeId, new Vector4(coreW, haloW, Modulation, EnergyFreq));
+            material.SetVector(FlowId, new Vector4(EnergySpeed, PulseSpacing, PulseSpeed, PulseAmt));
+            material.SetVector(TimeKId, new Vector4(DecayPow, FlashBoost, 0f, 0f));
+            material.SetVector(GainId, new Vector4(CoreGain, HaloGain, MuzzleGain, ImpactGain));
+            material.SetVector(EndsId, new Vector4(muzzle, impact, FlareLen, FlareWidth));
+
+            Palette(VisualTweaksSettings.beamPalette, out Color core, out Color halo);
+            material.SetVector(CoreColorId, new Vector4(core.r, core.g, core.b, 1f));
+            material.SetVector(HaloColorId, new Vector4(halo.r, halo.g, halo.b, 1f));
+        }
+
+        /// <summary>
+        /// Palette table from Tools/BeamPreview.html. Cyan is the default: a
+        /// white core with a cool blue halo. Gamma (yellow-white core with a
+        /// green halo) matches the gamma-ray laser setting and remains available.
+        /// </summary>
+        internal static void Palette(BeamPalette palette, out Color core, out Color halo)
+        {
+            switch (palette)
+            {
+                case BeamPalette.Gamma:
+                    core = new Color(0.98f, 1.00f, 0.86f, 1f);
+                    halo = new Color(0.30f, 0.90f, 0.36f, 1f);
+                    break;
+                case BeamPalette.Violet:
+                    core = new Color(0.96f, 0.88f, 1.00f, 1f);
+                    halo = new Color(0.52f, 0.24f, 1.00f, 1f);
+                    break;
+                case BeamPalette.Gold:
+                    core = new Color(1.00f, 0.97f, 0.86f, 1f);
+                    halo = new Color(1.00f, 0.56f, 0.14f, 1f);
+                    break;
+                default:
+                    core = new Color(0.90f, 0.98f, 1.00f, 1f);
+                    halo = new Color(0.14f, 0.55f, 1.00f, 1f);
+                    break;
+            }
+        }
+
+        [MemberNotNull(nameof(material))]
+        private void EnsureMaterial()
+        {
+            if (material != null)
+            {
+                return;
+            }
+
+            ShaderDef? def = BeamBridge.BeamShaderDef;
+            if (def == null)
+            {
+                throw new InvalidOperationException(
+                    "Beam shader def is not available.");
+            }
+
+            material = new Material((Shader)def)
+            {
+                name = "VisualTweaksBeamMat",
+                renderQueue = RenderQueue,
+            };
+        }
+
+        public void Dispose()
+        {
+            if (paramsBuffer != null)
+            {
+                paramsBuffer.Dispose();
+                paramsBuffer = null;
+                paramsBufferCapacity = 0;
+            }
+
+            if (material != null)
+            {
+                UnityEngine.Object.Destroy(material);
+                material = null;
+            }
+        }
+    }
+}

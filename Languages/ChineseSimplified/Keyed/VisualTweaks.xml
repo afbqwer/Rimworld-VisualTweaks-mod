@@ -149,6 +149,35 @@
   <VisualTweaks_BuildingImpact_MinDamage>触发伤害下限</VisualTweaks_BuildingImpact_MinDamage>
   <VisualTweaks_BuildingImpact_MinDamageTip>低于此伤害的命中会被忽略，可用来过滤轻武器的零星擦伤。摧毁建筑的一击无论如何都会触发。范围 0–20。</VisualTweaks_BuildingImpact_MinDamageTip>
 
+  <!-- 程序化光束：替换 Beam Repeater 的原版光束视觉 -->
+  <VisualTweaks_Beam_Group>程序化光束（Beam Repeater）</VisualTweaks_Beam_Group>
+  <VisualTweaks_Beam_Enable>替换 Beam Repeater 的光束视觉</VisualTweaks_Beam_Enable>
+  <VisualTweaks_Beam_EnableTip>把原版 Beam Repeater 那束短促、糊在一起的贴图光束，换成完全由着色器生成的程序化光束：直线、白热细核 + 同色光晕，枪口与命中处各有一次径向闪光；每发整条光路当帧出现（命中是瞬时结算的），在 0.16 秒内干净熄灭。连射时一发一发地读成脉冲，而不是一条持续的光带。全部由着色器计算：零贴图、不生成原版 Mote。其它光束（如 Graser）不受影响。</VisualTweaks_Beam_EnableTip>
+  <VisualTweaks_Beam_TrackTargets>跟随发射者与目标的位置移动（原版行为）</VisualTweaks_Beam_TrackTargets>
+  <VisualTweaks_Beam_TrackTargetsTip>开启后，每发光束在 0.16 秒的闪灭期间会像原版 Mote 一样持续追踪发射者与目标的当前位置，两者移动时光束端点会跟着改变。关闭（默认）则锁定在开火瞬间的枪口与目标位置：命中是瞬时结算的，光束打出去后就应当定在那里，原地跟着目标摆动反而显得奇怪。喜欢原版观感的可以打开。</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_ShaderMissing>光束着色器编译失败或缺失，该特效已禁用，恢复原版光束。详情请查看日志。</VisualTweaks_Beam_ShaderMissing>
+  <VisualTweaks_Beam_Intensity>亮度</VisualTweaks_Beam_Intensity>
+  <VisualTweaks_Beam_IntensityTip>光束、枪口闪光与命中辉光的整体亮度。1 为默认效果。范围 0.2–2.5。</VisualTweaks_Beam_IntensityTip>
+  <VisualTweaks_Beam_Duration>光束寿命（秒）</VisualTweaks_Beam_Duration>
+  <VisualTweaks_Beam_DurationTip>单发光束从点亮到熄灭的时间，默认 0.16 秒（约 10 tick）。比原版的 0.3 秒短：30 发 × 每 10 tick 一发的连射下，每发都能干净分离成一束束脉冲；调长会重新糊成一条光带。跟随游戏速度，暂停时冻结。范围 0.05–0.45。</VisualTweaks_Beam_DurationTip>
+  <VisualTweaks_Beam_CoreWidth>核心宽度（格）</VisualTweaks_Beam_CoreWidth>
+  <VisualTweaks_Beam_CoreWidthTip>白热核心线的半宽，默认 0.040 格。越细越像刀锋般的激光；调粗会得到更粗壮的能量束。范围 0.012–0.12。</VisualTweaks_Beam_CoreWidthTip>
+  <VisualTweaks_Beam_HaloWidth>光晕宽度（格）</VisualTweaks_Beam_HaloWidth>
+  <VisualTweaks_Beam_HaloWidthTip>外圈彩色光晕的半宽，默认 0.18 格。quad 尺寸会随光晕与端点半径自动放大，不会把光晕切边。范围 0.05–0.50。</VisualTweaks_Beam_HaloWidthTip>
+  <VisualTweaks_Beam_MuzzleSize>枪口闪光半径（格）</VisualTweaks_Beam_MuzzleSize>
+  <VisualTweaks_Beam_MuzzleSizeTip>发射端径向闪光的可见半径，默认 0.24 格。它也会扩大 quad 的宽度与前端留白。范围 0.05–0.60。</VisualTweaks_Beam_MuzzleSizeTip>
+  <VisualTweaks_Beam_ImpactSize>命中闪光半径（格）</VisualTweaks_Beam_ImpactSize>
+  <VisualTweaks_Beam_ImpactSizeTip>目标处命中辉光与十字耀斑的半径，默认 0.34 格，并随时间略微扩张。它也会扩大 quad 的宽度与末端留白。范围 0.10–0.90。</VisualTweaks_Beam_ImpactSizeTip>
+  <VisualTweaks_Beam_Palette>配色</VisualTweaks_Beam_Palette>
+  <VisualTweaks_Beam_Palette_Gamma>伽马绿</VisualTweaks_Beam_Palette_Gamma>
+  <VisualTweaks_Beam_Palette_GammaTip>黄白核心 → 绿色光晕，贴合伽马射线激光的设定。</VisualTweaks_Beam_Palette_GammaTip>
+  <VisualTweaks_Beam_Palette_Cyan>冷青</VisualTweaks_Beam_Palette_Cyan>
+  <VisualTweaks_Beam_Palette_CyanTip>白核 → 蓝青光晕，默认配色，偏冷的经典能量武器观感。</VisualTweaks_Beam_Palette_CyanTip>
+  <VisualTweaks_Beam_Palette_Violet>电离紫</VisualTweaks_Beam_Palette_Violet>
+  <VisualTweaks_Beam_Palette_VioletTip>白紫核心 → 紫色光晕。</VisualTweaks_Beam_Palette_VioletTip>
+  <VisualTweaks_Beam_Palette_Gold>金白</VisualTweaks_Beam_Palette_Gold>
+  <VisualTweaks_Beam_Palette_GoldTip>白核 → 琥珀金光晕。</VisualTweaks_Beam_Palette_GoldTip>
+
   <!-- 护盾：通用开关 → 大型护盾 → 个人护盾 → 受击涟漪 -->
   <VisualTweaks_Shield_GroupCommon>通用</VisualTweaks_Shield_GroupCommon>
   <VisualTweaks_ShieldLarge_Enable>替换大型护盾</VisualTweaks_ShieldLarge_Enable>

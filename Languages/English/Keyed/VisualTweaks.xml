@@ -149,6 +149,35 @@
   <VisualTweaks_BuildingImpact_MinDamage>Minimum damage to trigger</VisualTweaks_BuildingImpact_MinDamage>
   <VisualTweaks_BuildingImpact_MinDamageTip>Hits dealing less damage than this are ignored, so small-arms chip damage can be filtered out. A blow that destroys the building always bursts regardless. Range 0–20.</VisualTweaks_BuildingImpact_MinDamageTip>
 
+  <!-- Procedural beam: replaces the Beam Repeater's vanilla beam visual -->
+  <VisualTweaks_Beam_Group>Procedural beam (Beam Repeater)</VisualTweaks_Beam_Group>
+  <VisualTweaks_Beam_Enable>Replace the Beam Repeater's beam visual</VisualTweaks_Beam_Enable>
+  <VisualTweaks_Beam_EnableTip>Replaces the vanilla Beam Repeater's short, smeared texture beam with a fully shader-generated beam: straight, a white-hot thin core with a matching halo, a radial flash at the muzzle and at the impact point; each shot lights the whole path on the frame it is fired (the hit is instant) and fades cleanly over 0.16 s. During a burst each shot reads as its own pulse instead of smearing into one continuous band. Everything is computed in the shader: no texture, no vanilla Mote spawned. Other beams (such as the Graser) are unaffected.</VisualTweaks_Beam_EnableTip>
+  <VisualTweaks_Beam_TrackTargets>Follow launcher and target positions (vanilla behaviour)</VisualTweaks_Beam_TrackTargets>
+  <VisualTweaks_Beam_TrackTargetsTip>When on, each beam keeps tracking the current positions of its launcher and target during the 0.16 s flash, like the vanilla Mote, so its endpoints move with them. When off (the default) the beam stays locked to the muzzle and target positions it had when fired: the hit is instant, so a pulse that stays where it was fired reads better than one swinging after a moving target. Turn it on if you prefer the vanilla behaviour.</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_ShaderMissing>The beam shader failed to compile or is missing; this effect is disabled and the vanilla beam is used. Check the log for details.</VisualTweaks_Beam_ShaderMissing>
+  <VisualTweaks_Beam_Intensity>Brightness</VisualTweaks_Beam_Intensity>
+  <VisualTweaks_Beam_IntensityTip>Overall brightness of the beam, muzzle flash and impact glow. 1 is the default look. Range 0.2–2.5.</VisualTweaks_Beam_IntensityTip>
+  <VisualTweaks_Beam_Duration>Beam lifetime (s)</VisualTweaks_Beam_Duration>
+  <VisualTweaks_Beam_DurationTip>How long one shot stays lit, default 0.16 s (about 10 ticks). Shorter than vanilla's 0.3 s: at 30 shots every 10 ticks each shot separates cleanly into its own pulse; raising it smears them back into one band. Follows game speed and freezes while paused. Range 0.05–0.45.</VisualTweaks_Beam_DurationTip>
+  <VisualTweaks_Beam_CoreWidth>Core width (cells)</VisualTweaks_Beam_CoreWidth>
+  <VisualTweaks_Beam_CoreWidthTip>Half-width of the white-hot core line, default 0.040 cells. Thinner reads as a razor laser; thicker gives a heavier energy beam. Range 0.012–0.12.</VisualTweaks_Beam_CoreWidthTip>
+  <VisualTweaks_Beam_HaloWidth>Halo width (cells)</VisualTweaks_Beam_HaloWidth>
+  <VisualTweaks_Beam_HaloWidthTip>Half-width of the outer coloured halo, default 0.18 cells. The quad grows automatically with the halo and endpoint radii, so the halo is never clipped. Range 0.05–0.50.</VisualTweaks_Beam_HaloWidthTip>
+  <VisualTweaks_Beam_MuzzleSize>Muzzle flash radius (cells)</VisualTweaks_Beam_MuzzleSize>
+  <VisualTweaks_Beam_MuzzleSizeTip>Visible radius of the radial flash at the emitter, default 0.24 cells. Also widens the quad and its extra length behind the muzzle. Range 0.05–0.60.</VisualTweaks_Beam_MuzzleSizeTip>
+  <VisualTweaks_Beam_ImpactSize>Impact flash radius (cells)</VisualTweaks_Beam_ImpactSize>
+  <VisualTweaks_Beam_ImpactSizeTip>Radius of the impact glow and cross flare at the target, default 0.34 cells, expanding slightly over the shot. Also widens the quad and its extra length past the target. Range 0.10–0.90.</VisualTweaks_Beam_ImpactSizeTip>
+  <VisualTweaks_Beam_Palette>Colour scheme</VisualTweaks_Beam_Palette>
+  <VisualTweaks_Beam_Palette_Gamma>Gamma green</VisualTweaks_Beam_Palette_Gamma>
+  <VisualTweaks_Beam_Palette_GammaTip>Yellow-white core → green halo, fitting the gamma-ray laser theme.</VisualTweaks_Beam_Palette_GammaTip>
+  <VisualTweaks_Beam_Palette_Cyan>Cold cyan</VisualTweaks_Beam_Palette_Cyan>
+  <VisualTweaks_Beam_Palette_CyanTip>White core → blue-cyan halo; the default, a cool classic energy-weapon look.</VisualTweaks_Beam_Palette_CyanTip>
+  <VisualTweaks_Beam_Palette_Violet>Ion violet</VisualTweaks_Beam_Palette_Violet>
+  <VisualTweaks_Beam_Palette_VioletTip>White-violet core → violet halo.</VisualTweaks_Beam_Palette_VioletTip>
+  <VisualTweaks_Beam_Palette_Gold>Gold-white</VisualTweaks_Beam_Palette_Gold>
+  <VisualTweaks_Beam_Palette_GoldTip>White core → amber-gold halo.</VisualTweaks_Beam_Palette_GoldTip>
+
   <!-- Shields: common switches, large shields, personal belts, then hit ripple -->
   <VisualTweaks_Shield_GroupCommon>General</VisualTweaks_Shield_GroupCommon>
   <VisualTweaks_ShieldLarge_Enable>Replace large shields</VisualTweaks_ShieldLarge_Enable>

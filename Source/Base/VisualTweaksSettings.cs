@@ -69,6 +69,19 @@ namespace VisualTweaks
         HexWave = 2
     }
 
+    /// <summary>
+    /// Colour scheme of the procedural beam. Stored by value like the other
+    /// settings enums, so new palettes must be appended. Cyan is 0 because it
+    /// is the default (and matches the radio row order in the settings page).
+    /// </summary>
+    public enum BeamPalette
+    {
+        Cyan = 0,
+        Gamma = 1,
+        Violet = 2,
+        Gold = 3
+    }
+
     public sealed class VisualTweaksSettings : ModSettings
     {
         public const int StyleComet = 0;
@@ -154,7 +167,7 @@ namespace VisualTweaks
         public static bool gasFieldDiagnostics = false;
 
         // Reports other content sources that declare or create draws on the queues this
-        // mod reserves (2991 gas/wind, 3174 mist/haze, 3179 leak/shockwave), and the
+        // mod reserves (2991 gas/wind, 3174 mist/haze, 3179 leak/shockwave/beam), and the
         // draws the engine dropped while it was on (its own explanation for those is
         // unreachable — every vanilla pass calls the diagnostic with a null prefix).
         // Off by default: the probe walks every live material every 30 s and logs
@@ -298,6 +311,57 @@ namespace VisualTweaks
 
         // Fixed per-map cap, same rationale as MaxSparkInstances.
         public const int MaxBuildingImpactInstances = 128;
+
+        // Procedural beam visual replacing the vanilla Mote_BeamRepeaterLaser.
+        // Triggered by the MakeInteractionOverlay patch once per Beam Repeater
+        // shot; the whole beam is generated in VisualTweaksBeam.frag.glsl — no
+        // texture, no Mote — and the defaults below are the ones tuned in
+        // Tools/BeamPreview.html. The lifetime is deliberately shorter than
+        // vanilla's 0.3 s: at 30 shots every 10 ticks, a 0.16 s life makes each
+        // shot read as its own pulse instead of smearing into one band.
+        public static bool beamEnabled = true;
+
+        // Whether the procedural beam keeps following its two attach links every
+        // frame like vanilla's MoteDualAttached, or stays frozen at the muzzle /
+        // target positions it had when fired. Tracking is what vanilla does, but
+        // on a 0.16 s hitscan flash a moving launcher or target makes a straight
+        // pulse swing after the fact, which reads oddly; frozen at the firing
+        // moment is the default look. The switch is here for players who want
+        // vanilla's tracking back.
+        public static bool beamTrackTargets = false;
+
+        public const float MinBeamIntensity = 0.2f;
+        public const float MaxBeamIntensity = 2.5f;
+        public static float beamIntensity = 1f;
+
+        public const float BeamDurationBaseline = 0.16f;
+        public const float MinBeamDuration = 0.05f;
+        public const float MaxBeamDuration = 0.45f;
+        public static float beamDuration = BeamDurationBaseline;
+
+        // Half-width of the white-hot core line and of the coloured halo, in
+        // cells. The quad width is derived from these plus the endpoint radii
+        // (BeamLayer.ComputeGeometry), so changing either widens the glow and the
+        // quad together — the effect is never clipped.
+        public const float MinBeamCoreWidth = 0.012f;
+        public const float MaxBeamCoreWidth = 0.12f;
+        public static float beamCoreWidth = 0.04f;
+
+        public const float MinBeamHaloWidth = 0.05f;
+        public const float MaxBeamHaloWidth = 0.50f;
+        public static float beamHaloWidth = 0.18f;
+
+        // Visible radius of the radial glow at the muzzle and at the impact
+        // point, in cells. Both widen the auto-fitted quad and its end padding.
+        public const float MinBeamMuzzleSize = 0.05f;
+        public const float MaxBeamMuzzleSize = 0.6f;
+        public static float beamMuzzleSize = 0.24f;
+
+        public const float MinBeamImpactSize = 0.1f;
+        public const float MaxBeamImpactSize = 0.9f;
+        public static float beamImpactSize = 0.34f;
+
+        public static BeamPalette beamPalette = BeamPalette.Cyan;
 
         // Shield hit ripples. Separate from the shockwave switches above because the
         // two answer different questions: one is "do explosions distort the air", the
@@ -1322,6 +1386,15 @@ namespace VisualTweaks
             Scribe_Values.Look(ref buildingImpactCountMax, "buildingImpactCountMax", 18);
             Scribe_Values.Look(ref buildingImpactSmoke, "buildingImpactSmoke", 1f);
             Scribe_Values.Look(ref buildingImpactMinDamage, "buildingImpactMinDamage", 1f);
+            Scribe_Values.Look(ref beamEnabled, "beamEnabled", true);
+            Scribe_Values.Look(ref beamTrackTargets, "beamTrackTargets", false);
+            Scribe_Values.Look(ref beamIntensity, "beamIntensity", 1f);
+            Scribe_Values.Look(ref beamDuration, "beamDuration", BeamDurationBaseline);
+            Scribe_Values.Look(ref beamCoreWidth, "beamCoreWidth", 0.04f);
+            Scribe_Values.Look(ref beamHaloWidth, "beamHaloWidth", 0.18f);
+            Scribe_Values.Look(ref beamMuzzleSize, "beamMuzzleSize", 0.24f);
+            Scribe_Values.Look(ref beamImpactSize, "beamImpactSize", 0.34f);
+            Scribe_Values.Look(ref beamPalette, "beamPalette", BeamPalette.Cyan);
             Scribe_Values.Look(ref shieldRippleEnabled, "shieldRippleEnabled", true);
             Scribe_Values.Look(ref shieldRippleIntensity, "shieldRippleIntensity", 1f);
             Scribe_Values.Look(ref shieldRippleDuration, "shieldRippleDuration", 0.2f);
@@ -1767,6 +1840,30 @@ namespace VisualTweaks
                 buildingImpactMinDamage,
                 MinBuildingImpactMinDamage,
                 MaxBuildingImpactMinDamage);
+            beamIntensity = Mathf.Clamp(
+                beamIntensity,
+                MinBeamIntensity,
+                MaxBeamIntensity);
+            beamDuration = Mathf.Clamp(
+                beamDuration,
+                MinBeamDuration,
+                MaxBeamDuration);
+            beamCoreWidth = Mathf.Clamp(
+                beamCoreWidth,
+                MinBeamCoreWidth,
+                MaxBeamCoreWidth);
+            beamHaloWidth = Mathf.Clamp(
+                beamHaloWidth,
+                MinBeamHaloWidth,
+                MaxBeamHaloWidth);
+            beamMuzzleSize = Mathf.Clamp(
+                beamMuzzleSize,
+                MinBeamMuzzleSize,
+                MaxBeamMuzzleSize);
+            beamImpactSize = Mathf.Clamp(
+                beamImpactSize,
+                MinBeamImpactSize,
+                MaxBeamImpactSize);
             shieldRippleIntensity = Mathf.Clamp(
                 shieldRippleIntensity,
                 MinShieldRippleIntensity,

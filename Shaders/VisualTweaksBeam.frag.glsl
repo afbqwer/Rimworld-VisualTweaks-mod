@@ -1,0 +1,198 @@
+#version 450
+
+// Fully procedural beam visual for the Beam Repeater. No texture is sampled and
+// no scene grab is needed: the whole beam is an analytic distance field plus 1D
+// value noise plus a time envelope. Ported from Tools/BeamPreview.html; the
+// preview's beamLight() is this main() with world-space coordinates, while the
+// game derives the beam-local coordinates from the quad's UVs:
+//
+//   along   = -pad + vUv.y * (length + 2 * pad)   0 at the muzzle anchor, length at the target
+//   lateral = (vUv.x - 0.5) * quad width          0 on the beam axis
+//
+// The quad's matrix stretches a 1x1 plane10 to (quad width, 1, length + 2 * pad)
+// with local +Z pointing from the muzzle to the target, so vUv.y runs along the
+// beam. The quad is auto-fitted in BeamLayer from the visible radii (halo,
+// impact flare, muzzle flare); the soft edge fades below only guard the extreme
+// tails.
+//
+// The beam is a hitscan: there is no travel front. Every frame the whole path
+// from muzzle to target is lit; the temporal envelope is a sharp attack at
+// t = 0 plus a smooth decay. The effect is straight and symmetric — no lateral
+// jitter, no arc filaments, no per-frame random flicker — so it reads as a
+// laser pulse rather than an electric arc.
+//
+// Per-shot data arrives through the vertex stage:
+//   vBeamB  length (cells), seed, t (0..1), age (seconds)
+//   vBeamC  intensity, quad width (cells), pad (cells), unused
+//
+// Material constants (shared by every shot, set from VisualTweaksSettings):
+//   _Shape      core width, halo width, modulation, energy frequency
+//   _Flow       energy speed, pulse spacing, pulse speed, pulse amount
+//   _TimeK      decay power, flash boost, unused, unused
+//   _Gain       core gain, halo gain, muzzle gain, impact gain
+//   _Ends       muzzle radius, impact radius, flare length, flare width
+//   _CoreColor  white-hot core colour
+//   _HaloColor  coloured halo colour
+//
+// _BeamB / _BeamC are only read by the non-instanced fallback path in the
+// vertex shader; the declarations must stay in sync between stages.
+//
+// Output is additive (the ShaderDef uses queue 3179, above vanilla's multiply
+// shadows and fog of war, below darkness): rgb carries the light, alpha 1 keeps
+// SRC_ALPHA, ONE from scaling it back.
+
+#ifdef INSTANCED
+#include "InstanceTransforms.glsl"
+
+layout(std430, set = 2, binding = 3) readonly buffer _BeamParams
+{
+    vec4 beamParams[];
+};
+#endif
+
+layout(location = 0) in vec2 vUv;
+layout(location = 1) in vec4 vBeamB;
+layout(location = 2) in vec4 vBeamC;
+
+layout(location = 0) out vec4 outColor;
+
+layout(set = 2, binding = 0) uniform MaterialUniforms
+{
+    vec4 _BeamB;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
+    vec4 _BeamC;     // @default = vec4(1.0, 1.97, 1.11, 0.0)
+    vec4 _Shape;     // @default = vec4(0.04, 0.18, 0.35, 0.9)
+    vec4 _Flow;      // @default = vec4(5.0, 3.0, 2.5, 0.35)
+    vec4 _TimeK;     // @default = vec4(1.8, 0.9, 0.0, 0.0)
+    vec4 _Gain;      // @default = vec4(1.6, 1.0, 1.0, 1.0)
+    vec4 _Ends;      // @default = vec4(0.24, 0.34, 0.65, 1.1)
+    vec4 _CoreColor; // @default = vec4(0.90, 0.98, 1.0, 1.0)
+    vec4 _HaloColor; // @default = vec4(0.14, 0.55, 1.0, 1.0)
+} u;
+
+float hash11(float p)
+{
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+// 1D value noise, smooth interpolation.
+float vnoise1(float x)
+{
+    float i = floor(x);
+    float f = fract(x);
+    float u = f * f * (3.0 - 2.0 * f);
+    return mix(hash11(i), hash11(i + 1.0), u);
+}
+
+void main()
+{
+    float lengthT = max(vBeamB.x, 1e-3);
+    float seed = vBeamB.y;
+    float t = vBeamB.z;
+    float age = vBeamB.w;
+    float gain = vBeamC.x;
+    float quadW = vBeamC.y;
+    float pad = max(vBeamC.z, 0.0);
+    float halfW = quadW * 0.5;
+
+    float along = -pad + vUv.y * (lengthT + 2.0 * pad);
+    float lateral = (vUv.x - 0.5) * quadW;
+
+    // Soft fade so the outer glow never ends on a hard quad edge. The quad is
+    // auto-fit from the effect radii, so these only touch the extreme tails and
+    // act as a guard if a parameter is pushed far.
+    float edge = 1.0 - smoothstep(halfW * 0.86, halfW, abs(lateral));
+    float endFade = smoothstep(-pad, -pad + 0.2, along)
+                  * (1.0 - smoothstep(lengthT + pad - 0.2, lengthT + pad, along));
+    gain *= edge * endFade;
+    if (gain <= 0.0)
+    {
+        outColor = vec4(0.0);
+        return;
+    }
+
+    // ---- temporal envelope: instant full-length beam, sharp attack ---------
+    float attack = smoothstep(0.0, 0.025, t);
+    float decay = pow(max(1.0 - t, 0.0), u._TimeK.x);
+    float env = attack * decay;
+    // Coherent white-hot spike at the start of the shot, not per-frame flicker.
+    float spike = u._TimeK.y * exp(-t * 12.0);
+    float bodyEnergy = 1.0 + spike;
+
+    // ---- coherent longitudinal structure -----------------------------------
+    // Smooth value noise only: low frequency, slow drift. No per-tick random
+    // crackle, no lateral jitter, no detached arc filaments.
+    float nLow = vnoise1(along * u._Shape.w - age * u._Flow.x + seed * 17.0);
+    float nHigh = vnoise1(along * u._Shape.w * 2.3 - age * u._Flow.x * 1.4 + seed * 31.0 + 5.0);
+    float energy = 1.0 + (nLow - 0.5) * 2.0 * u._Shape.z
+                       + (nHigh - 0.5) * u._Shape.z * 0.5;
+    energy = max(energy, 0.15);
+
+    // Soft energy pulses drifting from muzzle to target.
+    float spacing = max(u._Flow.y, 0.2);
+    float pp = fract(along / spacing - age * u._Flow.z + seed * 0.7);
+    float pq = (pp - 0.5) / 0.22;
+    float pulse = exp(-pq * pq);
+    energy *= 1.0 + pulse * u._Flow.w * 0.6;
+
+    // ---- emitter flare: widen and fade the body out of the muzzle glow ------
+    // The beam does not start as a constant-width line glued to a disc: near
+    // the muzzle its cross-section fans out and its intensity ramps up from 0
+    // over roughly flareLen cells, so the emitter reads as the source.
+    float alongP = max(along, 0.0);
+    float flareLen = max(u._Ends.z, 1e-3);
+    float flareAmt = exp(-alongP / flareLen);
+    float emerge = 1.0 - exp(-alongP / (flareLen * 0.30));
+
+    // ---- cross-section: straight, symmetric, white-hot core + colored halo --
+    float coreW = u._Shape.x * (0.94 + 0.12 * nLow) * (1.0 + spike * 0.25)
+                * (1.0 + flareAmt * u._Ends.w);
+    float core = exp(-(lateral * lateral) / max(coreW * coreW, 1e-7));
+    float hot = exp(-(lateral * lateral) / max(coreW * coreW * 0.30, 1e-8));
+
+    float haloW = u._Shape.y * (0.94 + 0.12 * nLow)
+                * (1.0 + flareAmt * u._Ends.w * 0.85);
+    float halo = exp(-(lateral * lateral) / max(haloW * haloW, 1e-7));
+    float bloom = exp(-(lateral * lateral) / max(haloW * haloW * 4.5, 1e-7));
+
+    // Body exists only between muzzle (along 0) and target (along length); the
+    // pad regions are reserved for the muzzle / impact glow.
+    float span = smoothstep(0.0, 0.02, along)
+               * (1.0 - smoothstep(lengthT - 0.02, lengthT, along));
+    float body = span * env * emerge;
+
+    vec3 col = vec3(0.0);
+    col += u._CoreColor.rgb * (core * 0.85 + hot * 0.90) * u._Gain.x
+         * bodyEnergy * energy * body;
+    col += u._HaloColor.rgb * (halo + bloom * 0.28) * u._Gain.y
+         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * body;
+
+    // ---- muzzle flash: brief radial bloom at the emitter --------------------
+    float mR = max(u._Ends.x, 0.02);
+    vec2 mrel = vec2(along - 0.02, lateral);
+    float md2 = dot(mrel, mrel);
+    float muzzleT = attack * exp(-t * 7.0);
+    float muzzle = exp(-md2 / (mR * mR)) * muzzleT;
+    float muzzleWide = exp(-md2 / max(mR * mR * 3.2, 1e-6)) * muzzleT;
+    float muzzleCore = exp(-md2 / (mR * mR * 0.12)) * muzzleT;
+    col += u._HaloColor.rgb * (muzzle * 0.70 + muzzleWide * 0.35) * u._Gain.z;
+    col += u._CoreColor.rgb * muzzleCore * 1.15 * u._Gain.z;
+
+    // ---- impact flare: cross flare + hot core at the target -----------------
+    float impactT = attack * pow(max(1.0 - t, 0.0), 2.2);
+    float iR = max(u._Ends.y, 0.04) * (0.90 + 0.35 * t);
+    vec2 irel = vec2(along - lengthT, lateral);
+    float id2 = dot(irel, irel);
+    float impact = exp(-id2 / (iR * iR));
+    float impactCore = exp(-id2 / (iR * iR * 0.12));
+    float flareX = exp(-(lateral * lateral) / max(iR * iR * 0.03, 1e-5))
+                 * exp(-abs(along - lengthT) / (iR * 1.6));
+    float flareY = exp(-((along - lengthT) * (along - lengthT)) / max(iR * iR * 0.03, 1e-5))
+                 * exp(-abs(lateral) / (iR * 1.1));
+    col += u._HaloColor.rgb * (impact + flareX * 0.55 + flareY * 0.35) * impactT * u._Gain.w;
+    col += u._CoreColor.rgb * impactCore * impactT * 1.25 * u._Gain.w;
+
+    outColor = vec4(clamp(col * gain, 0.0, 1.0), 1.0);
+}

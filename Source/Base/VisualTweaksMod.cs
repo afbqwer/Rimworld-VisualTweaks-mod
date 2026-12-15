@@ -809,6 +809,8 @@ namespace VisualTweaks
 
             DoBuildingImpactSection(listing);
 
+            DoBeamSection(listing);
+
             SettingsLayout.Finish(listing);
         }
 
@@ -943,6 +945,100 @@ namespace VisualTweaks
                 VisualTweaksSettings.MinBuildingImpactMinDamage,
                 VisualTweaksSettings.MaxBuildingImpactMinDamage,
                 "VisualTweaks_BuildingImpact_MinDamageTip".Translate());
+        }
+
+        /// <summary>
+        /// Procedural beam visual for the Beam Repeater. Shares the combat tab
+        /// with the sparks and debris: all three are hit feedback tuned together.
+        /// The sliders mirror the knobs in Tools/BeamPreview.html; the remaining
+        /// energy-structure constants stay fixed at the preview defaults in
+        /// BeamRenderer until someone actually needs to tune them.
+        /// </summary>
+        private static void DoBeamSection(Listing_Standard listing)
+        {
+            SettingsLayout.Header(listing, "VisualTweaks_Beam_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Beam_Enable".Translate(),
+                ref VisualTweaksSettings.beamEnabled,
+                "VisualTweaks_Beam_EnableTip".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Beam_TrackTargets".Translate(),
+                ref VisualTweaksSettings.beamTrackTargets,
+                "VisualTweaks_Beam_TrackTargetsTip".Translate());
+
+            if (!BeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Beam_ShaderMissing".Translate());
+            }
+
+            VisualTweaksSettings.beamIntensity = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_Intensity".Translate(),
+                VisualTweaksSettings.beamIntensity,
+                VisualTweaksSettings.MinBeamIntensity,
+                VisualTweaksSettings.MaxBeamIntensity,
+                "VisualTweaks_Beam_IntensityTip".Translate());
+            VisualTweaksSettings.beamDuration = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_Duration".Translate(),
+                VisualTweaksSettings.beamDuration,
+                VisualTweaksSettings.MinBeamDuration,
+                VisualTweaksSettings.MaxBeamDuration,
+                "VisualTweaks_Beam_DurationTip".Translate());
+            VisualTweaksSettings.beamCoreWidth = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_CoreWidth".Translate(),
+                VisualTweaksSettings.beamCoreWidth,
+                VisualTweaksSettings.MinBeamCoreWidth,
+                VisualTweaksSettings.MaxBeamCoreWidth,
+                "VisualTweaks_Beam_CoreWidthTip".Translate(),
+                step: 0.002f,
+                valueText: VisualTweaksSettings.beamCoreWidth.ToString("0.000"));
+            VisualTweaksSettings.beamHaloWidth = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_HaloWidth".Translate(),
+                VisualTweaksSettings.beamHaloWidth,
+                VisualTweaksSettings.MinBeamHaloWidth,
+                VisualTweaksSettings.MaxBeamHaloWidth,
+                "VisualTweaks_Beam_HaloWidthTip".Translate());
+            VisualTweaksSettings.beamMuzzleSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_MuzzleSize".Translate(),
+                VisualTweaksSettings.beamMuzzleSize,
+                VisualTweaksSettings.MinBeamMuzzleSize,
+                VisualTweaksSettings.MaxBeamMuzzleSize,
+                "VisualTweaks_Beam_MuzzleSizeTip".Translate());
+            VisualTweaksSettings.beamImpactSize = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Beam_ImpactSize".Translate(),
+                VisualTweaksSettings.beamImpactSize,
+                VisualTweaksSettings.MinBeamImpactSize,
+                VisualTweaksSettings.MaxBeamImpactSize,
+                "VisualTweaks_Beam_ImpactSizeTip".Translate());
+
+            listing.Label("VisualTweaks_Beam_Palette".Translate());
+            int palette = (int)VisualTweaksSettings.beamPalette;
+            int picked = SettingsLayout.RadioRow(
+                listing,
+                new string[]
+                {
+                    "VisualTweaks_Beam_Palette_Cyan".Translate(),
+                    "VisualTweaks_Beam_Palette_Gamma".Translate(),
+                    "VisualTweaks_Beam_Palette_Violet".Translate(),
+                    "VisualTweaks_Beam_Palette_Gold".Translate()
+                },
+                palette,
+                new string[]
+                {
+                    "VisualTweaks_Beam_Palette_CyanTip".Translate(),
+                    "VisualTweaks_Beam_Palette_GammaTip".Translate(),
+                    "VisualTweaks_Beam_Palette_VioletTip".Translate(),
+                    "VisualTweaks_Beam_Palette_GoldTip".Translate()
+                });
+            if (picked != palette && picked >= 0 && picked <= (int)BeamPalette.Gold)
+            {
+                VisualTweaksSettings.beamPalette = (BeamPalette)picked;
+            }
         }
 
         /// <summary>

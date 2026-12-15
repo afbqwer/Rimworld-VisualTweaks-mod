@@ -50,7 +50,7 @@ namespace VisualTweaks
         /// <summary>
         /// The three custom slots this mod owns. 2991 is the gas / wind band below the
         /// transparent overlays, 3174 is the cold mist / heat haze band just below fog of
-        /// war, and 3179 is the vacuum leak / shockwave band just below darkness. The two
+        /// war, and 3179 is the vacuum leak / shockwave / beam band just below darkness. The two
         /// vanilla-shared queues (3000 for dust, 3151 for the shield) are deliberately not
         /// probed: a hit there is expected.
         /// </summary>
@@ -470,7 +470,7 @@ namespace VisualTweaks
             builder.Append("[Visual Tweaks] Render queue probe: another content source declares or creates draws on a queue reserved by this mod ("
                 + BelowFogAirQueue + " gas/wind; "
                 + BelowFogOverlayQueue + " below fog: cold mist / heat haze; "
-                + AboveFogQueue + " above fog: vacuum leak / shockwave). This is a warning, not an error: nothing is broken unless the effects overlap, but when they do the order follows camera depth and can flip. A foreign grab also costs an extra full-frame copy per frame while it draws. Check whether the effects can be visible together; if so, move one of the two assignments.");
+                + AboveFogQueue + " above fog: vacuum leak / shockwave / beam). This is a warning, not an error: nothing is broken unless the effects overlap, but when they do the order follows camera depth and can flip. A foreign grab also costs an extra full-frame copy per frame while it draws. Check whether the effects can be visible together; if so, move one of the two assignments.");
             builder.Append('\n');
 
             int shown = Math.Min(findings.Count, MaxFindingsPerReport);
@@ -602,6 +602,7 @@ namespace VisualTweaks
                 case "VisualTweaksHeatHaze":
                 case "VisualTweaksVacuumLeak":
                 case "VisualTweaksExplosionRipple":
+                case "VisualTweaksBeam":
                 case "VisualTweaksShieldDome":
                     return true;
                 default:

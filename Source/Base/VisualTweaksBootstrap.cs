@@ -19,6 +19,7 @@ namespace VisualTweaks
                 ShieldDomeBridge.Initialize();
                 MechSparkBridge.Initialize();
                 BuildingImpactBridge.Initialize();
+                BeamBridge.Initialize();
 
                 int culledDefsFixed = ShieldCullFix.Apply();
 
@@ -39,6 +40,7 @@ namespace VisualTweaks
                 VacuumBreachPatches.Apply(harmony);
                 MechSparkPatches.Apply(harmony);
                 BuildingImpactPatches.Apply(harmony);
+                BeamPatches.Apply(harmony);
                 RenderDrawDiagnostics.Apply(harmony);
 
                 // The hex lattice is baked HERE, not on the first shield that gets
@@ -69,6 +71,8 @@ namespace VisualTweaks
                     + (MechSparkBridge.ShaderReady ? "ready" : "disabled")
                     + ", building impact debris "
                     + (BuildingImpactBridge.ShaderReady ? "ready" : "disabled")
+                    + ", procedural beams "
+                    + (BeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", off-screen shield culling fixed on "
                     + culledDefsFixed + " def(s)).");
             }

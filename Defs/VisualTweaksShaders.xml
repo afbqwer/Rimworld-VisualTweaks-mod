@@ -279,6 +279,34 @@
   </ShaderDef>
 
   <!--
+    Procedural beam visual for the Beam Repeater, replacing vanilla's
+    Mote_BeamRepeaterLaser. Zero textures and no scene grab: the beam is an
+    analytic distance field plus value noise in the fragment shader.
+
+    Queue 3179 sits above vanilla's sun shadows (SunShadow 3170) and object drop
+    shadows (SunShadowFade 3175), so a shadow band never darkens the beam, and
+    above fog of war / terrain curtain (3175) and gravship layers (3176, 3178),
+    while staying below darkness (3180) — the same band the vacuum leak and
+    shockwave overlays use. Additive blend; one auto-fitted quad per shot, whose
+    UVs map to beam-local coordinates so the quad itself clips the effect.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaksBeam</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaksBeam.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaksBeam.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3179</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+
+  <!--
     Building-impact debris and dust, fully procedural: chips are rotating box
     SDFs, smoke is hash-based fbm noise — no texture is sampled and no scene
     grab is needed.

@@ -30,6 +30,7 @@ namespace VisualTweaks
         private readonly VacuumLeakLayer vacuumLeak;
         private readonly MechSparkLayer mechSparks;
         private readonly BuildingImpactLayer buildingImpacts;
+        private readonly BeamLayer beams;
 
         // Structural events that refresh the port table early. Doors go through the
         // per-cell path, everything else through the throttled full scan. Stored as
@@ -62,6 +63,7 @@ namespace VisualTweaks
             vacuumLeak = new VacuumLeakLayer();
             mechSparks = new MechSparkLayer();
             buildingImpacts = new BuildingImpactLayer();
+            beams = new BeamLayer();
 
             structureChangedHandler = vacuumLeak.MarkStructureDirty;
             doorChangedHandler = OnDoorChanged;
@@ -206,6 +208,23 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the Mote.DrawMote prefix once per frame while a
+        /// Mote_BeamRepeaterLaser is drawn, after its MoteDualAttached has
+        /// resolved both links for that frame. center/rotation/length are the
+        /// live transform the native quad would have used; the layer rebuilds
+        /// the auto-fitted procedural quad from them and the native Mote graphic
+        /// is skipped.
+        /// </summary>
+        internal void NotifyBeamMote(
+            Mote mote,
+            Vector3 center,
+            float rotation,
+            float length)
+        {
+            beams.Track(mote, center, rotation, length);
+        }
+
+        /// <summary>
         /// Called by the destruction patch before the host leaves the map. The comp's
         /// PostDraw is about to stop existing, so the break has to be drawn from here.
         /// The state is shared with the live dissolve path, which lets a break that was
@@ -279,7 +298,7 @@ namespace VisualTweaks
             // Submission order is for readability only: the shader queue decides the blend
             // order, and inside a shared queue Waylith orders transparent draws by camera
             // depth (altitude). Gas and wind share 2991, cold mist and heat haze share
-            // 3174, vacuum leaks and shockwaves share 3179.
+            // 3174, vacuum leaks, shockwaves and beams share 3179.
             DrawLayer(gasField, in frame);
 
             // Same queue band (the dust pass uses vanilla's 3000), so this reads in the order
@@ -319,6 +338,11 @@ namespace VisualTweaks
             // Impact debris shares the mote queue but sits one AltInc above the
             // sparks, so chips read on top of any spark flash on the same hit.
             DrawLayer(buildingImpacts, in frame);
+
+            // Procedural beams draw in their own late queue (3179, above sun
+            // shadows and fog of war, below darkness), so call order here is
+            // irrelevant to what covers what.
+            DrawLayer(beams, in frame);
         }
 
         /// <summary>
@@ -389,6 +413,7 @@ namespace VisualTweaks
             vacuumLeak.Dispose();
             mechSparks.Dispose();
             buildingImpacts.Dispose();
+            beams.Dispose();
             wind?.Dispose();
             wind = null;
         }
