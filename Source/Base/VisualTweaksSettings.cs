@@ -485,8 +485,9 @@ namespace VisualTweaks
         public static bool orbitalBeamHeatHazeEnabled = true;
 
         public const float MinOrbitalBeamHeatHaze = 0f;
-        public const float MaxOrbitalBeamHeatHaze = 2f;
-        public static float orbitalBeamHeatHazeStrength = 1f;
+        public const float MaxOrbitalBeamHeatHaze = 4f;
+        public const float MaxOrbitalBeamHeatAmplitude = 2f;
+        public static float orbitalBeamHeatHazeStrength = 2f;
         public static float orbitalBeamHeatHazeAmplitude = 1f;
 
         // Shared ground heat-mark appearance, used by both the sweep's trail of
@@ -1602,7 +1603,7 @@ namespace VisualTweaks
             Scribe_Values.Look(
                 ref orbitalBeamHeatHazeStrength,
                 "orbitalBeamHeatHazeStrength",
-                1f);
+                2f);
             Scribe_Values.Look(
                 ref orbitalBeamHeatHazeAmplitude,
                 "orbitalBeamHeatHazeAmplitude",
@@ -2143,7 +2144,7 @@ namespace VisualTweaks
             orbitalBeamHeatHazeAmplitude = Mathf.Clamp(
                 orbitalBeamHeatHazeAmplitude,
                 MinOrbitalBeamHeatHaze,
-                MaxOrbitalBeamHeatHaze);
+                MaxOrbitalBeamHeatAmplitude);
             heatMarkSize = Mathf.Clamp(
                 heatMarkSize,
                 MinHeatMarkSize,

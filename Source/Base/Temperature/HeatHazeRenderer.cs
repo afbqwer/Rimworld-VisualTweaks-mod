@@ -293,13 +293,13 @@ namespace VisualTweaks
                     VisualTweaksSettings.orbitalBeamHeatHazeEnabled
                         ? Mathf.Clamp(
                             VisualTweaksSettings.orbitalBeamHeatHazeStrength,
-                            0f,
-                            2f)
+                            VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                            VisualTweaksSettings.MaxOrbitalBeamHeatHaze)
                         : 0f,
                     Mathf.Clamp(
                         VisualTweaksSettings.orbitalBeamHeatHazeAmplitude,
-                        0f,
-                        2f),
+                        VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                        VisualTweaksSettings.MaxOrbitalBeamHeatAmplitude),
                     0f,
                     0f));
             material.SetVector(
