@@ -135,8 +135,12 @@ void main()
         return;
     }
 
+    // Same handedness as the quad transform: local +X (= lateral) maps to
+    // the world right vector (dir.y, -dir.x), not (-dir.y, dir.x). The wrong
+    // sign mirrors the head offset across the beam axis, rotating the
+    // world-axis welding cross by 2 * beam angle on screen.
     vec2 dir = vBeamD.xy;
-    vec2 perp = vec2(-dir.y, dir.x);
+    vec2 perp = vec2(dir.y, -dir.x);
 
     // Soft fade so the outer glow never ends on a hard quad edge.
     float edge = 1.0 - smoothstep(halfW * 0.86, halfW, abs(lateral));

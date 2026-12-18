@@ -285,8 +285,13 @@ void main()
     col += haloColor * impact * impactT * u._Gain.w;
     col += coreColor * impactCore * impactT * 1.25 * u._Gain.w;
 
+    // The quad is yaw-rotated by AngleAxis(rotation, up); under Unity's
+    // left-handed yaw, local +X (= lateral, uv.x - 0.5) maps to the world
+    // right vector (wdir.y, -wdir.x), NOT (-wdir.y, wdir.x). Using the wrong
+    // handedness mirrors the offset across the beam axis, which turns the
+    // world-axis cross into a cross rotated by 2 * beam angle.
     vec2 wdir = vBeamD.xy;
-    vec2 wperp = vec2(-wdir.y, wdir.x);
+    vec2 wperp = vec2(wdir.y, -wdir.x);
     vec2 hw = irel.x * wdir + irel.y * wperp;
     float hx2 = hw.x * hw.x;
     float hz2 = hw.y * hw.y;
