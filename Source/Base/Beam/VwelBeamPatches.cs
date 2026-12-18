@@ -77,7 +77,8 @@ namespace VisualTweaks
                     __instance,
                     out int ticks,
                     out float alpha,
-                    out float lifespanSeconds))
+                    out float lifespanSeconds,
+                    out float widthScale))
             {
                 return true;
             }
@@ -111,6 +112,7 @@ namespace VisualTweaks
                 alpha,
                 ageSeconds,
                 lifespanSeconds,
+                widthScale,
                 core);
 
             // Suppress LaserBeamGraphic.DrawAt (the VEF FadedMaterialPool quad).

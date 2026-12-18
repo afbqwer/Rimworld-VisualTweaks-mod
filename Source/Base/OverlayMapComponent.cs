@@ -340,7 +340,8 @@ namespace VisualTweaks
         /// VEF.Weapons.LaserBeamGraphic is drawn. The graphic is a Thing with its
         /// own tick clock, so its age and alpha envelope are supplied by the
         /// caller; the endpoints are its resolved a/b anchors and the core
-        /// colour is sampled once from the beam def's texture.
+        /// colour is sampled once from the beam def's texture, and widthScale
+        /// is that def's beamWidth lateral factor.
         /// </summary>
         internal void NotifyVwelBeam(
             Thing graphic,
@@ -349,6 +350,7 @@ namespace VisualTweaks
             float alpha,
             float ageSeconds,
             float lifespanSeconds,
+            float widthScale,
             Color coreColor)
         {
             beams.TrackVwel(
@@ -358,6 +360,7 @@ namespace VisualTweaks
                 alpha,
                 ageSeconds,
                 lifespanSeconds,
+                widthScale,
                 coreColor);
         }
 

@@ -99,7 +99,8 @@ namespace VisualTweaks
         //   0, 0), (core.r, core.g, core.b, useCore) -- world direction for the
         //   world-axis cross, the sustained flag (1 holds instead of decaying),
         //   the lateral scale (1 for the pulse beam, 2 for VGE's 2-cell-wide ship
-        //   beams), the virtual map-edge fade lengths (0 for local hits), and a
+        //   beams), the virtual map-edge fade lengths in xy plus a spike-clock
+        //   flag in z (1 = normalised t, VEF lasers) and a free w, and a
         //   per-instance core colour with its enable flag (third-party lasers).
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
@@ -165,7 +166,7 @@ namespace VisualTweaks
                 instanceParams[p + 3] = new NVector4(
                     beam.StartEdgeFade,
                     beam.EndEdgeFade,
-                    0f,
+                    beam.SpikeByT,
                     0f);
                 instanceParams[p + 4] = new NVector4(
                     beam.CoreR,

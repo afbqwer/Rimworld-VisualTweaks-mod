@@ -138,6 +138,7 @@ void main()
     float widthScale = vBeamD.w > 0.0 ? vBeamD.w : 1.0;
     float startEdgeFade = max(vBeamE.x, 0.0);
     float endEdgeFade = max(vBeamE.y, 0.0);
+    bool spikeByT = vBeamE.z > 0.5;
     float startFlare = startEdgeFade > 0.0 ? 0.0 : 1.0;
     float endFlare = endEdgeFade > 0.0 ? 0.0 : 1.0;
     float halfW = quadW * 0.5;
@@ -179,13 +180,22 @@ void main()
     // short life. Sustained (sustain 1): attack on the absolute age, then hold
     // at full strength; fade in / out comes from the Mote's Alpha envelope
     // folded into gain above, not from t.
-    float attack = mix(smoothstep(0.0, 0.025, t), smoothstep(0.0, 0.06, age), sustain);
-    float decay = mix(pow(max(1.0 - t, 0.0), u._TimeK.x), 1.0, sustain);
+    // hold = 1 only for a genuine sustained beam. VEF lasers are flagged
+    // spikeByT: their life is many seconds but they must read as a short pulse,
+    // so every seconds-based "hold" branch is disabled for them.
+    float hold = sustain * (spikeByT ? 0.0 : 1.0);
+    float attack = mix(smoothstep(0.0, 0.025, t), smoothstep(0.0, 0.06, age), hold);
+    float decay = mix(pow(max(1.0 - t, 0.0), u._TimeK.x), 1.0, hold);
     float env = attack * decay;
     // Coherent white-hot spike at the start of the shot, not per-frame flicker.
     // The sustained beam keys it to real seconds so it is a brief ignition pop
     // instead of a fraction of the long hold.
-    float spike = u._TimeK.y * mix(exp(-t * 12.0), exp(-age * 12.0), sustain);
+    // VEF lasers set spikeByT: a sustained beam whose life is many seconds
+    // would otherwise keep the seconds-based ignition swell alive long enough
+    // to read as a permanently fat beam. Clocking it on normalised t gives
+    // them the same quick, tapering ignition as the short pulse beam.
+    float spikeClock = spikeByT ? t : mix(t, age, sustain);
+    float spike = u._TimeK.y * exp(-spikeClock * 12.0);
     float bodyEnergy = 1.0 + spike;
 
     // ---- coherent longitudinal structure -----------------------------------
@@ -251,7 +261,7 @@ void main()
     float md2 = dot(mrel, mrel);
     // Pulse flash fades quickly; a sustained beam keeps a steady emitter glow
     // (plus a short stronger ignition flare) for as long as it holds.
-    float muzzleT = attack * mix(exp(-t * 7.0), 0.4 + 0.6 * exp(-age * 8.0), sustain)
+    float muzzleT = attack * mix(exp(-t * 7.0), 0.4 + 0.6 * exp(-age * 8.0), hold)
                   * startFlare;
     float muzzle = exp(-md2 / (mR * mR)) * muzzleT;
     float muzzleWide = exp(-md2 / max(mR * mR * 3.2, 1e-6)) * muzzleT;
@@ -266,8 +276,8 @@ void main()
     // beam-local offset from the impact point is converted back to world xz.
     // A sustained beam keeps its impact flare and world-axis cross alive for
     // the whole hold (its flicker still comes from age below).
-    float impactT = attack * mix(pow(max(1.0 - t, 0.0), 2.2), 1.0, sustain) * endFlare;
-    float iR = max(u._Ends.y * widthScale, 0.04) * mix(0.90 + 0.35 * t, 1.05, sustain);
+    float impactT = attack * mix(pow(max(1.0 - t, 0.0), 2.2), 1.0, hold) * endFlare;
+    float iR = max(u._Ends.y * widthScale, 0.04) * mix(0.90 + 0.35 * t, 1.05, hold);
     vec2 irel = vec2(along - lengthT, lateral);
     float id2 = dot(irel, irel);
     float impact = exp(-id2 / (iR * iR));

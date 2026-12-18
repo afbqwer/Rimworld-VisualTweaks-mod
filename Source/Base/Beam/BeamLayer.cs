@@ -392,7 +392,9 @@ namespace VisualTweaks
         /// anchors. The core colour comes from the beam def's texture (sampled
         /// once, cached) and rides per instance to the shader; the halo hue is
         /// derived from it there. Sustain=1 holds the procedural pulse at full
-        /// strength and lets VEF's own Opacity envelope supply the fade.
+        /// strength and lets VEF's own Opacity envelope supply the fade. The
+        /// def's beamWidth scales every lateral / radial size exactly as VEF's
+        /// native quad does, so a 1.5x sniper beam stays 1.5x wide.
         /// </summary>
         internal void TrackVwel(
             Thing graphic,
@@ -401,6 +403,7 @@ namespace VisualTweaks
             float alpha,
             float ageSeconds,
             float lifespanSeconds,
+            float widthScale,
             Color coreColor)
         {
             float life = Mathf.Max(lifespanSeconds, 0.05f);
@@ -423,12 +426,19 @@ namespace VisualTweaks
             float centerZ = (start.z + end.z) * 0.5f;
             float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
 
+            // Same lateral scaling as TrackVge: the def's beamWidth multiplies
+            // every visible radius AND the auto-fitted quad, not just the
+            // shader's widthScale, so wide native beams are not clipped.
+            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
+            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
+            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
+            float arc = BeamRenderer.ArcSize * widthScale;
             ComputeGeometry(
-                VisualTweaksSettings.beamHaloWidth,
+                haloW,
                 BeamRenderer.FlareWidth,
-                VisualTweaksSettings.beamMuzzleSize,
-                VisualTweaksSettings.beamImpactSize,
-                BeamRenderer.ArcSize,
+                muzzle,
+                impact,
+                arc,
                 out float quadW,
                 out float pad);
 
@@ -454,7 +464,7 @@ namespace VisualTweaks
             float impactZ = centerZ + dirZ * length * 0.5f;
             if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
             {
-                heatMarks.AddMark(impactX, impactZ);
+                heatMarks.AddMark(impactX, impactZ, widthScale);
             }
             if (VisualTweaksSettings.beamScorchMarkEnabled)
             {
@@ -464,7 +474,8 @@ namespace VisualTweaks
                     FleckMaker.Static(
                         new Vector3(impactX, 0f, impactZ),
                         graphic.Map,
-                        burnDef);
+                        burnDef,
+                        widthScale);
                 }
             }
 
@@ -484,13 +495,18 @@ namespace VisualTweaks
                 DirZ = dirZ,
                 Matrix = matrix,
                 Source = BeamSource.Vwel,
-                WidthScale = 1f,
+                WidthScale = widthScale,
                 Alpha = alpha,
                 Sustain = 1f,
                 CoreR = Mathf.Clamp01(coreColor.r),
                 CoreG = Mathf.Clamp01(coreColor.g),
                 CoreB = Mathf.Clamp01(coreColor.b),
                 UseCoreColor = 1f,
+                // Reuse the pulse's normalised spike clock instead of the
+                // seconds-based one sustain beams use: VEF's 0.5-2 s lifetime
+                // would otherwise stretch the ignition swell (coreW x1.25 and
+                // bodyEnergy x1.9) into a visibly fat beam.
+                SpikeByT = 1f,
                 // VEF ticks the graphic on the game clock, which freezes on
                 // pause. Align this entry to the same clock so a paused beam
                 // holds instead of expiring on wall time.
@@ -849,6 +865,12 @@ namespace VisualTweaks
         // fades out to the end anchor and suppresses the impact flare / cross.
         public float StartEdgeFade;
         public float EndEdgeFade;
+
+        // When 1, the shader clocks the ignition spike on the normalised t
+        // (like a short pulse) instead of on absolute seconds. Set by VEF
+        // lasers so their long lifetime does not stretch the core swell into
+        // a fat, permanently-lit beam. _BeamE.z.
+        public float SpikeByT;
 
         public int StartTick;
         public float StartRealtime;

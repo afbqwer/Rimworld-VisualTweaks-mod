@@ -46,8 +46,10 @@ namespace VisualTweaks
         private static Func<object, float>? readOpacity;
         private static Func<object, object>? readBeamDef;
 
-        // LaserBeamDef: public int lifetime, public List<string> textures.
+        // LaserBeamDef: public int lifetime, public float beamWidth,
+        // public List<string> textures.
         private static Func<object, int>? readLifetime;
+        private static Func<object, float>? readBeamWidth;
         private static Func<object, List<string>?>? readTextures;
 
         // One sample per def for the process lifetime. ThingDef is a stable key;
@@ -111,6 +113,8 @@ namespace VisualTweaks
             {
                 readLifetime = VefMemberAccess.CompileField<int>(
                     AccessTools.Field(beamDefType, "lifetime"));
+                readBeamWidth = VefMemberAccess.CompileField<float>(
+                    AccessTools.Field(beamDefType, "beamWidth"));
                 readTextures = VefMemberAccess.CompileField<List<string>>(
                     AccessTools.Field(beamDefType, "textures"));
             }
@@ -123,6 +127,7 @@ namespace VisualTweaks
                 && readOpacity != null
                 && readBeamDef != null
                 && readLifetime != null
+                && readBeamWidth != null
                 && readTextures != null;
 
             if (resolved)
@@ -174,24 +179,28 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Reads (ticks, opacity, lifetime) from the graphic and its beam def.
-        /// Opacity is VEF's own sin envelope, so the pulse shader holds at full
-        /// strength (Sustain=1) and lets this value supply the fade.
+        /// Reads (ticks, opacity, lifetime, beamWidth) from the graphic and its
+        /// beam def. Opacity is VEF's own sin envelope, so the pulse shader
+        /// holds at full strength (Sustain=1) and lets this value supply the
+        /// fade. beamWidth is the per-weapon lateral factor from VEF's def.
         /// </summary>
         internal static bool TryReadClock(
             object graphic,
             out int ticks,
             out float alpha,
-            out float lifespanSeconds)
+            out float lifespanSeconds,
+            out float widthScale)
         {
             ticks = 0;
             alpha = 0f;
             lifespanSeconds = 0f;
+            widthScale = 1f;
             if (!resolved
                 || readTicks == null
                 || readOpacity == null
                 || readBeamDef == null
-                || readLifetime == null)
+                || readLifetime == null
+                || readBeamWidth == null)
             {
                 return false;
             }
@@ -208,6 +217,10 @@ namespace VisualTweaks
                 alpha = Mathf.Clamp01(readOpacity(graphic));
                 int lifetime = Mathf.Max(1, readLifetime(beamDef));
                 lifespanSeconds = lifetime / 60f;
+                // VEF scales the native beam quad's X by beamWidth per weapon
+                // (rifle 1.0, shotgun 1.3, sniper 1.5, Tesla 4.0). Carry the
+                // same factor so a wide native beam stays wide when replaced.
+                widthScale = Mathf.Clamp(readBeamWidth(beamDef), 0.1f, 8f);
                 return true;
             }
             catch (Exception)
