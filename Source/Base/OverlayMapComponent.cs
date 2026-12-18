@@ -69,7 +69,7 @@ namespace VisualTweaks
             heatMarks = new HeatMarkLayer();
             beams = new BeamLayer(heatMarks);
             graserBeams = new GraserBeamLayer(heatMarks);
-            orbitalBeams = new OrbitalBeamLayer();
+            orbitalBeams = new OrbitalBeamLayer(heatHaze);
 
             structureChangedHandler = vacuumLeak.MarkStructureDirty;
             doorChangedHandler = OnDoorChanged;
@@ -495,7 +495,6 @@ namespace VisualTweaks
             }
 
             DrawLayer(coldMist, in frame);
-            DrawLayer(heatHaze, in frame);
 
             EnsureLeakEventSubscriptions();
             DrawLayer(vacuumLeak, in frame);
@@ -524,6 +523,12 @@ namespace VisualTweaks
             DrawLayer(beams, in frame);
             DrawLayer(graserBeams, in frame);
             DrawLayer(orbitalBeams, in frame);
+
+            // Heat haze draws after the orbital beam layer because that layer
+            // feeds it the impact hot spots each frame. Blend order is still
+            // decided by the shader queue (heat haze 3174 refraction, beams
+            // 3179 additive light), not by this submission order.
+            DrawLayer(heatHaze, in frame);
         }
 
         /// <summary>

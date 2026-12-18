@@ -18,19 +18,33 @@ namespace VisualTweaks
     /// Deliberately separate from the pulse beam / Graser sweep layers: no
     /// shared source flag, no shared renderer, no shared settings. Only the
     /// generic overlay infrastructure (IOverlayLayer, OverlayFrame, the
-    /// Waylith shader bridge) and the shared map-edge fade math
-    /// (<see cref="BeamEdgeFade"/>) are reused.
+    /// Waylith shader bridge), the shared map-edge fade math
+    /// (<see cref="BeamEdgeFade"/>) and the existing heat-haze layer (fed with
+    /// a transient hot spot at each live impact) are reused.
     /// </summary>
     internal sealed class OrbitalBeamLayer : IOverlayLayer
     {
+        private const float HeatHazeMinRadius = 2.6f;
+        private const float HeatHazeSustain = 0.70f;
+        private const float HeatHazeFlashBoost = 0.45f;
+
         private readonly Dictionary<CompOrbitalBeam, OrbitalBeamInstance> beams =
             new Dictionary<CompOrbitalBeam, OrbitalBeamInstance>();
 
         private readonly List<OrbitalBeamInstance> drawBeams = new List<OrbitalBeamInstance>();
         private readonly List<CompOrbitalBeam> removeList = new List<CompOrbitalBeam>();
+        private readonly List<HeatHazeHotspot> hotspotBuffer = new List<HeatHazeHotspot>();
+
+        // Owned by the same map's OverlayMapComponent; may be null in tests.
+        private readonly HeatHazeLayer? heatHaze;
 
         private OrbitalBeamRenderer? beamRenderer;
         private bool errorLogged;
+
+        internal OrbitalBeamLayer(HeatHazeLayer? heatHaze)
+        {
+            this.heatHaze = heatHaze;
+        }
 
         /// <summary>
         /// Per-frame entry from the CompOrbitalBeam.PostDraw prefix. Geometry
@@ -104,6 +118,8 @@ namespace VisualTweaks
             {
                 beam.CenterX = center.x;
                 beam.CenterZ = center.z;
+                beam.ImpactX = impact.x;
+                beam.ImpactZ = impact.z;
                 beam.Radius = radius;
                 beam.Length = drawLength;
                 beam.OrigLength = length;
@@ -134,6 +150,8 @@ namespace VisualTweaks
             {
                 CenterX = center.x,
                 CenterZ = center.z,
+                ImpactX = impact.x,
+                ImpactZ = impact.z,
                 Radius = radius,
                 Length = drawLength,
                 OrigLength = length,
@@ -228,11 +246,13 @@ namespace VisualTweaks
                     beams.Clear();
                 }
 
+                ClearHeatHazeHotspots();
                 return;
             }
 
             if (beams.Count == 0)
             {
+                ClearHeatHazeHotspots();
                 return;
             }
 
@@ -264,8 +284,15 @@ namespace VisualTweaks
 
             if (drawBeams.Count == 0)
             {
+                ClearHeatHazeHotspots();
                 return;
             }
+
+            // Feed the impact hot spots to the map's existing heat-haze layer
+            // before drawing the beam. Lives and dies with this layer's own
+            // tracked beams, so map switches, map disposal and beam end all
+            // clear them through the paths below.
+            PushHeatHazeHotspots();
 
             if (beamRenderer == null)
             {
@@ -289,6 +316,57 @@ namespace VisualTweaks
                 beamRenderer = null;
                 beams.Clear();
                 drawBeams.Clear();
+                ClearHeatHazeHotspots();
+            }
+        }
+
+        /// <summary>
+        /// Builds a transient heat-haze hot spot at each landed impact. Before
+        /// the 10-tick slide-in completes the beam has not reached the ground,
+        /// so no hot air is raised yet; after landing the spot follows the
+        /// strike envelope (strong during the landing flash, steady while the
+        /// beam sustains, fading out with the vanilla fade-out envelope).
+        /// </summary>
+        private void PushHeatHazeHotspots()
+        {
+            if (heatHaze == null)
+            {
+                return;
+            }
+
+            hotspotBuffer.Clear();
+            for (int i = 0; i < drawBeams.Count; i++)
+            {
+                OrbitalBeamInstance beam = drawBeams[i];
+                float landed = beam.OrigLength > 1e-3f
+                    ? Mathf.Clamp01(beam.Head / beam.OrigLength)
+                    : 1f;
+                if (landed < 1f || beam.Alpha <= 0.01f)
+                {
+                    continue;
+                }
+
+                float sustain = Mathf.Clamp01(beam.Alpha / 0.975f);
+                float strength = Mathf.Clamp01(
+                    sustain * (HeatHazeSustain + HeatHazeFlashBoost * beam.Flash));
+                float radius = Mathf.Max(beam.Width * 0.62f, HeatHazeMinRadius);
+                hotspotBuffer.Add(new HeatHazeHotspot
+                {
+                    X = beam.ImpactX,
+                    Z = beam.ImpactZ,
+                    Radius = radius,
+                    Strength = strength,
+                });
+            }
+
+            heatHaze.SetExternalHotspots(hotspotBuffer);
+        }
+
+        private void ClearHeatHazeHotspots()
+        {
+            if (heatHaze != null)
+            {
+                heatHaze.ClearExternalHotspots();
             }
         }
 
@@ -299,6 +377,8 @@ namespace VisualTweaks
             beams.Clear();
             drawBeams.Clear();
             removeList.Clear();
+            hotspotBuffer.Clear();
+            ClearHeatHazeHotspots();
             errorLogged = false;
         }
     }
@@ -307,6 +387,8 @@ namespace VisualTweaks
     {
         public float CenterX;
         public float CenterZ;
+        public float ImpactX;
+        public float ImpactZ;
         public float Radius;
 
         public float Length;

@@ -173,8 +173,14 @@ namespace VisualTweaks
         private float lastMaxFire;
         private bool loggedDraw;
         private bool wasPaused;
+        private bool hadExternalHotspots;
 
-        internal void Draw(Map map, CellRect view, bool paused, TimeSpeed speed)
+        internal void Draw(
+            Map map,
+            CellRect view,
+            bool paused,
+            TimeSpeed speed,
+            IReadOnlyList<HeatHazeHotspot>? extraHotspots)
         {
             // No displacement means no reason to pay for the scene grab, the bake, or even
             // the mesh and material. Checked before EnsureResources so a disabled or
@@ -201,6 +207,20 @@ namespace VisualTweaks
             float realtime = Time.realtimeSinceStartup;
             bakeInterval = ResolveBakeInterval(map);
 
+            bool hasExternalHotspots = extraHotspots != null && extraHotspots.Count > 0;
+            bool externalPresenceChanged = hasExternalHotspots != hadExternalHotspots;
+            hadExternalHotspots = hasExternalHotspots;
+
+            // A transient hot spot (an orbital strike impact) lives for a few
+            // seconds and its strength follows the strike envelope. Keep the
+            // fast cadence while one is present so the shimmer arrives with the
+            // landing flash and tracks the fade-out instead of waiting out the
+            // low-frequency / cold-backoff timer.
+            if (hasExternalHotspots)
+            {
+                bakeInterval = Mathf.Min(bakeInterval, BakeInterval);
+            }
+
             // Nothing in the world changes while paused, so only a window move needs a
             // fresh bake (the mask is anchored to the window origin). Unpausing always
             // bakes once instead of waiting for the next cadence.
@@ -214,15 +234,16 @@ namespace VisualTweaks
             bool bakeDue = windowChanged
                 || resumed
                 || modeChanged
+                || externalPresenceChanged
                 || realtime - lastBake >= bakeInterval;
-            if (paused && !windowChanged && !modeChanged)
+            if (paused && !windowChanged && !modeChanged && !externalPresenceChanged)
             {
                 bakeDue = false;
             }
 
             if (bakeDue)
             {
-                Bake(map);
+                Bake(map, extraHotspots);
                 lastBake = realtime;
             }
 
@@ -547,7 +568,7 @@ namespace VisualTweaks
             return (value + quantum - 1) / quantum * quantum;
         }
 
-        private void Bake(Map map)
+        private void Bake(Map map, IReadOnlyList<HeatHazeHotspot>? extraHotspots)
         {
             EnsureMaskTexture();
 
@@ -579,7 +600,7 @@ namespace VisualTweaks
             // heaters, but vanilla outdoor fires sit on cells without a room and
             // campfires/torches would otherwise not show until a room warms up. The
             // G channel keeps them visible immediately.
-            int maxFireByte = StampHeatSources(map);
+            int maxFireByte = StampHeatSources(map, extraHotspots);
 
             lastMaxTempC = maxTempByte * VisualTweaksSettings.HeatTempNormMax / 255f;
             lastMaxFire = maxFireByte / 255f;
@@ -1058,7 +1079,7 @@ namespace VisualTweaks
             return hash;
         }
 
-        private int StampHeatSources(Map map)
+        private int StampHeatSources(Map map, IReadOnlyList<HeatHazeHotspot>? extraHotspots)
         {
             int maxFireByte = 0;
 
@@ -1085,6 +1106,23 @@ namespace VisualTweaks
 
             StampHeatPushers(map.listerBuildings.allBuildingsColonist, ref maxFireByte);
             StampHeatPushers(map.listerBuildings.allBuildingsNonColonist, ref maxFireByte);
+
+            // Transient hot spots from another overlay layer (the orbital strike
+            // beam impact). They go through the same direct-source channel as
+            // fires and heat pushers, so the heat-haze settings (enable switch,
+            // intensity, amplitude, fire boost) apply unchanged.
+            if (extraHotspots != null)
+            {
+                for (int i = 0; i < extraHotspots.Count; i++)
+                {
+                    HeatHazeHotspot spot = extraHotspots[i];
+                    StampRadial(
+                        new Vector3(spot.X, 0f, spot.Z),
+                        spot.Radius,
+                        Mathf.Clamp01(spot.Strength),
+                        ref maxFireByte);
+                }
+            }
 
             return maxFireByte;
         }
@@ -1335,6 +1373,7 @@ namespace VisualTweaks
             bakedH = -1;
             bakedPerCellMode = false;
             quadWidth = -1;
+            hadExternalHotspots = false;
             quadHeight = -1;
             quadMinX = int.MinValue;
             quadMinZ = int.MinValue;
