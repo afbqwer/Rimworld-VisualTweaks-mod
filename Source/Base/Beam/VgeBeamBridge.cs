@@ -92,24 +92,22 @@ namespace VisualTweaks
             && (shipBeam != null || anticraftBeam != null)
             && !runtimeDisabled
             && VisualTweaksSettings.vgeBeamEnabled
-            && BeamBridge.ShaderReady
-            && !ScreenshotModeGate.Active;
+            && BeamBridge.ShaderReady;
 
         /// <summary>
         /// True when a sustained VGE beam (Chapter 2's anticraft beam) should be
         /// replaced with the Graser sustained sweeping-beam shader. It borrows
-        /// the Graser shader and look sliders but follows the VGE switch, the
-        /// VGE def validation and screenshot mode; the Graser's own switch does
-        /// not gate it. Falls back to <see cref="Active"/> (pulse shader held)
-        /// when the Graser shader is unavailable.
+        /// the Graser shader and look sliders but follows the VGE switch and the
+        /// VGE def validation; the Graser's own switch does not gate it. Falls
+        /// back to <see cref="Active"/> (pulse shader held) when the Graser
+        /// shader is unavailable.
         /// </summary>
         internal static bool SustainedActive =>
             initialized
             && anticraftBeam != null
             && !runtimeDisabled
             && VisualTweaksSettings.vgeBeamEnabled
-            && GraserBeamBridge.BeamRuntimeAvailable
-            && !ScreenshotModeGate.Active;
+            && GraserBeamBridge.BeamRuntimeAvailable;
 
         /// <summary>
         /// True when <paramref name="def"/> is one of the cached VGE beam defs,

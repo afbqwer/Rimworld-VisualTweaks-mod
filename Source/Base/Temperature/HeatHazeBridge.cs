@@ -25,15 +25,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when the heat haze should draw. Only a dev-mode reference screenshot
-        /// hands the frame back to the stock visuals; a normal F11 keeps the effect.
+        /// True when the heat haze should draw.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.heatHazeEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.heatHazeEnabled;
 
         internal static void Initialize()
         {

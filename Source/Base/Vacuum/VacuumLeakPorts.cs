@@ -183,7 +183,7 @@ namespace VisualTweaks
         internal void MarkCellDirty(IntVec3 cell)
         {
             // Nothing consumes this queue while the layer is gated off (effect
-            // disabled, another map, screenshot mode), and a raid can toggle a few
+            // disabled, another map), and a raid can toggle a few
             // hundred doors in the meantime. Past the cap the individual cells stop
             // being worth tracking, so collapse to one full scan: bounded memory and
             // still correct, because a scan covers every building anyway.

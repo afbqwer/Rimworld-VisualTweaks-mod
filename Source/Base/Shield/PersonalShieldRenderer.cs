@@ -91,8 +91,8 @@ namespace VisualTweaks
         {
             // The caller (PersonalShieldPatches.DrawFor) has already applied
             // ShieldDomeBridge.ShouldReplace and latched any fatal draw failure.
-            // Checking the gate again here would only repeat the settings and
-            // screenshot checks on every belt every frame.
+            // Checking the gate again here would only repeat the settings checks on
+            // every belt every frame.
             Pawn? pawn = comp.parent is Apparel apparel
                 ? apparel.Wearer
                 : comp.parent as Pawn;

@@ -209,11 +209,6 @@ namespace VisualTweaks
                 return;
             }
 
-            if (ScreenshotModeGate.Active)
-            {
-                return;
-            }
-
             ThingWithComps? parent = __instance.parent;
             if (parent == null || !__instance.Active)
             {

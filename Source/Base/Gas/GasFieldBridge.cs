@@ -42,14 +42,12 @@ namespace VisualTweaks
 
         /// <summary>
         /// True when the replacement gas/mist field should draw instead of the original
-        /// sprite layers. Only a dev-mode reference screenshot hands the frame back to
-        /// the stock renderers; a normal F11 keeps the effect.
+        /// sprite layers.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && !ScreenshotModeGate.Active
             && VisualTweaksSettings.useGasField;
 
         internal static bool SupportsLocalWind =>

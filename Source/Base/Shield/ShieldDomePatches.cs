@@ -411,7 +411,7 @@ namespace VisualTweaks
         private static void BeginIfEnabled(CompProjectileInterceptor comp)
         {
             // No custom break when the dome is not installed (shader failed, setting
-            // off, screenshot mode) or after a draw failure latched fatal: the stock
+            // off) or after a draw failure latched fatal: the stock
             // look has no surface to tear apart. The per-surface choice can also be
             // Vanilla, which means do not start the animation at all and leave the
             // one-frame disappearance alone.

@@ -44,16 +44,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when beams should replace the vanilla Mote visual. Screenshot
-        /// mode is excluded for the same reason as the other overlays: clean
-        /// screenshots should show the stock visuals.
+        /// True when beams should replace the vanilla Mote visual.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.beamEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.beamEnabled;
 
         internal static void Initialize()
         {

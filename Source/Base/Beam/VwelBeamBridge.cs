@@ -80,8 +80,7 @@ namespace VisualTweaks
             && resolved
             && !runtimeDisabled
             && VisualTweaksSettings.vwelBeamEnabled
-            && BeamBridge.ShaderReady
-            && !ScreenshotModeGate.Active;
+            && BeamBridge.ShaderReady;
 
         internal static void Initialize()
         {

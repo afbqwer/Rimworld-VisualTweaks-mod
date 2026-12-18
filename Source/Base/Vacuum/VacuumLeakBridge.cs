@@ -27,15 +27,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when the leak visuals should draw. Only a dev-mode reference screenshot
-        /// hands the frame back to the stock visuals; a normal F11 keeps the effect.
+        /// True when the leak visuals should draw.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.vacuumLeakEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.vacuumLeakEnabled;
 
         internal static void Initialize()
         {

@@ -156,9 +156,9 @@ namespace VisualTweaks
                 return true;
             }
 
-            // Vanilla skips the draw while paused or during a cutscene that hides
-            // motes; mirror that so a hidden Mote never leaves a live beam behind.
-            if (__instance.paused || Find.UIRoot.HideMotes)
+            // Vanilla skips the draw while paused; mirror that so a paused Mote
+            // never leaves a live beam behind.
+            if (__instance.paused)
             {
                 return true;
             }

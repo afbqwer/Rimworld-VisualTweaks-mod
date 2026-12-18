@@ -35,15 +35,13 @@ namespace VisualTweaks
 
         /// <summary>
         /// True when the orbital beam should replace the vanilla
-        /// CompOrbitalBeam visual. Screenshot mode is excluded like every
-        /// other overlay: clean screenshots keep the stock visuals.
+        /// CompOrbitalBeam visual.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.orbitalBeamEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.orbitalBeamEnabled;
 
         internal static void Initialize()
         {

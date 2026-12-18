@@ -241,7 +241,7 @@ namespace VisualTweaks
 
             float endX = end.x;
             float endZ = end.z;
-            if (VisualTweaksSettings.beamRandomLanding && !ScreenshotModeGate.Active)
+            if (VisualTweaksSettings.beamRandomLanding)
             {
                 endX += landingOffset.x;
                 endZ += landingOffset.y;
@@ -486,22 +486,14 @@ namespace VisualTweaks
             bool vgeActive = VgeBeamBridge.SustainedActive;
             if (!graserActive && !vgeActive)
             {
-                // Both features switched off (or screenshot mode): drop every
-                // tracked beam so no stale sweep reappears when one is switched
-                // back on. Live heat marks are owned by HeatMarkLayer and fade
-                // naturally.
+                // Both features switched off: drop every tracked beam so no stale sweep
+                // reappears when one is switched back on. Live heat marks are
+                // owned by HeatMarkLayer and fade naturally.
                 if (beams.Count > 0)
                 {
                     beams.Clear();
                 }
 
-                return;
-            }
-
-            // Vanilla hides motes during cutscenes / clean screenshots; hide the
-            // replacement with them.
-            if (Find.UIRoot.HideMotes)
-            {
                 return;
             }
 

@@ -100,8 +100,7 @@ namespace VisualTweaks
         /// </summary>
         internal static bool Active =>
             ExplosionRippleBridge.ShaderReady
-            && VisualTweaksSettings.shieldRippleEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.shieldRippleEnabled;
 
         /// <summary>
         /// Called from the interceptor patch. <paramref name="hitPos"/> is the

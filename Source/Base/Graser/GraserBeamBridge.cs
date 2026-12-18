@@ -101,26 +101,23 @@ namespace VisualTweaks
 
         /// <summary>
         /// True when the sweep should replace the vanilla Mote_GraserBeamBase
-        /// visual. Screenshot mode is excluded for the same reason as the other
-        /// overlays: clean screenshots should show the stock visuals.
+        /// visual.
         /// </summary>
         public static bool Active =>
             initialized
             && beamShaderReady
             && !beamRuntimeDisabled
-            && VisualTweaksSettings.graserBeamEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.graserBeamEnabled;
 
         /// <summary>
         /// True when the ground heat-mark layer may draw. Independent of the
         /// Graser switch: the pulse beam's optional heat mark uses the same
-        /// shader. Screenshot mode is excluded like every other overlay.
+        /// shader.
         /// </summary>
         public static bool HeatActive =>
             initialized
             && heatShaderReady
-            && !heatRuntimeDisabled
-            && !ScreenshotModeGate.Active;
+            && !heatRuntimeDisabled;
 
         internal static void Initialize()
         {

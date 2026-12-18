@@ -467,7 +467,7 @@ namespace VisualTweaks
         private static void BeginIfEnabled(CompShield comp, float damageAngle)
         {
             // No custom break when the dome is not installed (shader failed, setting
-            // off, screenshot mode): the stock one-frame disappearance is the only
+            // off): the stock one-frame disappearance is the only
             // sensible answer when there is no custom surface. The per-style choice
             // can also be Vanilla, which means do not animate at all.
             Pawn? pawn = comp.parent is Apparel apparel

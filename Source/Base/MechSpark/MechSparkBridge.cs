@@ -28,15 +28,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when sparks should draw. Screenshot mode is excluded for the same
-        /// reason as the other overlays: screenshots should show the stock visuals.
+        /// True when sparks should draw.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.mechSparkEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.mechSparkEnabled;
 
         internal static void Initialize()
         {

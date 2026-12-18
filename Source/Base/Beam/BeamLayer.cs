@@ -155,7 +155,7 @@ namespace VisualTweaks
             // It is independent from the procedural heat mark above — that one
             // is a short-lived glowing ember, this one is the vanilla dark burn
             // texture that lingers for about 10 seconds. No-op without Biotech
-            // (the def is null) and in screenshot mode (Track is not called).
+            // (the def is null).
             if (VisualTweaksSettings.beamScorchMarkEnabled)
             {
                 FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
@@ -249,7 +249,7 @@ namespace VisualTweaks
             // landing offset the pulse beam uses when the option is on.
             float endX = end.x;
             float endZ = end.z;
-            if (VisualTweaksSettings.beamRandomLanding && !ScreenshotModeGate.Active)
+            if (VisualTweaksSettings.beamRandomLanding)
             {
                 endX += landingOffset.x;
                 endZ += landingOffset.y;
@@ -695,7 +695,7 @@ namespace VisualTweaks
             bool vwelActive = VwelBeamBridge.Active;
             if (!pulseActive && !vgeActive && !vwelActive)
             {
-                // Every source switched off (or screenshot mode): drop everything
+                // Every source switched off: drop everything
                 // so no stale beam reappears when one is switched back on. The
                 // driving Things are drawing vanilla again.
                 if (beams.Count > 0)

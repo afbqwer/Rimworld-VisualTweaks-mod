@@ -28,15 +28,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when the shockwave should draw. Screenshot mode is excluded for the same
-        /// reason as the gas field: screenshots should show the stock visuals.
+        /// True when the shockwave should draw.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.explosionRippleEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.explosionRippleEnabled;
 
         internal static void Initialize()
         {

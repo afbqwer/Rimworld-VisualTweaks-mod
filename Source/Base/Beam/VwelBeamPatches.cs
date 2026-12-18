@@ -62,7 +62,7 @@ namespace VisualTweaks
             }
 
             Map? map = __instance.Map;
-            if (map == null || Find.UIRoot.HideMotes)
+            if (map == null)
             {
                 return true;
             }

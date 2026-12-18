@@ -30,23 +30,20 @@ namespace VisualTweaks
 
         /// <summary>
         /// True when the custom dome should replace vanilla's drawing for large
-        /// (interceptor) shields. Screenshot mode is excluded so a screenshot still
-        /// shows the stock visuals, matching every other effect in this mod.
+        /// (interceptor) shields.
         /// </summary>
         internal static bool LargeActive =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replaceLargeShields
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replaceLargeShields;
 
         /// <summary>Same as <see cref="LargeActive"/>, for personal shield belts.</summary>
         internal static bool PersonalActive =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replacePersonalShields
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replacePersonalShields;
 
         /// <summary>
         /// VEF's shield-field comp (used by the VFES repulsors) draws through its own
@@ -59,8 +56,7 @@ namespace VisualTweaks
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replaceRepulsorShields
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replaceRepulsorShields;
 
         /// <summary>
         /// VEF's shield-bubble comp (apparel and creature bubbles) is a third
@@ -72,8 +68,7 @@ namespace VisualTweaks
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replaceVefShieldBubbles
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replaceVefShieldBubbles;
 
         /// <summary>
         /// VEF's hediff-granted shield. It is drawn from Pawn.DrawAt rather than a
@@ -84,8 +79,7 @@ namespace VisualTweaks
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replaceVefHediffShields
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replaceVefHediffShields;
 
         /// <summary>
         /// VEF's shield field worn as apparel (Vanilla Races Expanded's archoplate).
@@ -98,8 +92,7 @@ namespace VisualTweaks
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.replaceVefApparelShields
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.replaceVefApparelShields;
 
         /// <summary>
         /// True when this particular interceptor should be drawn by the mod. The

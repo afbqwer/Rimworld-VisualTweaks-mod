@@ -330,13 +330,6 @@ namespace VisualTweaks
                 return;
             }
 
-            // Vanilla hides motes during cutscenes / clean screenshots; hide
-            // the replacement with them as the other beam layers do.
-            if (Find.UIRoot != null && Find.UIRoot.HideMotes)
-            {
-                return;
-            }
-
             if (beams.Count == 0)
             {
                 return;

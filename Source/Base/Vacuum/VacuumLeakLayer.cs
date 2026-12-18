@@ -46,7 +46,7 @@ namespace VisualTweaks
         public void Draw(Map map, in OverlayFrame frame)
         {
             // Cheapest test first: Biome.inVacuum is a field read, while
-            // VacuumLeakBridge.Active walks the screenshot-mode handler chain. On a
+            // VacuumLeakBridge.Active checks the settings gate. On a
             // non-vacuum map this is the only work the layer does all frame.
             if (map.Biome == null || !map.Biome.inVacuum || !VacuumLeakBridge.Active)
             {
@@ -60,7 +60,7 @@ namespace VisualTweaks
                 dtReal = Mathf.Clamp(frame.Realtime - lastRealtime, 0f, 0.1f);
 
                 // Upper bound is not cosmetic: the gate above can hold for a long
-                // time (screenshot mode, feature toggled off) while the game keeps
+                // time (feature toggled off) while the game keeps
                 // ticking, and an unbounded catch-up would advance the integrated
                 // scroll phase by minutes of game time in one frame — far enough for
                 // the shader's float noise coordinates to lose precision. 0.25 s

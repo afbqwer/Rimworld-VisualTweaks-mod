@@ -49,11 +49,6 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
-            if (ScreenshotModeGate.Active)
-            {
-                return;
-            }
-
             if (!VisualTweaksSettings.ReplacementEnabled)
             {
                 windReady = false;

@@ -71,8 +71,8 @@ namespace VisualTweaks
 
         private static bool PostDrawPrefix(CompOrbitalBeam __instance)
         {
-            // Gate first: shader missing / disabled by settings / screenshot
-            // mode all fall back to the vanilla textured beam.
+            // Gate first: a missing shader or the setting disabled falls back to
+            // the vanilla textured beam.
             if (!OrbitalBeamBridge.Active)
             {
                 return true;

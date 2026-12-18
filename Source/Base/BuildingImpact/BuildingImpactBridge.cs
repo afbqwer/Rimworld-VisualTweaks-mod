@@ -26,15 +26,13 @@ namespace VisualTweaks
         public static bool ShaderReady => shaderReady;
 
         /// <summary>
-        /// True when impact debris should draw. Screenshot mode is excluded for
-        /// the same reason as the other overlays: screenshots show stock visuals.
+        /// True when impact debris should draw.
         /// </summary>
         public static bool Active =>
             initialized
             && shaderReady
             && !runtimeDisabled
-            && VisualTweaksSettings.buildingImpactEnabled
-            && !ScreenshotModeGate.Active;
+            && VisualTweaksSettings.buildingImpactEnabled;
 
         internal static void Initialize()
         {

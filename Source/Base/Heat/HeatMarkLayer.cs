@@ -89,13 +89,6 @@ namespace VisualTweaks
                 return;
             }
 
-            // Vanilla hides motes during cutscenes / clean screenshots; hide the
-            // ground marks with them.
-            if (Find.UIRoot.HideMotes)
-            {
-                return;
-            }
-
             if (heatMarks.Count == 0)
             {
                 return;

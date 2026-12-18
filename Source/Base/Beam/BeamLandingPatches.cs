@@ -191,9 +191,8 @@ namespace VisualTweaks
         private static Vector3 BeamEndOffset(Beam beam)
         {
             // The switch is read every shot so toggling it in settings takes effect
-            // immediately and the patch never has to be re-applied. Screenshot mode
-            // falls back to the stock cell-centre look like the other overlays.
-            if (!VisualTweaksSettings.beamRandomLanding || ScreenshotModeGate.Active)
+            // immediately and the patch never has to be re-applied.
+            if (!VisualTweaksSettings.beamRandomLanding)
             {
                 return Vector3.zero;
             }

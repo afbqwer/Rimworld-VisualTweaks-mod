@@ -28,8 +28,8 @@ namespace VisualTweaks
             GasFieldDiagnostics.Put("layer.speed", frame.Speed.ToString());
             GasFieldDiagnostics.Put("layer.tick", frame.Tick);
 
-            // Includes screenshot mode: while a screenshot is being taken the field
-            // steps aside and AO's renderers draw the original sprites.
+            // While the field is inactive the renderer steps aside and AO's renderers
+            // draw the original sprites.
             bool active = GasFieldBridge.Active;
             GasFieldDiagnostics.Put("layer.active", active);
             GasFieldDiagnostics.Put("layer.lastActive", lastActive?.ToString() ?? "null");
