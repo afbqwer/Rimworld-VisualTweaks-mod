@@ -319,9 +319,20 @@ namespace VisualTweaks
             float length,
             float alpha,
             float ageSecs,
+            float widthScale,
+            float intensityScale,
             Color instanceColor)
         {
-            graserBeams.Track(mote, center, rotation, length, alpha, ageSecs, instanceColor);
+            graserBeams.Track(
+                mote,
+                center,
+                rotation,
+                length,
+                alpha,
+                ageSecs,
+                widthScale,
+                intensityScale,
+                instanceColor);
         }
 
         /// <summary>

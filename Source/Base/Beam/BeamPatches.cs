@@ -10,7 +10,9 @@ namespace VisualTweaks
     /// Replaces every Mote_BeamRepeaterLaser, Mote_GraserBeamBase and VGE's beam
     /// defs (VGE_Mote_BeamRepeaterLaser from Chapter 1 and VGE_Mote_AnticraftBeam
     /// from Chapter 2) native draw with a procedural beam layer, while keeping
-    /// the Mote itself alive as the attachment driver. The defs stay fully
+    /// the Mote itself alive as the attachment driver. Vanilla Furniture
+    /// Expanded - Security's VFES_Mote_WideGraserBeamBase joins the sweep
+    /// family through the same bridge as the vanilla Graser. The defs stay
     /// independent: each has its own bridge (shader, switch, settings), and the
     /// layer tracks which switch family each entry belongs to; this prefix only
     /// dispatches on the cached ThingDef.
@@ -95,11 +97,18 @@ namespace VisualTweaks
                 && __instance.def == beamDef
                 && BeamBridge.Active;
 
-            ThingDef? graserDef = GraserBeamBridge.GraserMoteDef;
+            // The sweep family covers the vanilla Graser plus third-party
+            // defs driven by the same Verb_ShootBeam sweep path (VFES's wide
+            // graser). TryMatch returns the def's width / intensity relative
+            // to the vanilla baseline: (1, 1) for the vanilla Graser itself.
+            float graserWidthScale = 1f;
+            float graserIntensityScale = 1f;
             bool isGraser = !isPulse
-                && graserDef != null
-                && __instance.def == graserDef
-                && GraserBeamBridge.Active;
+                && GraserBeamBridge.Active
+                && GraserBeamBridge.TryMatch(
+                    __instance.def,
+                    out graserWidthScale,
+                    out graserIntensityScale);
 
             float vgeWidthScale = 1f;
             float vgeIntensityScale = 1f;
@@ -186,6 +195,8 @@ namespace VisualTweaks
                     __instance.ExactScale.z,
                     __instance.Alpha,
                     __instance.AgeSecs,
+                    graserWidthScale,
+                    graserIntensityScale,
                     __instance.instanceColor);
             }
             else

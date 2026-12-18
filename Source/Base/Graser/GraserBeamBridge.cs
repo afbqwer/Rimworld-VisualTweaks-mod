@@ -11,10 +11,13 @@ namespace VisualTweaks
     /// <summary>
     /// Resolves and validates the sweeping-beam shaders (the beam body and the
     /// ground heat marks) and reads the vanilla Mote_GraserBeamBase attributes
-    /// this replacement respects. Kept separate from the pulse beam bridge so a
-    /// missing Graser shader only disables this effect; the heat-mark shader is
-    /// resolved independently because the pulse beam can also leave single heat
-    /// marks even when the sweep replacement is switched off.
+    /// this replacement respects. Also resolves the optional wide graser def
+    /// from Vanilla Furniture Expanded - Security, which is driven by the same
+    /// vanilla Verb_ShootBeam sweep path and only differs in def width / intensity.
+    /// Kept separate from the pulse beam bridge so a missing Graser shader only
+    /// disables this effect; the heat-mark shader is resolved independently
+    /// because the pulse beam can also leave single heat marks even when the
+    /// sweep replacement is switched off.
     /// </summary>
     public static class GraserBeamBridge
     {
@@ -30,6 +33,14 @@ namespace VisualTweaks
         // null when Biotech is not loaded, in which case nothing is intercepted.
         private const string GraserMoteDefName = "Mote_GraserBeamBase";
 
+        // Vanilla Furniture Expanded - Security adds a wider graser cannon whose
+        // beam is a separate MoteDualAttached def. It is driven by the vanilla
+        // Verb_ShootBeam sweep path (a real, moving head), so it is rendered by
+        // this same layer/shader; only its def's width / intensity differ. The
+        // def lives in VFESecurity's Biotech submodule, so it is absent without
+        // that mod and falls back silently. No assembly reference to VFES.
+        private const string VfesGraserMoteDefName = "VFES_Mote_WideGraserBeamBase";
+
         // ShaderParameter keeps its name and value in private fields. The vanilla
         // def carries _Intensity = 2 in its graphicData.shaderParameters, and other
         // mods may edit or copy the def, so the value is read once from the def
@@ -38,6 +49,12 @@ namespace VisualTweaks
             typeof(ShaderParameter).GetField("name", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo? ShaderParamValueField =
             typeof(ShaderParameter).GetField("value", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        // Stock _Intensity of the vanilla MoteBeam defs. The procedural look is
+        // tuned for it, so a modded def's value is applied as a ratio.
+        private const float StockIntensity = 2f;
+        private const float MinWidthScale = 0.1f;
+        private const float MaxWidthScale = 8f;
 
         private static bool initialized;
         private static bool beamShaderReady;
@@ -49,6 +66,13 @@ namespace VisualTweaks
         private static ThingDef? graserMoteDef;
         private static float moteIntensity = 2f;
         private static Color moteDefColor = Color.white;
+
+        // Optional third-party sweep defs rendered by this same layer. Each is
+        // looked up by name and validated; a missing / malformed def only drops
+        // that beam, never the vanilla Graser. The values are def-relative to
+        // the stock Graser: width = drawSize.x * drawSize.y (stock is 1),
+        // intensity = def _Intensity / 2.
+        private static GraserProfile? vfesGraser;
 
         internal static ShaderDef? BeamShaderDef => beamShaderDef;
         internal static ShaderDef? HeatShaderDef => heatShaderDef;
@@ -71,6 +95,9 @@ namespace VisualTweaks
         /// off must not take the anticraft beam down with it.
         /// </summary>
         internal static bool BeamRuntimeAvailable => beamShaderReady && !beamRuntimeDisabled;
+
+        /// <summary>True when the VFES wide graser def resolved and passed validation.</summary>
+        internal static bool VfesAvailable => vfesGraser != null;
 
         /// <summary>
         /// True when the sweep should replace the vanilla Mote_GraserBeamBase
@@ -159,6 +186,94 @@ namespace VisualTweaks
                 moteIntensity = ReadMoteIntensity(graserMoteDef);
                 moteDefColor = graserMoteDef.graphicData?.color ?? Color.white;
             }
+
+            vfesGraser = ResolveExtra(VfesGraserMoteDefName);
+        }
+
+        /// <summary>
+        /// Resolves and validates one third-party sweep def. Uses the same
+        /// MoteDualAttached / rotateTowardsTarget / scaleToConnectTargets
+        /// contract as the vanilla Graser (Check that the layer can read its
+        /// two-link transform), and reads its drawSize / _Intensity relative
+        /// to the vanilla baseline. Returns null when absent or incompatible,
+        /// which leaves that beam on its native drawing.
+        /// </summary>
+        private static GraserProfile? ResolveExtra(string defName)
+        {
+            ThingDef? def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
+            if (def == null)
+            {
+                return null;
+            }
+
+            if (def.thingClass == null
+                || !typeof(MoteDualAttached).IsAssignableFrom(def.thingClass))
+            {
+                Log.Warning("[Visual Tweaks] Sweep beam def '" + defName
+                    + "' is not a MoteDualAttached; it falls back to native drawing.");
+                return null;
+            }
+
+            MoteProperties? mote = def.mote;
+            if (mote == null || !mote.rotateTowardsTarget || !mote.scaleToConnectTargets)
+            {
+                Log.Warning("[Visual Tweaks] Sweep beam def '" + defName
+                    + "' no longer carries rotateTowardsTarget + scaleToConnectTargets;"
+                    + " it falls back to native drawing.");
+                return null;
+            }
+
+            Vector2 drawSize = def.graphicData?.drawSize ?? Vector2.one;
+            float w = drawSize.x > 0f ? drawSize.x : 1f;
+            float h = drawSize.y > 0f ? drawSize.y : 1f;
+            GraserProfile profile = new GraserProfile
+            {
+                Def = def,
+                WidthScale = Mathf.Clamp(w * h, MinWidthScale, MaxWidthScale),
+                IntensityScale = Mathf.Clamp(ReadMoteIntensity(def) / StockIntensity, 0.05f, 5f),
+            };
+
+            VisualTweaksLog.Info("Sweep beam compatibility resolved '" + defName
+                + "' (width x" + profile.WidthScale.ToString("0.###")
+                + ", intensity x" + profile.IntensityScale.ToString("0.###") + ").");
+            return profile;
+        }
+
+        private sealed class GraserProfile
+        {
+            public ThingDef Def = null!;
+            public float WidthScale = 1f;
+            public float IntensityScale = 1f;
+        }
+
+        /// <summary>
+        /// True when <paramref name="def"/> is a sweep beam this layer renders.
+        /// The vanilla Graser uses the neutral (1, 1) scales; a third-party
+        /// def contributes its own width / intensity relative to the stock
+        /// Graser. Hot path: at most two reference compares.
+        /// </summary>
+        internal static bool TryMatch(ThingDef? def, out float widthScale, out float intensityScale)
+        {
+            if (def != null)
+            {
+                if (graserMoteDef != null && def == graserMoteDef)
+                {
+                    widthScale = 1f;
+                    intensityScale = 1f;
+                    return true;
+                }
+
+                if (vfesGraser != null && def == vfesGraser.Def)
+                {
+                    widthScale = vfesGraser.WidthScale;
+                    intensityScale = vfesGraser.IntensityScale;
+                    return true;
+                }
+            }
+
+            widthScale = 1f;
+            intensityScale = 1f;
+            return false;
         }
 
         private static float ReadMoteIntensity(ThingDef def)

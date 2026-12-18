@@ -79,6 +79,8 @@ namespace VisualTweaks
                     + (BeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", procedural Graser beam "
                     + (GraserBeamBridge.ShaderReady ? "ready" : "disabled")
+                    + ", VFES wide graser compat "
+                    + (GraserBeamBridge.VfesAvailable ? "present" : "n/a")
                     + ", VGE ship beam compat "
                     + (VgeBeamBridge.Available
                         ? (VgeBeamBridge.Active ? "ready" : "present, disabled")

@@ -192,7 +192,7 @@
   <!-- 光束美化：替换 Beam Graser 的原版扫射光束视觉 -->
   <VisualTweaks_Graser_Group>光束美化（Beam Graser）</VisualTweaks_Graser_Group>
   <VisualTweaks_Graser_Enable>替换 Beam Graser 的扫射光束视觉</VisualTweaks_Graser_Enable>
-  <VisualTweaks_Graser_EnableTip>把原版 Beam Graser 那束贴图扫射光束，换成完全由着色器生成的光束：持续光束、光束自身真实颜色的细核（取 Mote 的 graphicData.color × instanceColor；原版为白色）+ 随核色适配的同色系光晕（近白核则为暖红余烬晕）、平滑流动的能量噪声；整束随原版 Mote 淡入（0.2 秒）、保持，并在扫射结束后淡出（0.3 秒）。扫射头有一记高亮度白色电焊十字闪光（沿世界轴对齐、不随光束旋转），经过的地面会留下逐渐冷却的炙热痕迹。全部由着色器计算：零贴图、不生成额外 Mote；原版 Mote 与 Verb_ShootBeam 的扫射路径、伤害与音效保持不变。</VisualTweaks_Graser_EnableTip>
+  <VisualTweaks_Graser_EnableTip>把原版 Beam Graser 那束贴图扫射光束，换成完全由着色器生成的光束：持续光束、光束自身真实颜色的细核（取 Mote 的 graphicData.color × instanceColor；原版为白色）+ 随核色适配的同色系光晕（近白核则为暖红余烬晕）、平滑流动的能量噪声；整束随原版 Mote 淡入（0.2 秒）、保持，并在扫射结束后淡出（0.3 秒）。扫射头有一记高亮度白色电焊十字闪光（沿世界轴对齐、不随光束旋转），经过的地面会留下逐渐冷却的炙热痕迹。全部由着色器计算：零贴图、不生成额外 Mote；原版 Mote 与 Verb_ShootBeam 的扫射路径、伤害与音效保持不变。Vanilla Furniture Expanded - Security 的 graser cannon 也一并适用，并保留其更宽的光束。未加载相关光束 def 时本区段隐藏。</VisualTweaks_Graser_EnableTip>
   <VisualTweaks_Graser_ShaderMissing>扫射光束着色器编译失败或缺失，该特效已禁用，恢复原版扫射光束。详情请查看日志。</VisualTweaks_Graser_ShaderMissing>
   <VisualTweaks_Graser_Intensity>亮度</VisualTweaks_Graser_Intensity>
   <VisualTweaks_Graser_IntensityTip>扫射光束的整体亮度（光束、枪口与扫射头辉光、电焊十字）。默认 0.85。范围 0.2–2.5。</VisualTweaks_Graser_IntensityTip>

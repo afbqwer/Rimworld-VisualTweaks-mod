@@ -25,6 +25,12 @@ namespace VisualTweaks
     /// Graser's sustained cutting beam instead of a held pulse flash. Entries
     /// carry their own source flag so either switch can be turned off without
     /// dropping the other's live beams.
+    ///
+    /// Vanilla Furniture Expanded - Security's graser cannon uses the same
+    /// Verb_ShootBeam sweep path with a wider def (VFES_Mote_WideGraserBeamBase,
+    /// 2-cell drawSize). It is rendered by Track with its def's width / intensity
+    /// factors, gated by the vanilla Graser switch; no separate entry flag is
+    /// needed because it shares that switch and the native sweep lifecycle.
     /// </summary>
     internal sealed class GraserBeamLayer : IOverlayLayer
     {
@@ -69,6 +75,8 @@ namespace VisualTweaks
             float length,
             float alpha,
             float ageSecs,
+            float widthScale,
+            float intensityScale,
             Color instanceColor)
         {
             if (length < 1e-3f)
@@ -76,12 +84,18 @@ namespace VisualTweaks
                 return;
             }
 
+            float ws = widthScale > 0f ? widthScale : 1f;
+            float iscale = intensityScale > 0f ? intensityScale : 1f;
+
+            // Scale every lateral dimension by the def's width factor so a
+            // third-party wide graser (VFES's 2-cell beam) matches its native
+            // footprint, exactly like TrackVge does for the VGE beams.
             ComputeGeometry(
-                VisualTweaksSettings.graserHaloWidth,
+                VisualTweaksSettings.graserHaloWidth * ws,
                 GraserBeamRenderer.FlareWidth,
-                VisualTweaksSettings.graserMuzzleSize,
-                VisualTweaksSettings.graserImpactSize,
-                VisualTweaksSettings.graserArcSize,
+                VisualTweaksSettings.graserMuzzleSize * ws,
+                VisualTweaksSettings.graserImpactSize * ws,
+                VisualTweaksSettings.graserArcSize * ws,
                 out float quadW,
                 out float pad);
 
@@ -113,7 +127,7 @@ namespace VisualTweaks
             {
                 if (alpha > 0f && GraserBeamBridge.HeatActive)
                 {
-                    DepositHeat(ref beam.MarkX, ref beam.MarkZ, headX, headZ, nowTick, realtime, useTicks);
+                    DepositHeat(ref beam.MarkX, ref beam.MarkZ, headX, headZ, nowTick, realtime, useTicks, ws);
                 }
 
                 beam.CenterX = center.x;
@@ -124,12 +138,13 @@ namespace VisualTweaks
                 beam.Pad = pad;
                 beam.AgeSecs = ageSecs;
                 beam.Alpha = alpha;
-                beam.Intensity = VisualTweaksSettings.graserIntensity;
+                beam.Intensity = VisualTweaksSettings.graserIntensity * iscale;
                 beam.DirX = dirX;
                 beam.DirZ = dirZ;
                 beam.CoreR = core.r;
                 beam.CoreG = core.g;
                 beam.CoreB = core.b;
+                beam.WidthScale = ws;
                 beam.Matrix = matrix;
                 beams[mote] = beam;
                 return;
@@ -137,7 +152,7 @@ namespace VisualTweaks
 
             if (alpha > 0f && GraserBeamBridge.HeatActive)
             {
-                heatMarks.AddMark(headX, headZ, nowTick, realtime, useTicks);
+                heatMarks.AddMark(headX, headZ, nowTick, realtime, useTicks, ws);
             }
 
             beams.Add(mote, new GraserBeamInstance
@@ -150,14 +165,14 @@ namespace VisualTweaks
                 Pad = pad,
                 AgeSecs = ageSecs,
                 Alpha = alpha,
-                Intensity = VisualTweaksSettings.graserIntensity,
+                Intensity = VisualTweaksSettings.graserIntensity * iscale,
                 Seed = Rand.Value,
                 DirX = dirX,
                 DirZ = dirZ,
                 CoreR = core.r,
                 CoreG = core.g,
                 CoreB = core.b,
-                WidthScale = 1f,
+                WidthScale = ws,
                 IsVge = false,
                 StartEdgeFade = 0f,
                 EndEdgeFade = 0f,
@@ -374,7 +389,8 @@ namespace VisualTweaks
             float headZ,
             int nowTick,
             float realtime,
-            bool useTicks)
+            bool useTicks,
+            float sizeScale = 1f)
         {
             for (int step = 0; step < MaxHeatStepsPerFrame; step++)
             {
@@ -389,7 +405,7 @@ namespace VisualTweaks
                 float f = HeatSpacing / dist;
                 markX += dx * f;
                 markZ += dz * f;
-                heatMarks.AddMark(markX, markZ, nowTick, realtime, useTicks);
+                heatMarks.AddMark(markX, markZ, nowTick, realtime, useTicks, sizeScale);
             }
 
             // The head moved an implausible distance in one frame: resync rather
