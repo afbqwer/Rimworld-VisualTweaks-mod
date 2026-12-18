@@ -28,6 +28,16 @@ namespace VisualTweaks
         private const string GraphicTypeName = "VEF.Weapons.LaserBeamGraphic";
         private const string BeamDefTypeName = "VEF.Weapons.LaserBeamDef";
 
+        // Visual convergence toward VEF's thin alpha-blended beam sprite. The
+        // procedural pulse shader is additive and gain-boosted, so feeding it
+        // the same width/intensity as the Beam Repeater makes a laser read far
+        // fatter and brighter than the original texture. These two factors are
+        // applied in the C# layer (TrackVwel) to the already-per-instance width
+        // and intensity inputs — the shader itself is untouched, and native
+        // pulse / VGE / Graser beams keep their exact look.
+        internal const float VisualWidthFactor = 0.55f;
+        internal const float VisualIntensityFactor = 0.55f;
+
         // Fallback only: a def whose texture is missing or not CPU-readable.
         private static readonly Color FallbackCore = new Color(0.55f, 0.85f, 1f, 1f);
 

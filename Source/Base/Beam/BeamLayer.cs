@@ -412,6 +412,12 @@ namespace VisualTweaks
                 return;
             }
 
+            // Converge on VEF's thin sprite: narrow the lateral scale before
+            // it feeds geometry, the shader's widthScale and the ground marks.
+            // The per-weapon beamWidth ratio is preserved (just scaled down),
+            // and no shader code changes — native/VGE/Graser beams are untouched.
+            widthScale *= VwelBeamBridge.VisualWidthFactor;
+
             float dx = end.x - start.x;
             float dz = end.z - start.z;
             float length = Mathf.Sqrt(dx * dx + dz * dz);
@@ -489,7 +495,9 @@ namespace VisualTweaks
                 Pad = pad,
                 Life = life,
                 InvLife = 1f / life,
-                Intensity = VisualTweaksSettings.beamIntensity,
+                // Additive glow overreads a VEF laser; dim just this source.
+                Intensity = VisualTweaksSettings.beamIntensity
+                            * VwelBeamBridge.VisualIntensityFactor,
                 Seed = Rand.Value,
                 DirX = dirX,
                 DirZ = dirZ,
