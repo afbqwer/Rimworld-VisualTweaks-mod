@@ -333,7 +333,7 @@ namespace VisualTweaks
                     Texture2D? texture = ContentFinder<Texture2D>.Get(paths[0], false);
                     if (texture != null)
                     {
-                        sampled = AverageOpaque(texture);
+                        sampled = BeamTextureSampler.AverageOpaque(texture, FallbackCore);
                     }
                     else
                     {
@@ -367,7 +367,7 @@ namespace VisualTweaks
                     continue;
                 }
 
-                Color c = AverageOpaque(frame);
+                Color c = BeamTextureSampler.AverageOpaque(frame, FallbackCore);
                 r += (long)(c.r * 255f);
                 g += (long)(c.g * 255f);
                 b += (long)(c.b * 255f);
@@ -383,73 +383,6 @@ namespace VisualTweaks
                 r / (float)frames / 255f,
                 g / (float)frames / 255f,
                 b / (float)frames / 255f,
-                1f);
-        }
-
-        // Beam sprites are white-hot at the core and coloured at the soft
-        // edges. A plain average of opaque texels is nearly white (the core
-        // dominates), which gives the shader no hue to work with. Sample the
-        // saturated edge instead: that coloured fringe IS the beam's hue and
-        // is what the halo must use. Pure-white sprites have no such fringe,
-        // so fall back to their plain average.
-        private static Color AverageOpaque(Texture2D texture)
-        {
-            Color32[] pixels = texture.GetPixels32();
-            long plainR = 0, plainG = 0, plainB = 0;
-            int plainCount = 0;
-            double satR = 0, satG = 0, satB = 0, satWeight = 0;
-            int satCount = 0;
-
-            for (int i = 0; i < pixels.Length; i++)
-            {
-                Color32 pixel = pixels[i];
-                if (pixel.a < 32)
-                {
-                    continue;
-                }
-
-                plainR += pixel.r;
-                plainG += pixel.g;
-                plainB += pixel.b;
-                plainCount++;
-
-                float mx = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
-                float mn = Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b));
-                float sat = (mx - mn) / Mathf.Max(mx, 1e-4f);
-                if (sat <= 0.30f)
-                {
-                    continue;
-                }
-
-                // Weight by coverage and saturation: a solid, vivid edge
-                // contributes most; a faint or washed-out tint contributes
-                // least. This yields the hue the halo should glow with.
-                float weight = (pixel.a / 255f) * sat;
-                satR += pixel.r * weight;
-                satG += pixel.g * weight;
-                satB += pixel.b * weight;
-                satWeight += weight;
-                satCount++;
-            }
-
-            if (plainCount == 0)
-            {
-                return FallbackCore;
-            }
-
-            if (satCount >= 8 && satWeight > 0.0)
-            {
-                return new Color(
-                    (float)(satR / satWeight) / 255f,
-                    (float)(satG / satWeight) / 255f,
-                    (float)(satB / satWeight) / 255f,
-                    1f);
-            }
-
-            return new Color(
-                plainR / (float)plainCount / 255f,
-                plainG / (float)plainCount / 255f,
-                plainB / (float)plainCount / 255f,
                 1f);
         }
     }

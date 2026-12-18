@@ -41,6 +41,13 @@ namespace VisualTweaks
         // that mod and falls back silently. No assembly reference to VFES.
         private const string VfesGraserMoteDefName = "VFES_Mote_WideGraserBeamBase";
 
+        // Alpha Mechs' graser cannon (AM_BeamGraserCannon) is the stock
+        // Verb_ShootBeam sweep path with its own MoteDualAttached def, but its
+        // beam sprite is red instead of the stock white/orange. The def has no
+        // graphicData.color to carry that hue, so the texture's saturated fringe
+        // is sampled once and fed per instance as the core colour.
+        private const string AmGraserMoteDefName = "AM_Mote_GraserBeamBase";
+
         // ShaderParameter keeps its name and value in private fields. The vanilla
         // def carries _Intensity = 2 in its graphicData.shaderParameters, and other
         // mods may edit or copy the def, so the value is read once from the def
@@ -73,6 +80,7 @@ namespace VisualTweaks
         // the stock Graser: width = drawSize.x * drawSize.y (stock is 1),
         // intensity = def _Intensity / 2.
         private static GraserProfile? vfesGraser;
+        private static GraserProfile? amGraser;
 
         internal static ShaderDef? BeamShaderDef => beamShaderDef;
         internal static ShaderDef? HeatShaderDef => heatShaderDef;
@@ -190,7 +198,8 @@ namespace VisualTweaks
                 moteDefColor = graserMoteDef.graphicData?.color ?? Color.white;
             }
 
-            vfesGraser = ResolveExtra(VfesGraserMoteDefName);
+            vfesGraser = ResolveExtra(VfesGraserMoteDefName, false);
+            amGraser = ResolveExtra(AmGraserMoteDefName, true);
         }
 
         /// <summary>
@@ -198,10 +207,12 @@ namespace VisualTweaks
         /// MoteDualAttached / rotateTowardsTarget / scaleToConnectTargets
         /// contract as the vanilla Graser (Check that the layer can read its
         /// two-link transform), and reads its drawSize / _Intensity relative
-        /// to the vanilla baseline. Returns null when absent or incompatible,
-        /// which leaves that beam on its native drawing.
+        /// to the vanilla baseline. When sampleHue is true the def's beam
+        /// sprite is sampled once for its tint (defs whose hue lives in the
+        /// texture instead of graphicData.color). Returns null when absent or
+        /// incompatible, which leaves that beam on its native drawing.
         /// </summary>
-        private static GraserProfile? ResolveExtra(string defName)
+        private static GraserProfile? ResolveExtra(string defName, bool sampleHue)
         {
             ThingDef? def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
             if (def == null)
@@ -234,6 +245,7 @@ namespace VisualTweaks
                 Def = def,
                 WidthScale = Mathf.Clamp(w * h, MinWidthScale, MaxWidthScale),
                 IntensityScale = Mathf.Clamp(ReadMoteIntensity(def) / StockIntensity, 0.05f, 5f),
+                CoreHue = sampleHue ? SampleDefHue(def) : Color.white,
             };
 
             VisualTweaksLog.Info("Sweep beam compatibility resolved '" + defName
@@ -247,15 +259,56 @@ namespace VisualTweaks
             public ThingDef Def = null!;
             public float WidthScale = 1f;
             public float IntensityScale = 1f;
+            public Color CoreHue = Color.white;
+        }
+
+        /// <summary>
+        /// Samples a sweep def's beam sprite once for its coloured fringe.
+        /// Falls back to white (the stock grazer's neutral core, which derives
+        /// its ember halo in the shader) when the texture is missing or not
+        /// CPU-readable.
+        /// </summary>
+        private static Color SampleDefHue(ThingDef def)
+        {
+            try
+            {
+                string? texPath = def.graphicData?.texPath;
+                if (texPath.NullOrEmpty())
+                {
+                    return Color.white;
+                }
+
+                UnityEngine.Texture2D? texture =
+                    ContentFinder<UnityEngine.Texture2D>.Get(texPath, false);
+                if (texture == null)
+                {
+                    return Color.white;
+                }
+
+                return BeamTextureSampler.AverageOpaque(texture, Color.white);
+            }
+            catch (Exception ex)
+            {
+                Log.WarningOnce(
+                    "[Visual Tweaks] Cannot sample sweep beam colour for '"
+                        + def.defName + "': " + ex.Message,
+                    def.defName.GetHashCode() ^ 0x5A17);
+                return Color.white;
+            }
         }
 
         /// <summary>
         /// True when <paramref name="def"/> is a sweep beam this layer renders.
         /// The vanilla Graser uses the neutral (1, 1) scales; a third-party
         /// def contributes its own width / intensity relative to the stock
-        /// Graser. Hot path: at most two reference compares.
+        /// Graser, plus its sampled core hue (white when the def's colour is
+        /// neutral). Hot path: at most three reference compares.
         /// </summary>
-        internal static bool TryMatch(ThingDef? def, out float widthScale, out float intensityScale)
+        internal static bool TryMatch(
+            ThingDef? def,
+            out float widthScale,
+            out float intensityScale,
+            out Color coreHue)
         {
             if (def != null)
             {
@@ -263,6 +316,7 @@ namespace VisualTweaks
                 {
                     widthScale = 1f;
                     intensityScale = 1f;
+                    coreHue = Color.white;
                     return true;
                 }
 
@@ -270,12 +324,22 @@ namespace VisualTweaks
                 {
                     widthScale = vfesGraser.WidthScale;
                     intensityScale = vfesGraser.IntensityScale;
+                    coreHue = vfesGraser.CoreHue;
+                    return true;
+                }
+
+                if (amGraser != null && def == amGraser.Def)
+                {
+                    widthScale = amGraser.WidthScale;
+                    intensityScale = amGraser.IntensityScale;
+                    coreHue = amGraser.CoreHue;
                     return true;
                 }
             }
 
             widthScale = 1f;
             intensityScale = 1f;
+            coreHue = Color.white;
             return false;
         }
 

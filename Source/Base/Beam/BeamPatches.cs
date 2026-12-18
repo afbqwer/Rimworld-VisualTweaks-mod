@@ -137,16 +137,19 @@ namespace VisualTweaks
 
             // The sweep family covers the vanilla Graser plus third-party
             // defs driven by the same Verb_ShootBeam sweep path (VFES's wide
-            // graser). TryMatch returns the def's width / intensity relative
-            // to the vanilla baseline: (1, 1) for the vanilla Graser itself.
+            // graser, Alpha Mechs' red graser cannon). TryMatch returns the
+            // def's width / intensity relative to the vanilla baseline and its
+            // core hue: (1, 1, white) for the vanilla Graser itself.
             float graserWidthScale = 1f;
             float graserIntensityScale = 1f;
+            Color graserCoreHue = Color.white;
             bool isGraser = !isPulse
                 && GraserBeamBridge.Active
                 && GraserBeamBridge.TryMatch(
                     __instance.def,
                     out graserWidthScale,
-                    out graserIntensityScale);
+                    out graserIntensityScale,
+                    out graserCoreHue);
 
             float vgeWidthScale = 1f;
             float vgeIntensityScale = 1f;
@@ -237,7 +240,8 @@ namespace VisualTweaks
             {
                 // The sweep needs the Mote's own envelope (fade-in, plateau,
                 // post-burst fade-out), age for its noise/strike decay, and
-                // instance colour as its core colour.
+                // the core colour (instance colour tinted by the def's
+                // sampled sprite hue; white for the stock Graser).
                 component.NotifyGraserBeamMote(
                     __instance,
                     __instance.exactPosition,
@@ -247,7 +251,7 @@ namespace VisualTweaks
                     __instance.AgeSecs,
                     graserWidthScale,
                     graserIntensityScale,
-                    __instance.instanceColor);
+                    __instance.instanceColor * graserCoreHue);
             }
             else
             {
