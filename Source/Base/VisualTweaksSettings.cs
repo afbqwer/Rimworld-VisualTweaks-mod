@@ -476,11 +476,12 @@ namespace VisualTweaks
         public const float MaxOrbitalBeamFlow = 3.0f;
         public static float orbitalBeamFlow = 1f;
 
-        // Shimmer over the area an orbital strike heats (PowerBeam: 15-cell
-        // disc; Bombardment: its fire / impact radii). Reuses the heat-haze
-        // layer and shader, but its switch, strength and amplitude multiplier
-        // belong to the orbital section and do not depend on the general
-        // "extra shimmer near heat sources" slider. Strength 0 turns it off.
+        // Shimmer over the area an orbital energy beam (PowerBeam) heats, a
+        // 15-cell disc around the strike position. Bombardment and other
+        // non-heating orbital strikes never get it. Reuses the heat-haze layer
+        // and shader, but its switch, strength and amplitude multiplier belong
+        // to the orbital section and do not depend on the general "extra
+        // shimmer near heat sources" slider. Strength 0 turns it off.
         public static bool orbitalBeamHeatHazeEnabled = true;
 
         public const float MinOrbitalBeamHeatHaze = 0f;

@@ -20,17 +20,13 @@ namespace VisualTweaks
     /// generic overlay infrastructure (IOverlayLayer, OverlayFrame, the
     /// Waylith shader bridge), the shared map-edge fade math
     /// (<see cref="BeamEdgeFade"/>) and the existing heat-haze layer (fed with
-    /// a transient hot spot covering the area the vanilla strike heats) are
-    /// reused.
+    /// a transient hot spot covering the area the orbital energy beam heats)
+    /// are reused.
     /// </summary>
     internal sealed class OrbitalBeamLayer : IOverlayLayer
     {
-        private const float HeatHazeMinRadius = 2.6f;
         private const float HeatHazeSustain = 0.70f;
         private const float HeatHazeFlashBoost = 0.45f;
-        // PowerBeam is 8 wide and heats a 15-cell disc, used as the width-to-
-        // radius ratio for strike defs whose heating logic is unknown (mods).
-        private const float FallbackHeatRadiusPerWidth = 1.875f;
 
         private readonly Dictionary<CompOrbitalBeam, OrbitalBeamInstance> beams =
             new Dictionary<CompOrbitalBeam, OrbitalBeamInstance>();
@@ -80,7 +76,7 @@ namespace VisualTweaks
             float w = width > 0f ? width : 8f;
             float flow = VisualTweaksSettings.orbitalBeamFlow;
             float intensity = VisualTweaksSettings.orbitalBeamIntensity;
-            float heatRadius = ResolveHeatRadius(comp.parent, w);
+            float heatRadius = ResolveHeatRadius(comp.parent);
 
             ComputeGeometry(w, out float quadW, out float pad);
 
@@ -185,30 +181,17 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Radius of the area the vanilla strike actually heats, centred on
-        /// the strike thing's position:
-        /// <see cref="PowerBeam"/> lights fires and deals flame damage in a
-        /// 15-cell disc (<see cref="PowerBeam.Radius"/>);
-        /// <see cref="Bombardment"/> drops explosions inside
-        /// <c>impactAreaRadius</c> and starts fires inside
-        /// <c>randomFireRadius</c>. Other strike defs carry no heating logic
-        /// in vanilla, so fall back to a disc proportional to the beam width.
+        /// Radius of the area a heating orbital energy beam actually warms,
+        /// centred on the strike thing's position, or 0 when this strike type
+        /// produces no heat. In vanilla only <see cref="PowerBeam"/> heats: it
+        /// lights fires and deals flame damage in a 15-cell disc
+        /// (<see cref="PowerBeam.Radius"/>). <see cref="Bombardment"/> is an
+        /// explosive barrage, not a heating beam, so it gets no heat shimmer
+        /// and no hotspot is written for it.
         /// </summary>
-        private static float ResolveHeatRadius(ThingWithComps? parent, float width)
+        private static float ResolveHeatRadius(ThingWithComps? parent)
         {
-            if (parent is PowerBeam)
-            {
-                return PowerBeam.Radius;
-            }
-
-            if (parent is Bombardment bombardment)
-            {
-                return Mathf.Max(
-                    bombardment.randomFireRadius,
-                    bombardment.impactAreaRadius);
-            }
-
-            return Mathf.Max(width * FallbackHeatRadiusPerWidth, HeatHazeMinRadius);
+            return parent is PowerBeam ? PowerBeam.Radius : 0f;
         }
 
         /// <summary>
@@ -356,15 +339,15 @@ namespace VisualTweaks
 
         /// <summary>
         /// Feeds a transient heat-haze hot spot covering the heated disc of
-        /// each landed strike (the vanilla strike heats a disc around its
-        /// position, not just the impact cell). Before the 10-tick slide-in
-        /// completes the beam has not reached the ground, so no hot air is
-        /// raised yet; after landing the spot follows the strike envelope
-        /// (strong during the landing flash, steady while the beam sustains,
-        /// fading out with the vanilla fade-out envelope). The orbital
-        /// heat-haze switch, strength and amplitude controls are its own,
-        /// independent of the general "extra shimmer near heat sources"
-        /// slider.
+        /// each landed orbital energy beam (<see cref="PowerBeam"/>). Strikes
+        /// with no heating area (Bombardment) are skipped and never write a
+        /// hotspot. Before the 10-tick slide-in completes the beam has not
+        /// reached the ground, so no hot air is raised yet; after landing the
+        /// spot follows the beam envelope (strong during the landing flash,
+        /// steady while the beam sustains, fading out with the vanilla
+        /// fade-out envelope). The orbital heat-haze switch, strength and
+        /// amplitude controls are its own, independent of the general "extra
+        /// shimmer near heat sources" slider.
         /// </summary>
         private void PushHeatHazeHotspots()
         {
@@ -388,7 +371,9 @@ namespace VisualTweaks
                 float landed = beam.OrigLength > 1e-3f
                     ? Mathf.Clamp01(beam.Head / beam.OrigLength)
                     : 1f;
-                if (landed < 1f || beam.Alpha <= 0.01f)
+                if (beam.HeatRadius <= 0.01f
+                    || landed < 1f
+                    || beam.Alpha <= 0.01f)
                 {
                     continue;
                 }
@@ -396,12 +381,11 @@ namespace VisualTweaks
                 float sustain = Mathf.Clamp01(beam.Alpha / 0.975f);
                 float strength = Mathf.Clamp01(
                     sustain * (HeatHazeSustain + HeatHazeFlashBoost * beam.Flash));
-                float radius = Mathf.Max(beam.HeatRadius, HeatHazeMinRadius);
                 hotspotBuffer.Add(new HeatHazeHotspot
                 {
                     X = beam.ImpactX,
                     Z = beam.ImpactZ,
-                    Radius = radius,
+                    Radius = beam.HeatRadius,
                     Strength = strength,
                 });
             }
