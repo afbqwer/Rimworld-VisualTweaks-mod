@@ -44,6 +44,14 @@ namespace VisualTweaks
         // teleport (or a modded verb) never floods the list.
         private const int MaxHeatStepsPerFrame = 64;
 
+        // A jump larger than this between two drawn frames is not sweep motion:
+        // it is the verb's initial link2 placement (beam-width start edge to
+        // the first sweep cell) or a teleport. Resync the origin silently
+        // instead of laying a straight line of marks across the gap. VFES's
+        // wide graser steps about one cell per burst tick, so 3 cells is well
+        // above normal motion yet below its ~8-cell setup jump.
+        private const float MaxHeadJump = 3f;
+
         private readonly HeatMarkLayer heatMarks;
 
         private readonly Dictionary<Mote, GraserBeamInstance> beams =
@@ -127,7 +135,16 @@ namespace VisualTweaks
             {
                 if (alpha > 0f && GraserBeamBridge.HeatActive)
                 {
-                    DepositHeat(ref beam.MarkX, ref beam.MarkZ, headX, headZ, nowTick, realtime, useTicks, ws);
+                    DepositHeatFromTracking(
+                        ref beam.MarkX,
+                        ref beam.MarkZ,
+                        ref beam.HeatPrimed,
+                        headX,
+                        headZ,
+                        nowTick,
+                        realtime,
+                        useTicks,
+                        ws);
                 }
 
                 beam.CenterX = center.x;
@@ -150,11 +167,14 @@ namespace VisualTweaks
                 return;
             }
 
-            if (alpha > 0f && GraserBeamBridge.HeatActive)
-            {
-                heatMarks.AddMark(headX, headZ, nowTick, realtime, useTicks, ws);
-            }
-
+            // Do NOT lay a mark on the first frame. Verb_ShootBeam spawns the
+            // Mote with link2 on path[0] (the beam's starting edge) and only on
+            // its first TickInterval moves link2 to the interpolated sweep
+            // head. That initial jump is setup, not sweep motion; marking it
+            // (or interpolating from it on the next frame) draws a straight
+            // line of marks across the beam width before the sweep begins —
+            // very visible on VFES's 8-wide beam. HeatPrimed=false makes the
+            // first DepositHeat resync the baseline to the real head instead.
             beams.Add(mote, new GraserBeamInstance
             {
                 CenterX = center.x,
@@ -179,6 +199,7 @@ namespace VisualTweaks
                 Matrix = matrix,
                 MarkX = headX,
                 MarkZ = headZ,
+                HeatPrimed = false,
             });
         }
 
@@ -382,6 +403,38 @@ namespace VisualTweaks
         /// current sweep head, leaving a remainder shorter than HeatSpacing for
         /// the next frame.
         /// </summary>
+        /// <summary>
+        /// Heat deposition from the sweep head, with a priming step. The first
+        /// frame records the head but lays no mark (see Track), and the second
+        /// frame is where Verb_ShootBeam first moves link2 from the beam-width
+        /// start edge to the real sweep cell — that jump is setup, not sweep
+        /// motion. Until primed, the origin is silently resynced to the head
+        /// without drawing anything, so no straight line of marks is left
+        /// across the beam's width at the moment of firing. After priming,
+        /// normal per-frame sweep motion lays the chain.
+        /// </summary>
+        private void DepositHeatFromTracking(
+            ref float markX,
+            ref float markZ,
+            ref bool primed,
+            float headX,
+            float headZ,
+            int nowTick,
+            float realtime,
+            bool useTicks,
+            float sizeScale)
+        {
+            if (!primed)
+            {
+                markX = headX;
+                markZ = headZ;
+                primed = true;
+                return;
+            }
+
+            DepositHeat(ref markX, ref markZ, headX, headZ, nowTick, realtime, useTicks, sizeScale);
+        }
+
         private void DepositHeat(
             ref float markX,
             ref float markZ,
@@ -392,6 +445,19 @@ namespace VisualTweaks
             bool useTicks,
             float sizeScale = 1f)
         {
+            // Guard against non-sweep jumps at any point in the beam's life,
+            // not just the primed startup: the verb's initial placement or a
+            // modded verb teleporting the head must never paint a line across
+            // the gap. Normal sweep steps are far shorter than the threshold.
+            float jumpX = headX - markX;
+            float jumpZ = headZ - markZ;
+            if (jumpX * jumpX + jumpZ * jumpZ > MaxHeadJump * MaxHeadJump)
+            {
+                markX = headX;
+                markZ = headZ;
+                return;
+            }
+
             for (int step = 0; step < MaxHeatStepsPerFrame; step++)
             {
                 float dx = headX - markX;
@@ -596,5 +662,10 @@ namespace VisualTweaks
         // Last deposited heat-mark position on this sweep's head path.
         public float MarkX;
         public float MarkZ;
+
+        // False until the second frame, when the verb's initial link2 placement
+        // (beam-width start edge) has been replaced by the real sweep cell. The
+        // first resync must not interpolate marks across that setup jump.
+        public bool HeatPrimed;
     }
 }
