@@ -34,7 +34,7 @@ layout(location = 1) out vec4 vBeamB;  // length (cells), seed, t (0..1), age (s
 layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), alpha
 layout(location = 3) out vec4 vBeamD;  // world direction x, z (unit), sustain flag, width scale
 layout(location = 4) out vec4 vBeamE;  // virtual-edge fade length at start, at end, unused, unused
-layout(location = 5) out vec4 vBeamF;  // per-instance core colour r, g, b, useCore flag
+layout(location = 5) out vec4 vBeamF;  // per-instance beam hue r, g, b, useCore flag
 
 layout(set = 0, binding = 0) uniform VertexUniforms
 {

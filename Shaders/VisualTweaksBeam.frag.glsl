@@ -36,10 +36,12 @@
 //           the flare on that side (muzzle / impact cross) is suppressed: maps
 //           without an edge cover (space) see a soft dissolve past the border,
 //           clipped maps hide the faded tail under the edge cover.
-//   vBeamF  per-instance core colour (r, g, b) and its enable flag (w) — set
+//   vBeamF  per-instance beam hue (r, g, b) and its enable flag (w) — set
 //           only by third-party beams that carry their own hue (VEF/VWEL
-//           lasers, sampled from the def texture). When w = 0 the material
-//           palette below is used and native beams look exactly as before.
+//           lasers, sampled from the saturated fringe of the def texture).
+//           The hue drives the halo directly; the core is a brightened version
+//           of it. When w = 0 the material palette below is used and native
+//           beams look exactly as before.
 //
 // Material constants (shared by every shot, set from VisualTweaksSettings):
 //   _Shape      core width, halo width, modulation, energy frequency
@@ -111,19 +113,6 @@ float vnoise1(float x)
     return mix(hash11(i), hash11(i + 1.0), u);
 }
 
-// Halo hue for a per-instance core colour (third-party beams). A saturated
-// core keeps its own hue; a near-neutral core keeps the warm ember reference.
-// Mirrors the Graser beam's haloFromCore so the two beam families agree.
-vec3 haloFromCore(vec3 core, vec3 warm)
-{
-    float mx = max(core.r, max(core.g, core.b));
-    float mn = min(core.r, min(core.g, core.b));
-    float sat = (mx - mn) / max(mx, 1e-4);
-    vec3 sameHue = mix(core, vec3(1.0), 0.10);
-    sameHue = mix(sameHue, warm, 0.08);
-    return mix(warm, sameHue, smoothstep(0.12, 0.55, sat));
-}
-
 void main()
 {
     float lengthT = max(vBeamB.x, 1e-3);
@@ -144,12 +133,13 @@ void main()
     float halfW = quadW * 0.5;
 
     // Native pulses and VGE beams keep the material palette (useCore = 0).
-    // Third-party lasers (VEF/VWEL) carry their own per-instance core colour;
-    // the halo is derived from it so a red or green beam stays its own colour.
-    vec3 coreColor = vBeamF.w > 0.5 ? clamp(vBeamF.rgb, 0.0, 1.0) : u._CoreColor.rgb;
-    vec3 haloColor = vBeamF.w > 0.5
-        ? haloFromCore(coreColor, u._HaloColor.rgb)
-        : u._HaloColor.rgb;
+    // Third-party lasers (VEF/VWEL) carry their own per-instance hue, sampled
+    // from the saturated fringe of the beam texture. That hue drives the halo
+    // directly (a red beam glows red); the core is a bright, near-white version
+    // of the same hue so the hot centre still reads as white-hot.
+    vec3 beamHue = clamp(vBeamF.rgb, 0.0, 1.0);
+    vec3 coreColor = vBeamF.w > 0.5 ? mix(beamHue, vec3(1.0), 0.55) : u._CoreColor.rgb;
+    vec3 haloColor = vBeamF.w > 0.5 ? beamHue : u._HaloColor.rgb;
 
     float along = -pad + vUv.y * (lengthT + 2.0 * pad);
     float lateral = (vUv.x - 0.5) * quadW;

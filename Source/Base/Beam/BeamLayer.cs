@@ -727,11 +727,13 @@ namespace VisualTweaks
         // through Alpha instead of the pulse envelope.
         public float Sustain;
 
-        // Per-instance core colour for third-party beams that carry their own
-        // hue (VEF/VWEL lasers sample it from their def's texture). The shader
-        // uses it when UseCoreColor > 0 and derives the halo hue from it; all
-        // native pulse/VGE entries leave UseCoreColor at 0 and keep using the
-        // material-level palette, so their look is unchanged.
+        // Per-instance colour for third-party beams that carry their own hue
+        // (VEF/VWEL lasers sample the saturated fringe of their def texture).
+        // For the pulse-layer shader this is the beam hue: when UseCoreColor > 0
+        // the halo glows with it directly and the core is a brightened version.
+        // Native pulse/VGE entries leave UseCoreColor at 0 and keep the
+        // material-level palette, so their look is unchanged. (Other layers
+        // reuse these fields with their own shaders.)
         public float CoreR;
         public float CoreG;
         public float CoreB;
