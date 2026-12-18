@@ -42,22 +42,24 @@ namespace VisualTweaks
         private static readonly int BeamDId = Shader.PropertyToID("_BeamD");
         private static readonly int BeamEId = Shader.PropertyToID("_BeamE");
         private static readonly int BeamFId = Shader.PropertyToID("_BeamF");
+        private static readonly int BeamGId = Shader.PropertyToID("_BeamG");
         private static readonly int BeamParamsId = Shader.PropertyToID("_BeamParams");
 
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
-        // Five vec4 per beam, matching the shader:
-        //   p0 (length, seed, ageSec, alpha)
-        //   p1 (intensity, quadWidth, pad, 0)
+        // Six vec4 per beam, matching the shader:
+        //   p0 (drawLength, seed, ageSec, alpha)
+        //   p1 (intensity, quadWidth, pad, original beam length)
         //   p2 (head along, Props.width, landing flash, flow speed)
         //   p3 (core colour rgb, 1)
         //   p4 (halo colour rgb, 1)
+        //   p5 (sky-side extension, start-edge fade length, 0, 0)
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
             new MaterialPropertyBlock();
 
-        private readonly DrawProperty[] drawProperties = new DrawProperty[5];
+        private readonly DrawProperty[] drawProperties = new DrawProperty[6];
 
         private Material? material;
         private ComputeBuffer? paramsBuffer;
@@ -81,8 +83,8 @@ namespace VisualTweaks
                 }
 
                 instanceMatrices.Add(beam.Matrix);
-                int p = count * 5;
-                EnsureParamsCapacity(p + 5);
+                int p = count * 6;
+                EnsureParamsCapacity(p + 6);
                 instanceParams[p] = new NVector4(
                     beam.Length,
                     beam.Seed,
@@ -92,7 +94,7 @@ namespace VisualTweaks
                     beam.Intensity,
                     beam.QuadWidth,
                     beam.Pad,
-                    0f);
+                    beam.OrigLength);
                 instanceParams[p + 2] = new NVector4(
                     beam.Head,
                     beam.Width,
@@ -108,6 +110,11 @@ namespace VisualTweaks
                     beam.HaloG,
                     beam.HaloB,
                     1f);
+                instanceParams[p + 5] = new NVector4(
+                    beam.ExtendStart,
+                    beam.StartFade,
+                    0f,
+                    0f);
                 count++;
             }
 
@@ -132,12 +139,13 @@ namespace VisualTweaks
         {
             for (int i = 0; i < count; i++)
             {
-                int p = i * 5;
+                int p = i * 6;
                 drawProperties[0] = DrawProperty.Vector(BeamBId, instanceParams[p]);
                 drawProperties[1] = DrawProperty.Vector(BeamCId, instanceParams[p + 1]);
                 drawProperties[2] = DrawProperty.Vector(BeamDId, instanceParams[p + 2]);
                 drawProperties[3] = DrawProperty.Vector(BeamEId, instanceParams[p + 3]);
                 drawProperties[4] = DrawProperty.Vector(BeamFId, instanceParams[p + 4]);
+                drawProperties[5] = DrawProperty.Vector(BeamGId, instanceParams[p + 5]);
 
                 Graphics.DrawMesh(
                     MeshPool.plane10,
@@ -168,7 +176,7 @@ namespace VisualTweaks
 
         private void DrawInstanced(int count, Material material)
         {
-            int needed = count * 5;
+            int needed = count * 6;
             if (paramsBuffer == null || paramsBufferCapacity < needed)
             {
                 paramsBuffer?.Dispose();

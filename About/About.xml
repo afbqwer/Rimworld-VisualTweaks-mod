@@ -20,7 +20,7 @@
     <li>acutus.AtmosphereOverhaul.release</li>
   </loadAfter>
   <description>[b]More Shader Visuals[/b]
-Adds more shader-based lighting effects to the game. Every effect is drawn by a custom shader with minimal performance cost, and each one can be toggled and fine-tuned individually in the settings.
+Adds extra light and atmosphere effects to the game: flowing gas clouds, explosion shockwaves, heat haze, cold mist, shield ripples, and several beam effects. Each effect can be toggled and fine-tuned individually in the settings.
 
 [hr][/hr]
 [b]Included Effects[/b]
@@ -31,6 +31,8 @@ Adds more shader-based lighting effects to the game. Every effect is drawn by a 
 [*][b]Cold Mist[/b]: Cold interiors show slowly rolling cold mist.
 [*][b]Vacuum Leak[/b] (requires Odyssey DLC): When doors, walls, roofs or other openings leak, airflow streams toward the gap.
 [*][b]Shields[/b]: Blocked shots send a ripple across the shield, the surface is fully customizable (including a hexagonal dome), a shield that breaks dissolves away instead of a simple animation, and one that shuts off without breaking fades or shrinks out. VEF repulsor shields, bubble shields, hediff-granted shields and shield-field suits worn as armor are covered too when Vanilla Expanded Framework is loaded.
+[*][b]Weapon Beams[/b]: Replaces laser beams and Graser sweep shots with glowing energy beams, complete with impact flashes and ground heat marks.
+[*][b]Orbital Strike Beam[/b]: The descending orbital strike becomes a wide pillar of light pouring from the sky, with a landing flash, shockwave rings and a spinning starburst at the impact. The original strike damage and sound are unchanged; the effect can be switched on or off in the settings.
 [*][b]Wind Streamlines[/b] (requires Atmosphere Overhaul): Replaces Atmosphere Overhaul's original streamline rendering.
 [/list]
 
@@ -39,7 +41,6 @@ Adds more shader-based lighting effects to the game. Every effect is drawn by a 
 Can be added to or safely removed from an existing save. Visual effects only. Compatible with most mods.
 
 [b]Performance[/b]
-Rendering runs on the GPU via shaders, so unless you are using a weak integrated GPU, it has virtually no impact on FPS/TPS.
-In-game, OverlayMapComponent (this mod) uses about 25 µs of CPU time per frame on average — less than vanilla MainButtonsRoot.DoButtons (40 µs per frame).
+Rendering runs on the graphics card, so unless you are using a weak integrated GPU it has virtually no impact on FPS/TPS.
 Note: [b]2D Gas Layer[/b] replaces vanilla gas rendering. It performs worse than vanilla when there is little gas, and better when there is a lot of gas.</description>
 </ModMetaData>

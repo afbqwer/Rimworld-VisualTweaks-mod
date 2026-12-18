@@ -5,8 +5,11 @@
 // Tools/OrbitalBeamPreview.html: the preview's orbitalLight() is this main(),
 // with beam-local coordinates derived from the quad UVs:
 //
-//   along   = -pad + vUv.y * (length + 2 * pad)   0 at the sky entry, length at the impact
-//   lateral = (vUv.x - 0.5) * quad width          0 on the beam axis
+//   along   = -pad + vUv.y * (drawLength + 2 * pad)  mesh axis, 0 at the
+//             extended sky-side tip, drawLength at the impact
+//   u       = along - extendStart                    0 at the original sky
+//             entry, origLength at the impact
+//   lateral = (vUv.x - 0.5) * quad width             0 on the beam axis
 //
 // Visual contract: a wide sustained plasma column descending from the sky, a
 // tapered lance during the 10-tick slide-in, downward-flowing vertical
@@ -16,12 +19,13 @@
 // scene grab.
 //
 // Per-instance data arrives through the vertex stage:
-//   vBeamB  length (cells), seed, age (seconds), alpha (vanilla breathing envelope)
-//   vBeamC  intensity, quad width (cells), pad (cells), unused
+//   vBeamB  drawLength (cells), seed, age (seconds), alpha (breathing envelope)
+//   vBeamC  intensity, quad width (cells), pad (cells), original beam length
 //   vBeamD  head (along position of the descending front), Props.width,
 //           landing ignition flash 0..1, flow speed multiplier
 //   vBeamE  core colour rgb (def colour lifted toward white)
 //   vBeamF  halo colour rgb (derived from the core in C#)
+//   vBeamG  sky-side extension, start-edge fade length, unused, unused
 //
 // Output is additive (ShaderDef queue 3179, above vanilla's multiply shadows
 // and fog of war, below darkness).
@@ -41,16 +45,18 @@ layout(location = 2) in vec4 vBeamC;
 layout(location = 3) in vec4 vBeamD;
 layout(location = 4) in vec4 vBeamE;
 layout(location = 5) in vec4 vBeamF;
+layout(location = 6) in vec4 vBeamG;
 
 layout(location = 0) out vec4 outColor;
 
 layout(set = 2, binding = 0) uniform MaterialUniforms
 {
     vec4 _BeamB;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
-    vec4 _BeamC;     // @default = vec4(1.0, 3.0, 1.0, 0.0)
+    vec4 _BeamC;     // @default = vec4(1.0, 3.0, 1.0, 1.0)
     vec4 _BeamD;     // @default = vec4(0.0, 8.0, 0.0, 1.0)
     vec4 _BeamE;     // @default = vec4(1.0, 1.0, 1.0, 1.0)
     vec4 _BeamF;     // @default = vec4(1.0, 1.0, 1.0, 1.0)
+    vec4 _BeamG;     // @default = vec4(0.0, 0.0, 0.0, 0.0)
 } u;
 
 float hash11(float p)
@@ -92,12 +98,17 @@ float vnoise2(vec2 p)
 void main()
 {
     float L = max(vBeamB.x, 1e-3);
+    float len = max(vBeamC.w, 1e-3);
     float seed = vBeamB.y;
     float age = vBeamB.z;
     float alpha = clamp(vBeamB.w, 0.0, 1.0);
     float gain = vBeamC.x;
     float quadW = vBeamC.y;
     float pad = max(vBeamC.z, 0.0);
+
+    float extendStart = max(vBeamG.x, 0.0);
+    float startFade = max(vBeamG.y, 0.0);
+    float impactAlong = L - extendStart;
 
     float head = vBeamD.x;
     float W = max(vBeamD.y, 0.2);
@@ -108,6 +119,9 @@ void main()
     vec3 haloCol = vBeamF.rgb;
 
     float along = -pad + vUv.y * (L + 2.0 * pad);
+    // Position relative to the original sky entry (0 at the entry, len at the
+    // impact); the sky-side extension only exists past the map border.
+    float u = along - extendStart;
     float lateral = (vUv.x - 0.5) * quadW;
     float halfW = quadW * 0.5;
 
@@ -118,9 +132,17 @@ void main()
     }
 
     float edge = 1.0 - smoothstep(halfW * 0.86, halfW, abs(lateral));
+    // Sky-side tail fades in over startFade from the extended tip; the impact
+    // end keeps its normal pad tail.
     float endFade = smoothstep(-pad, -pad + 0.3, along)
-                  * (1.0 - smoothstep(L + pad - 0.3, L + pad, along));
-    gain *= edge * endFade * alpha;
+                  * (1.0 - smoothstep(impactAlong + pad - 0.3, impactAlong + pad, along));
+    // Virtual map-edge fade: dissolve the sky-side extension past the border
+    // so a map without edge cover sees a gradual dissolve, not a hard cut.
+    float edgeFade = 1.0;
+    if (startFade > 0.0)
+        edgeFade *= smoothstep(0.0, startFade, along);
+
+    gain *= edge * endFade * edgeFade * alpha;
     if (gain <= 0.0)
     {
         outColor = vec4(0.0);
@@ -132,13 +154,13 @@ void main()
     // across the full column: the width tapers to a point at the head, and the
     // whole shaft starts slim and widens into the full column as the head
     // reaches the ground.
-    float progress = clamp(head / L, 0.0, 1.0);
-    float front = 1.0 - smoothstep(head - 0.10, head + 0.25, along);
-    float taperLen = min(max(L * 0.30, 0.8), 2.2);
-    float taper = smoothstep(0.0, taperLen, head - along);
+    float progress = clamp(head / len, 0.0, 1.0);
+    float front = 1.0 - smoothstep(head - 0.10, head + 0.25, u);
+    float taperLen = min(max(len * 0.30, 0.8), 2.2);
+    float taper = smoothstep(0.0, taperLen, head - u);
     // Once the head reaches the impact the taper switches off completely,
     // otherwise it keeps shrinking the column into a cone toward the ground.
-    float landedNow = smoothstep(L - 0.20, L - 0.02, head);
+    float landedNow = smoothstep(len - 0.20, len - 0.02, head);
     float spear = mix(sqrt(taper), 1.0, landedNow);
     float focus = 0.30 + 0.70 * progress * progress;
 
@@ -148,11 +170,11 @@ void main()
     // signed lateral makes one side of the halo brighter / darker and shoves
     // the white core off-centre.
     float latS = abs(lateral);
-    float nLow = vnoise1(along * 0.35 - age * 1.5 * speed + seed * 13.0);
+    float nLow = vnoise1(u * 0.35 - age * 1.5 * speed + seed * 13.0);
     float streamA = vnoise2(vec2(latS * 0.75 + seed * 21.0,
-                                 along * 0.14 - age * 1.2 * speed + seed * 5.0));
+                                 u * 0.14 - age * 1.2 * speed + seed * 5.0));
     float streamB = vnoise2(vec2(latS * 1.60 + seed * 37.0 + 3.0,
-                                 along * 0.30 - age * 2.2 * speed + seed * 11.0));
+                                 u * 0.30 - age * 2.2 * speed + seed * 11.0));
     float streak = (streamA - 0.5) * 0.75 + (streamB - 0.5) * 0.55;
 
     // Shimmer and breathing are brightness only; never scale the Gaussian
@@ -169,11 +191,11 @@ void main()
     float coreW = coreBase * widthMul;
     float haloW = haloBase * widthMul;
 
-    // The column body lives between the sky entry (along 0) and the impact
-    // (along L). Outside that span the wide halo fades to zero instead of
+    // The column body lives between the sky entry (u 0) and the impact
+    // (u len). Outside that span the wide halo fades to zero instead of
     // running the whole quad length and hard-cutting on the quad end.
-    float spanWide = smoothstep(-0.4, 0.6, along)
-                   * (1.0 - smoothstep(L - 0.1, L + max(haloBase * 2.2, 1.0), along));
+    float spanWide = smoothstep(-0.4, 0.6, u)
+                   * (1.0 - smoothstep(len - 0.1, len + max(haloBase * 2.2, 1.0), u));
     float body = front * spanWide;
 
     float l2 = lateral * lateral;
@@ -187,8 +209,8 @@ void main()
     col += coreCol * (core * 0.65 + hot * 0.75) * 0.95 * energyCore * body;
 
     // ---- leading point while the lance is still falling ---------------------
-    float tipActive = 1.0 - smoothstep(L - 0.7, L - 0.05, head);
-    float td = along - head;
+    float tipActive = 1.0 - smoothstep(len - 0.7, len - 0.05, head);
+    float td = u - head;
     float tipGlow = exp(-(td * td) / (0.42 * 0.42));
     float tipWide = exp(-(td * td) / (1.8 * 1.8))
                   * exp(-l2 / max(haloW * haloW * 2.4, 0.04));
@@ -196,9 +218,9 @@ void main()
     col += haloCol * tipWide * 0.45 * tipActive;
 
     // ---- impact: sustained furnace + landing flash + rings + star burst ------
-    float land = smoothstep(L - 1.8, L - 0.05, head);
+    float land = smoothstep(len - 1.8, len - 0.05, head);
     float iR = max(W * 0.30, 0.65);
-    vec2 irel = vec2(along - L, lateral);
+    vec2 irel = vec2(u - len, lateral);
     float id2 = dot(irel, irel);
     float r = sqrt(id2);
     float flick = 1.0 + (vnoise1(age * 14.0 + seed * 23.0) - 0.5) * 0.55

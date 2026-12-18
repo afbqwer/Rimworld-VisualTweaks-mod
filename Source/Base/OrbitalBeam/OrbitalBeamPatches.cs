@@ -161,6 +161,7 @@ namespace VisualTweaks
 
             component.NotifyOrbitalBeam(
                 __instance,
+                map,
                 drawPos,
                 dir,
                 num,

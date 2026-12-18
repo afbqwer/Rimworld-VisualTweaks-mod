@@ -345,6 +345,7 @@ namespace VisualTweaks
         /// </summary>
         internal void NotifyOrbitalBeam(
             CompOrbitalBeam comp,
+            Map map,
             Vector3 impact,
             Vector3 dir,
             float length,
@@ -358,6 +359,7 @@ namespace VisualTweaks
         {
             orbitalBeams.Track(
                 comp,
+                map,
                 impact,
                 dir,
                 length,
