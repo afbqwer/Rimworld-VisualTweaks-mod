@@ -1,0 +1,313 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+using Verse;
+
+namespace VisualTweaks
+{
+    /// <summary>
+    /// Optional compatibility with VEF's laser beam system, used by Vanilla
+    /// Weapons Expanded - Laser (VWEL) and any other mod that spawns a
+    /// VEF.Weapons.LaserBeamGraphic. VEF is never referenced: the graphic type,
+    /// its fields and the beam def's fields are resolved by name at startup and
+    /// read through compiled delegates (VefMemberAccess), so a missing or
+    /// renamed member only disables this one feature.
+    ///
+    /// The graphic is a Thing, not a Mote: it ticks its own lifetime, computes
+    /// its own Opacity envelope and draws itself with Graphics.DrawMesh in
+    /// LaserBeamGraphic.DrawAt. The patch below feeds that live state into the
+    /// procedural pulse layer. VWEL's colour lives in the beam def's texture
+    /// (the def's graphicData points at a generic bullet sprite), so it is
+    /// sampled once per def and cached; the sampled colour travels per instance
+    /// to the shader via BeamInstance.CoreRGB.
+    /// </summary>
+    internal static class VwelBeamBridge
+    {
+        private const string GraphicTypeName = "VEF.Weapons.LaserBeamGraphic";
+        private const string BeamDefTypeName = "VEF.Weapons.LaserBeamDef";
+
+        // Fallback only: a def whose texture is missing or not CPU-readable.
+        private static readonly Color FallbackCore = new Color(0.55f, 0.85f, 1f, 1f);
+
+        private static bool initialized;
+        private static bool resolved;
+        private static bool runtimeDisabled;
+
+        private static Type? graphicType;
+        private static MethodInfo? drawAtMethod;
+
+        // LaserBeamGraphic: private Vector3 a/b, private int ticks,
+        // public float Opacity, public LaserBeamDef LaserBeamDef.
+        private static Func<object, Vector3>? readStart;
+        private static Func<object, Vector3>? readEnd;
+        private static Func<object, int>? readTicks;
+        private static Func<object, float>? readOpacity;
+        private static Func<object, object>? readBeamDef;
+
+        // LaserBeamDef: public int lifetime, public List<string> textures.
+        private static Func<object, int>? readLifetime;
+        private static Func<object, List<string>?>? readTextures;
+
+        // One sample per def for the process lifetime. ThingDef is a stable key;
+        // the cache is tiny (VWEL ships ten beam defs) and never grows per shot.
+        private static readonly Dictionary<ThingDef, Color> tintCache =
+            new Dictionary<ThingDef, Color>();
+
+        internal static MethodInfo? DrawAtMethod => drawAtMethod;
+
+        /// <summary>True once the VEF graphic type and every member it needs exist.</summary>
+        internal static bool Available => initialized && resolved;
+
+        /// <summary>
+        /// True when VWEL graphics should be replaced. Uses the pulse beam's
+        /// shader (the same look as the Beam Repeater) and its own switch, so a
+        /// player can keep VWEL's native lasers while using procedural beams
+        /// elsewhere.
+        /// </summary>
+        public static bool Active =>
+            initialized
+            && resolved
+            && !runtimeDisabled
+            && VisualTweaksSettings.vwelBeamEnabled
+            && BeamBridge.ShaderReady
+            && !ScreenshotModeGate.Active;
+
+        internal static void Initialize()
+        {
+            if (initialized)
+            {
+                return;
+            }
+
+            initialized = true;
+
+            graphicType = AccessTools.TypeByName(GraphicTypeName);
+            if (graphicType == null)
+            {
+                return;
+            }
+
+            Type? beamDefType = AccessTools.TypeByName(BeamDefTypeName);
+
+            drawAtMethod = AccessTools.Method(
+                graphicType,
+                "DrawAt",
+                new[] { typeof(Vector3), typeof(bool) });
+
+            readStart = VefMemberAccess.CompileField<Vector3>(
+                AccessTools.Field(graphicType, "a"));
+            readEnd = VefMemberAccess.CompileField<Vector3>(
+                AccessTools.Field(graphicType, "b"));
+            readTicks = VefMemberAccess.CompileField<int>(
+                AccessTools.Field(graphicType, "ticks"));
+            readOpacity = VefMemberAccess.CompileProperty<float>(
+                AccessTools.Property(graphicType, "Opacity"));
+            readBeamDef = VefMemberAccess.CompileProperty<object>(
+                AccessTools.Property(graphicType, "LaserBeamDef"));
+
+            if (beamDefType != null)
+            {
+                readLifetime = VefMemberAccess.CompileField<int>(
+                    AccessTools.Field(beamDefType, "lifetime"));
+                readTextures = VefMemberAccess.CompileField<List<string>>(
+                    AccessTools.Field(beamDefType, "textures"));
+            }
+
+            resolved =
+                drawAtMethod != null
+                && readStart != null
+                && readEnd != null
+                && readTicks != null
+                && readOpacity != null
+                && readBeamDef != null
+                && readLifetime != null
+                && readTextures != null;
+
+            if (resolved)
+            {
+                VisualTweaksLog.Info(
+                    "VEF laser compat resolved " + GraphicTypeName + ".");
+            }
+            else
+            {
+                Log.Warning("[Visual Tweaks] VEF laser compat incomplete; "
+                    + "VWEL beams keep their native drawing.");
+            }
+        }
+
+        internal static void DisableRuntime(string reason)
+        {
+            if (runtimeDisabled)
+            {
+                return;
+            }
+
+            runtimeDisabled = true;
+            Log.Error("[Visual Tweaks] VEF laser beams disabled at runtime: " + reason);
+        }
+
+        /// <summary>Reads the graphic's private start/end anchors.</summary>
+        internal static bool TryReadGeometry(
+            object graphic,
+            out Vector3 start,
+            out Vector3 end)
+        {
+            start = Vector3.zero;
+            end = Vector3.zero;
+            if (!resolved || readStart == null || readEnd == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                start = readStart(graphic);
+                end = readEnd(graphic);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reads (ticks, opacity, lifetime) from the graphic and its beam def.
+        /// Opacity is VEF's own sin envelope, so the pulse shader holds at full
+        /// strength (Sustain=1) and lets this value supply the fade.
+        /// </summary>
+        internal static bool TryReadClock(
+            object graphic,
+            out int ticks,
+            out float alpha,
+            out float lifespanSeconds)
+        {
+            ticks = 0;
+            alpha = 0f;
+            lifespanSeconds = 0f;
+            if (!resolved
+                || readTicks == null
+                || readOpacity == null
+                || readBeamDef == null
+                || readLifetime == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                object? beamDef = readBeamDef(graphic);
+                if (beamDef == null)
+                {
+                    return false;
+                }
+
+                ticks = readTicks(graphic);
+                alpha = Mathf.Clamp01(readOpacity(graphic));
+                int lifetime = Mathf.Max(1, readLifetime(beamDef));
+                lifespanSeconds = lifetime / 60f;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Samples the beam def's first texture once and caches the average of
+        /// its opaque pixels. No GPU readback on this engine: GetPixels32 reads
+        /// Waylith's CPU-side pixel buffer. The call is guarded because a
+        /// texture whose CPU data was released throws InvalidOperationException.
+        /// </summary>
+        internal static Color GetCoreColor(object graphic)
+        {
+            Color fallback = FallbackCore;
+            if (!resolved || readBeamDef == null || readTextures == null)
+            {
+                return fallback;
+            }
+
+            object? beamDef;
+            try
+            {
+                beamDef = readBeamDef(graphic);
+            }
+            catch (Exception)
+            {
+                return fallback;
+            }
+
+            if (beamDef is not ThingDef thingDef)
+            {
+                return fallback;
+            }
+
+            if (tintCache.TryGetValue(thingDef, out Color cached))
+            {
+                return cached;
+            }
+
+            Color sampled = fallback;
+            try
+            {
+                List<string>? paths = readTextures(beamDef);
+                if (paths != null && paths.Count > 0 && !paths[0].NullOrEmpty())
+                {
+                    Texture2D texture = ContentFinder<Texture2D>.Get(paths[0]);
+                    if (texture != null)
+                    {
+                        sampled = AverageOpaque(texture);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.WarningOnce(
+                    "[Visual Tweaks] Cannot sample VEF laser colour for '"
+                        + thingDef.defName + "': " + ex.Message,
+                    thingDef.defName.GetHashCode());
+            }
+
+            tintCache[thingDef] = sampled;
+            return sampled;
+        }
+
+        private static Color AverageOpaque(Texture2D texture)
+        {
+            Color32[] pixels = texture.GetPixels32();
+            long r = 0;
+            long g = 0;
+            long b = 0;
+            int count = 0;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color32 pixel = pixels[i];
+                // Only near-opaque texels: the soft halo edges of a beam sprite
+                // are premultiplied toward black and would drag the average down.
+                if (pixel.a < 200)
+                {
+                    continue;
+                }
+
+                r += pixel.r;
+                g += pixel.g;
+                b += pixel.b;
+                count++;
+            }
+
+            if (count == 0)
+            {
+                return FallbackCore;
+            }
+
+            return new Color(
+                r / (float)count / 255f,
+                g / (float)count / 255f,
+                b / (float)count / 255f,
+                1f);
+        }
+    }
+}

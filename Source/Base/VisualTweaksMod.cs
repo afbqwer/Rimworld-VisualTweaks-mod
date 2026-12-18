@@ -837,6 +837,8 @@ namespace VisualTweaks
 
             DoVgeBeamSection(listing);
 
+            DoVwelBeamSection(listing);
+
             DoGraserBeamSection(listing);
 
             DoHeatMarkSection(listing);
@@ -867,6 +869,32 @@ namespace VisualTweaks
                 "VisualTweaks_VgeBeam_Enable".Translate(),
                 ref VisualTweaksSettings.vgeBeamEnabled,
                 "VisualTweaks_VgeBeam_EnableTip".Translate());
+
+            if (!BeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Beam_ShaderMissing".Translate());
+            }
+        }
+
+        /// <summary>
+        /// VEF's laser beams (Vanilla Weapons Expanded - Laser and any other mod
+        /// using VEF.Weapons.LaserBeamGraphic) share the pulse-beam shader but
+        /// keep each def's own colour. Hidden when the VEF laser type is not
+        /// loaded. Only the on/off switch is exposed: the beam's lifetime and
+        /// envelope come from VEF's def and the graphic's own clock.
+        /// </summary>
+        private static void DoVwelBeamSection(Listing_Standard listing)
+        {
+            if (!VwelBeamBridge.Available)
+            {
+                return;
+            }
+
+            SettingsLayout.Header(listing, "VisualTweaks_VwelBeam_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_VwelBeam_Enable".Translate(),
+                ref VisualTweaksSettings.vwelBeamEnabled,
+                "VisualTweaks_VwelBeam_EnableTip".Translate());
 
             if (!BeamBridge.ShaderReady)
             {

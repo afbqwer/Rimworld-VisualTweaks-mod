@@ -36,6 +36,10 @@
 //           the flare on that side (muzzle / impact cross) is suppressed: maps
 //           without an edge cover (space) see a soft dissolve past the border,
 //           clipped maps hide the faded tail under the edge cover.
+//   vBeamF  per-instance core colour (r, g, b) and its enable flag (w) — set
+//           only by third-party beams that carry their own hue (VEF/VWEL
+//           lasers, sampled from the def texture). When w = 0 the material
+//           palette below is used and native beams look exactly as before.
 //
 // Material constants (shared by every shot, set from VisualTweaksSettings):
 //   _Shape      core width, halo width, modulation, energy frequency
@@ -47,8 +51,9 @@
 //   _CoreColor  white-hot core colour
 //   _HaloColor  coloured halo colour
 //
-// _BeamB / _BeamC / _BeamD / _BeamE are only read by the non-instanced fallback path in
-// the vertex shader; the declarations must stay in sync between stages.
+// _BeamB / _BeamC / _BeamD / _BeamE / _BeamF are only read by the non-instanced
+// fallback path in the vertex shader; the declarations must stay in sync
+// between stages.
 //
 // Output is additive (the ShaderDef uses queue 3179, above vanilla's multiply
 // shadows and fog of war, below darkness): rgb carries the light, alpha 1 keeps
@@ -68,6 +73,7 @@ layout(location = 1) in vec4 vBeamB;
 layout(location = 2) in vec4 vBeamC;
 layout(location = 3) in vec4 vBeamD;
 layout(location = 4) in vec4 vBeamE;
+layout(location = 5) in vec4 vBeamF;  // per-instance core colour r, g, b, useCore flag
 
 layout(location = 0) out vec4 outColor;
 
@@ -77,6 +83,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _BeamC;     // @default = vec4(1.0, 1.97, 1.11, 0.0)
     vec4 _BeamD;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _BeamE;     // @default = vec4(0.0, 0.0, 0.0, 0.0)
+    vec4 _BeamF;     // @default = vec4(0.0, 0.0, 0.0, 0.0)
     vec4 _Shape;     // @default = vec4(0.04, 0.18, 0.35, 0.9)
     vec4 _Flow;      // @default = vec4(5.0, 3.0, 2.5, 0.35)
     vec4 _TimeK;     // @default = vec4(1.8, 0.9, 0.0, 0.0)
@@ -104,6 +111,19 @@ float vnoise1(float x)
     return mix(hash11(i), hash11(i + 1.0), u);
 }
 
+// Halo hue for a per-instance core colour (third-party beams). A saturated
+// core keeps its own hue; a near-neutral core keeps the warm ember reference.
+// Mirrors the Graser beam's haloFromCore so the two beam families agree.
+vec3 haloFromCore(vec3 core, vec3 warm)
+{
+    float mx = max(core.r, max(core.g, core.b));
+    float mn = min(core.r, min(core.g, core.b));
+    float sat = (mx - mn) / max(mx, 1e-4);
+    vec3 sameHue = mix(core, vec3(1.0), 0.10);
+    sameHue = mix(sameHue, warm, 0.08);
+    return mix(warm, sameHue, smoothstep(0.12, 0.55, sat));
+}
+
 void main()
 {
     float lengthT = max(vBeamB.x, 1e-3);
@@ -121,6 +141,14 @@ void main()
     float startFlare = startEdgeFade > 0.0 ? 0.0 : 1.0;
     float endFlare = endEdgeFade > 0.0 ? 0.0 : 1.0;
     float halfW = quadW * 0.5;
+
+    // Native pulses and VGE beams keep the material palette (useCore = 0).
+    // Third-party lasers (VEF/VWEL) carry their own per-instance core colour;
+    // the halo is derived from it so a red or green beam stays its own colour.
+    vec3 coreColor = vBeamF.w > 0.5 ? clamp(vBeamF.rgb, 0.0, 1.0) : u._CoreColor.rgb;
+    vec3 haloColor = vBeamF.w > 0.5
+        ? haloFromCore(coreColor, u._HaloColor.rgb)
+        : u._HaloColor.rgb;
 
     float along = -pad + vUv.y * (lengthT + 2.0 * pad);
     float lateral = (vUv.x - 0.5) * quadW;
@@ -212,9 +240,9 @@ void main()
     float bodyWide = spanWide * env;
 
     vec3 col = vec3(0.0);
-    col += u._CoreColor.rgb * (core * 0.85 + hot * 0.90) * u._Gain.x
+    col += coreColor * (core * 0.85 + hot * 0.90) * u._Gain.x
          * bodyEnergy * energy * bodyCore;
-    col += u._HaloColor.rgb * (halo + bloom * 0.28) * u._Gain.y
+    col += haloColor * (halo + bloom * 0.28) * u._Gain.y
          * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
 
     // ---- muzzle flash: brief radial bloom at the emitter --------------------
@@ -228,8 +256,8 @@ void main()
     float muzzle = exp(-md2 / (mR * mR)) * muzzleT;
     float muzzleWide = exp(-md2 / max(mR * mR * 3.2, 1e-6)) * muzzleT;
     float muzzleCore = exp(-md2 / (mR * mR * 0.12)) * muzzleT;
-    col += u._HaloColor.rgb * (muzzle * 0.70 + muzzleWide * 0.35) * u._Gain.z;
-    col += u._CoreColor.rgb * muzzleCore * 1.15 * u._Gain.z;
+    col += haloColor * (muzzle * 0.70 + muzzleWide * 0.35) * u._Gain.z;
+    col += coreColor * muzzleCore * 1.15 * u._Gain.z;
 
     // ---- impact flare: radial glow + world-aligned white cross flash ---------
     // The cross arms follow the world axes (map X / Z = screen horizontal /
@@ -244,8 +272,8 @@ void main()
     float id2 = dot(irel, irel);
     float impact = exp(-id2 / (iR * iR));
     float impactCore = exp(-id2 / (iR * iR * 0.12));
-    col += u._HaloColor.rgb * impact * impactT * u._Gain.w;
-    col += u._CoreColor.rgb * impactCore * impactT * 1.25 * u._Gain.w;
+    col += haloColor * impact * impactT * u._Gain.w;
+    col += coreColor * impactCore * impactT * 1.25 * u._Gain.w;
 
     vec2 wdir = vBeamD.xy;
     vec2 wperp = vec2(-wdir.y, wdir.x);

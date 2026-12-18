@@ -188,6 +188,10 @@
   <VisualTweaks_VgeBeam_Group>VGE beams</VisualTweaks_VgeBeam_Group>
   <VisualTweaks_VgeBeam_Enable>Replace VGE beam visuals</VisualTweaks_VgeBeam_Enable>
   <VisualTweaks_VgeBeam_EnableTip>Replaces Vanilla Gravship Expanded's beams with procedural visuals: the beam of the anticraft caster, anticraft emitter and enemy anticraft caster matches the Beam Repeater look and settings above, while the enemy anticraft beam's 10-second sustained strike uses the sweeping-beam look and settings of Beam Graser above. Each beam keeps its original width, brightness, fade timing and duration. Cross-map shots draw the outgoing and incoming beams separately at the map edges: maps with an edge border cut cleanly at the boundary, while space maps fade the beam out over about 10 cells past the border with no end flash. Heat and scorch marks appear only at real hits, scaled with the beam width, and missed shots land naturally. Hidden when VGE is not loaded.</VisualTweaks_VgeBeam_EnableTip>
+  <!-- Beam enhancement: Vanilla Weapons Expanded - Laser (VEF laser graphic) compatibility -->
+  <VisualTweaks_VwelBeam_Group>VEF laser beams</VisualTweaks_VwelBeam_Group>
+  <VisualTweaks_VwelBeam_Enable>Replace VEF laser beam visuals</VisualTweaks_VwelBeam_Enable>
+  <VisualTweaks_VwelBeam_EnableTip>Replaces lasers made with VEF's laser beam system, such as Vanilla Weapons Expanded - Laser, with the procedural pulse-beam look above. Each weapon keeps its own beam colour, sampled from its texture and cached once, and its original lifetime and fade envelope from VEF. Hidden when the VEF laser system is not loaded.</VisualTweaks_VwelBeam_EnableTip>
 
   <!-- Beam enhancement: replaces the Beam Graser's vanilla sweep visual -->
   <VisualTweaks_Graser_Group>Beam enhancement (Beam Graser)</VisualTweaks_Graser_Group>

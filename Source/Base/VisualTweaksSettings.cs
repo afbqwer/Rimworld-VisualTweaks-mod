@@ -333,6 +333,15 @@ namespace VisualTweaks
         // Hidden in the UI when no VGE beam def is loaded.
         public static bool vgeBeamEnabled = true;
 
+        // Dedicated switch for VEF's laser beam graphic (VEF.Weapons.LaserBeamGraphic,
+        // used by Vanilla Weapons Expanded - Laser). It shares the procedural
+        // pulse-beam shader but keeps its own colour, sampled from each beam
+        // def's texture, and its own tick-driven lifetime from VEF. Independent
+        // from beamEnabled / vgeBeamEnabled so a player can restore VWEL's native
+        // lasers without touching the vanilla or VGE beams. Hidden in the UI
+        // when the VEF laser type is not loaded.
+        public static bool vwelBeamEnabled = true;
+
         // Whether the procedural beam keeps following its two attach links every
         // frame like vanilla's MoteDualAttached, or stays frozen at the muzzle /
         // target positions it had when fired. Tracking is what vanilla does, but
@@ -1534,6 +1543,7 @@ namespace VisualTweaks
             Scribe_Values.Look(ref buildingImpactMinDamage, "buildingImpactMinDamage", 1f);
             Scribe_Values.Look(ref beamEnabled, "beamEnabled", true);
             Scribe_Values.Look(ref vgeBeamEnabled, "vgeBeamEnabled", true);
+            Scribe_Values.Look(ref vwelBeamEnabled, "vwelBeamEnabled", true);
             Scribe_Values.Look(ref beamTrackTargets, "beamTrackTargets", false);
             Scribe_Values.Look(ref beamRandomLanding, "beamRandomLanding", true);
             Scribe_Values.Look(ref beamHeatMarkEnabled, "beamHeatMarkEnabled", true);

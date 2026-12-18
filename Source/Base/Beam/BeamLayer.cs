@@ -10,7 +10,8 @@ namespace VisualTweaks
     internal enum BeamSource
     {
         Pulse = 0,
-        Vge = 1
+        Vge = 1,
+        Vwel = 2
     }
 
     /// <summary>
@@ -35,12 +36,16 @@ namespace VisualTweaks
         // deliberately outlive the visual while the Mote lives (an expired beam
         // must not be registered again by the next DrawMote call) and survive the
         // Mote for the rest of the configured life, holding the last transform.
-        private readonly Dictionary<Mote, BeamInstance> beams =
-            new Dictionary<Mote, BeamInstance>();
+        // Keyed by the driving Thing so the VEF laser graphic (a Thing, not a
+        // Mote) can share the layer with the vanilla beam Motes. Every frame
+        // updates the same entry; an expired visual keeps its entry while the
+        // driver is alive so it is never registered twice.
+        private readonly Dictionary<Thing, BeamInstance> beams =
+            new Dictionary<Thing, BeamInstance>();
 
         // Reused every frame: entries to draw and expired keys to drop.
         private readonly List<BeamInstance> drawList = new List<BeamInstance>();
-        private readonly List<Mote> removeList = new List<Mote>();
+        private readonly List<Thing> removeList = new List<Thing>();
 
         private BeamRenderer? renderer;
         private bool errorLogged;
@@ -378,6 +383,124 @@ namespace VisualTweaks
             });
         }
 
+        /// <summary>
+        /// VEF laser beam (VEF.Weapons.LaserBeamGraphic, used by VWEL). The
+        /// graphic is a Thing driven by its own tick clock, so unlike the Mote
+        /// beams its age and alpha are supplied by the caller from VEF's state:
+        /// age/ticks and life/lifetime share one 60 Hz clock and stay in step
+        /// at every game speed. The endpoints are the graphic's resolved a/b
+        /// anchors. The core colour comes from the beam def's texture (sampled
+        /// once, cached) and rides per instance to the shader; the halo hue is
+        /// derived from it there. Sustain=1 holds the procedural pulse at full
+        /// strength and lets VEF's own Opacity envelope supply the fade.
+        /// </summary>
+        internal void TrackVwel(
+            Thing graphic,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSeconds,
+            float lifespanSeconds,
+            Color coreColor)
+        {
+            float life = Mathf.Max(lifespanSeconds, 0.05f);
+            if (ageSeconds >= life)
+            {
+                return;
+            }
+
+            float dx = end.x - start.x;
+            float dz = end.z - start.z;
+            float length = Mathf.Sqrt(dx * dx + dz * dz);
+            if (length < 1e-3f)
+            {
+                return;
+            }
+
+            float dirX = dx / length;
+            float dirZ = dz / length;
+            float centerX = (start.x + end.x) * 0.5f;
+            float centerZ = (start.z + end.z) * 0.5f;
+            float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
+
+            ComputeGeometry(
+                VisualTweaksSettings.beamHaloWidth,
+                BeamRenderer.FlareWidth,
+                VisualTweaksSettings.beamMuzzleSize,
+                VisualTweaksSettings.beamImpactSize,
+                BeamRenderer.ArcSize,
+                out float quadW,
+                out float pad);
+
+            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
+            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
+            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+
+            float halfLength = (length + pad * 2f) * 0.5f;
+            float halfWidth = quadW * 0.5f;
+            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
+
+            if (beams.TryGetValue(graphic, out BeamInstance existing))
+            {
+                // Endpoints are resolved once for the short flash; only the
+                // VEF envelope changes frame to frame.
+                existing.Alpha = alpha;
+                beams[graphic] = existing;
+                return;
+            }
+
+            float impactX = centerX + dirX * length * 0.5f;
+            float impactZ = centerZ + dirZ * length * 0.5f;
+            if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+            {
+                heatMarks.AddMark(impactX, impactZ);
+            }
+            if (VisualTweaksSettings.beamScorchMarkEnabled)
+            {
+                FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
+                if (burnDef != null && graphic.Map != null)
+                {
+                    FleckMaker.Static(
+                        new Vector3(impactX, 0f, impactZ),
+                        graphic.Map,
+                        burnDef);
+                }
+            }
+
+            beams.Add(graphic, new BeamInstance
+            {
+                CenterX = centerX,
+                CenterZ = centerZ,
+                Radius = radius,
+                Length = length,
+                QuadWidth = quadW,
+                Pad = pad,
+                Life = life,
+                InvLife = 1f / life,
+                Intensity = VisualTweaksSettings.beamIntensity,
+                Seed = Rand.Value,
+                DirX = dirX,
+                DirZ = dirZ,
+                Matrix = matrix,
+                Source = BeamSource.Vwel,
+                WidthScale = 1f,
+                Alpha = alpha,
+                Sustain = 1f,
+                CoreR = Mathf.Clamp01(coreColor.r),
+                CoreG = Mathf.Clamp01(coreColor.g),
+                CoreB = Mathf.Clamp01(coreColor.b),
+                UseCoreColor = 1f,
+                // VEF ticks the graphic on the game clock, which freezes on
+                // pause. Align this entry to the same clock so a paused beam
+                // holds instead of expiring on wall time.
+                StartTick = (Find.TickManager?.TicksGame ?? 0)
+                            - Mathf.RoundToInt(ageSeconds * 60f),
+                StartRealtime = Time.realtimeSinceStartup - ageSeconds,
+                UseTicks = Find.TickManager != null,
+            });
+        }
+
         // Minimum fade-out (and extension) distance at a virtual map-edge end,
         // in cells. A short ~1.5x pad tail looked abrupt once the space maps had
         // no edge cover to hide it; 10 cells gives the beam a long, gradual
@@ -553,11 +676,12 @@ namespace VisualTweaks
         {
             bool pulseActive = BeamBridge.Active;
             bool vgeActive = VgeBeamBridge.Active;
-            if (!pulseActive && !vgeActive)
+            bool vwelActive = VwelBeamBridge.Active;
+            if (!pulseActive && !vgeActive && !vwelActive)
             {
-                // Both features switched off (or screenshot mode): drop everything
+                // Every source switched off (or screenshot mode): drop everything
                 // so no stale beam reappears when one is switched back on. The
-                // Motes themselves are drawing vanilla again.
+                // driving Things are drawing vanilla again.
                 if (beams.Count > 0)
                 {
                     beams.Clear();
@@ -573,11 +697,16 @@ namespace VisualTweaks
             drawList.Clear();
             removeList.Clear();
 
-            foreach (KeyValuePair<Mote, BeamInstance> pair in beams)
+            foreach (KeyValuePair<Thing, BeamInstance> pair in beams)
             {
-                Mote mote = pair.Key;
+                Thing mote = pair.Key;
                 BeamInstance beam = pair.Value;
-                bool sourceActive = beam.Source == BeamSource.Vge ? vgeActive : pulseActive;
+                bool sourceActive = beam.Source switch
+                {
+                    BeamSource.Vge => vgeActive,
+                    BeamSource.Vwel => vwelActive,
+                    _ => pulseActive
+                };
                 if (!sourceActive)
                 {
                     // This source was switched off while the other stays on. Drop
@@ -703,6 +832,16 @@ namespace VisualTweaks
         // _BeamD.z so a sustained beam holds at full strength and decays only
         // through Alpha instead of the pulse envelope.
         public float Sustain;
+
+        // Per-instance core colour for third-party beams that carry their own
+        // hue (VEF/VWEL lasers sample it from their def's texture). The shader
+        // uses it when UseCoreColor > 0 and derives the halo hue from it; all
+        // native pulse/VGE entries leave UseCoreColor at 0 and keep using the
+        // material-level palette, so their look is unchanged.
+        public float CoreR;
+        public float CoreG;
+        public float CoreB;
+        public float UseCoreColor;
 
         // Along-axis fade lengths at virtual map-edge ends (0 = none). Passed
         // to the shader via _BeamE.xy: a positive start fade fades in from the

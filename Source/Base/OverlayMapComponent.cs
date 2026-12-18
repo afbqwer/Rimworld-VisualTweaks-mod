@@ -336,6 +336,32 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the VEF laser patch once per frame while a
+        /// VEF.Weapons.LaserBeamGraphic is drawn. The graphic is a Thing with its
+        /// own tick clock, so its age and alpha envelope are supplied by the
+        /// caller; the endpoints are its resolved a/b anchors and the core
+        /// colour is sampled once from the beam def's texture.
+        /// </summary>
+        internal void NotifyVwelBeam(
+            Thing graphic,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSeconds,
+            float lifespanSeconds,
+            Color coreColor)
+        {
+            beams.TrackVwel(
+                graphic,
+                start,
+                end,
+                alpha,
+                ageSeconds,
+                lifespanSeconds,
+                coreColor);
+        }
+
+        /// <summary>
         /// Called by the destruction patch before the host leaves the map. The comp's
         /// PostDraw is about to stop existing, so the break has to be drawn from here.
         /// The state is shared with the live dissolve path, which lets a break that was

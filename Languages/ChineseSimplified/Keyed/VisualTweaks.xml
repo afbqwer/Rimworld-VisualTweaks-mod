@@ -188,6 +188,10 @@
   <VisualTweaks_VgeBeam_Group>VGE 光束</VisualTweaks_VgeBeam_Group>
   <VisualTweaks_VgeBeam_Enable>替换 VGE 光束的视觉</VisualTweaks_VgeBeam_Enable>
   <VisualTweaks_VgeBeam_EnableTip>把 Vanilla Gravship Expanded 的舰载光束（anticraft caster、anticraft emitter、enemy anticraft caster）替换为与上方 Beam Repeater 一致的脉冲光束；enemy anticraft beam 的 10 秒持续光束改用 Beam Graser 的扫射光束效果。每条光束保留自身的宽度、亮度、淡入淡出与持续时间。跨地图射击时，发射图与抵达图的光束分别从地图边缘射出和射入：有边缘遮罩的地图在边界干净截断，太空地图则在边界外约 10 格逐渐淡出，边界处不显示端点闪光。炙热与焦黑痕迹只在真正的命中点生成，并按光束宽度同步放大；「打偏时光束落点更自然」同样适用。未安装 VGE 时隐藏。</VisualTweaks_VgeBeam_EnableTip>
+  <!-- 光束美化：Vanilla Weapons Expanded - Laser（VEF 激光图形）兼容 -->
+  <VisualTweaks_VwelBeam_Group>VEF 激光光束</VisualTweaks_VwelBeam_Group>
+  <VisualTweaks_VwelBeam_Enable>替换 VEF 激光光束的视觉</VisualTweaks_VwelBeam_Enable>
+  <VisualTweaks_VwelBeam_EnableTip>把使用 VEF 激光光束系统的武器（如 Vanilla Weapons Expanded - Laser）替换为上方的程序化脉冲光束外观。每把武器保留自身的光束颜色（从贴图采样并缓存一次）、原有的持续时间与淡入淡出节奏（均来自 VEF）。未安装 VEF 激光系统时隐藏。</VisualTweaks_VwelBeam_EnableTip>
 
   <!-- 光束美化：替换 Beam Graser 的原版扫射光束视觉 -->
   <VisualTweaks_Graser_Group>光束美化（Beam Graser）</VisualTweaks_Graser_Group>
