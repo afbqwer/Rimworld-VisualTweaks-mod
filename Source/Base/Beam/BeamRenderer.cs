@@ -40,6 +40,9 @@ namespace VisualTweaks
         // the low microsecond range, a single beam is cheaper with DrawMesh.
         private const int InstancedThreshold = 8;
 
+        // Graphics.DrawMeshInstanced accepts at most 1023 instances per call.
+        private const int MaxInstancesPerBatch = 1023;
+
         // One AltInc above the vanilla overhead motes keeps the beam on top of any
         // fleck the hit itself spawned. Waylith orders transparent draws inside a
         // queue by camera depth, so altitude is the only ordering knob.
@@ -252,14 +255,34 @@ namespace VisualTweaks
                 instancedProperties.SetBuffer(BeamParamsId, paramsBuffer);
             }
 
-            paramsBuffer.SetData(instanceParams, 0, 0, needed);
+            if (count <= MaxInstancesPerBatch)
+            {
+                paramsBuffer.SetData(instanceParams, 0, 0, needed);
 
-            Graphics.DrawMeshInstanced(
-                MeshPool.plane10,
-                0,
-                material,
-                instanceMatrices,
-                instancedProperties);
+                Graphics.DrawMeshInstanced(
+                    MeshPool.plane10,
+                    0,
+                    material,
+                    instanceMatrices,
+                    instancedProperties);
+            }
+            else
+            {
+                // Split oversized batches; each chunk's parameter slice is uploaded
+                // at buffer offset 0 so instance index 0 matches chunk row 0.
+                for (int offset = 0; offset < count; offset += MaxInstancesPerBatch)
+                {
+                    int batch = Math.Min(MaxInstancesPerBatch, count - offset);
+                    paramsBuffer.SetData(instanceParams, offset * 5, 0, batch * 5);
+                    List<Matrix4x4> chunk = instanceMatrices.GetRange(offset, batch);
+                    Graphics.DrawMeshInstanced(
+                        MeshPool.plane10,
+                        0,
+                        material,
+                        chunk,
+                        instancedProperties);
+                }
+            }
 
             VisualTweaksLog.TraceOnce(
                 ref loggedInstanced,
@@ -337,7 +360,14 @@ namespace VisualTweaks
                     "Beam shader def is not available.");
             }
 
-            material = new Material((Shader)def)
+            Shader shader = (Shader)def;
+            if (shader == null)
+            {
+                throw new InvalidOperationException(
+                    "Beam shader is not compiled.");
+            }
+
+            material = new Material(shader)
             {
                 name = "VisualTweaksBeamMat",
                 renderQueue = RenderQueue,

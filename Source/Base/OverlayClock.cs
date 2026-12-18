@@ -66,7 +66,8 @@ namespace VisualTweaks
             clock += dt * SpeedFactor(speed);
             if (clock > Wrap)
             {
-                clock = 0f;
+                // Subtract instead of resetting to 0 so the phase stays continuous.
+                clock -= Wrap;
             }
         }
 

@@ -147,6 +147,12 @@ namespace VisualTweaks
 
             initialized = true;
 
+            if (ShaderParamNameField == null || ShaderParamValueField == null)
+            {
+                Log.Warning("[Visual Tweaks] ShaderParameter.name/value fields were not found; "
+                    + "VGE beam _Intensity falls back to 2.0.");
+            }
+
             shipBeam = Resolve(ShipMoteDefName);
             anticraftBeam = Resolve(AnticraftMoteDefName);
         }

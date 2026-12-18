@@ -128,6 +128,12 @@ namespace VisualTweaks
 
             initialized = true;
 
+            if (ShaderParamNameField == null || ShaderParamValueField == null)
+            {
+                Log.Warning("[Visual Tweaks] ShaderParameter.name/value fields were not found; "
+                    + "Graser beam _Intensity falls back to 2.0.");
+            }
+
             // Resolve the two shader programs independently so a failure in one
             // never takes the other down (e.g. the sweep body fails to compile
             // but pulse-beam heat marks could still use the heat shader).

@@ -56,8 +56,10 @@ namespace VisualTweaks
     {
         // MoteDualAttached.link2 is protected. A ref accessor reads it in place
         // instead of copying the struct through slow reflection on every draw.
-        private static readonly AccessTools.FieldRef<MoteDualAttached, MoteAttachLink> Link2Ref =
-            AccessTools.FieldRefAccess<MoteDualAttached, MoteAttachLink>("link2");
+        // Resolved in Apply() rather than in a static initializer: FieldRefAccess
+        // throws when the field is missing, and a type-initialization failure here
+        // would take every patch registered after this one down with it.
+        private static AccessTools.FieldRef<MoteDualAttached, MoteAttachLink>? Link2Ref;
 
         internal static void Apply(Harmony harmony)
         {
@@ -77,6 +79,24 @@ namespace VisualTweaks
 
             try
             {
+                Link2Ref = AccessTools.FieldRefAccess<MoteDualAttached, MoteAttachLink>("link2");
+            }
+            catch (Exception ex)
+            {
+                Log.Warning("[Visual Tweaks] MoteDualAttached.link2 is not accessible; "
+                    + "procedural beam replacement disabled: " + ex.Message);
+                return;
+            }
+
+            if (Link2Ref == null)
+            {
+                Log.Warning("[Visual Tweaks] MoteDualAttached.link2 is null; "
+                    + "procedural beam replacement disabled.");
+                return;
+            }
+
+            try
+            {
                 harmony.Patch(drawMote, prefix: new HarmonyMethod(prefix));
                 VisualTweaksLog.Info(
                     "Patched Mote.DrawMote for procedural Mote_BeamRepeaterLaser beams.");
@@ -88,6 +108,24 @@ namespace VisualTweaks
         }
 
         private static bool DrawMotePrefix(Mote __instance)
+        {
+            try
+            {
+                return DrawMotePrefixCore(__instance);
+            }
+            catch (Exception ex)
+            {
+                // A failure here must never escape into the vanilla draw loop, and
+                // the native draw was not suppressed yet, so returning true simply
+                // leaves this Mote to vanilla.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Beam draw hook failed; falling back to native drawing: " + ex,
+                    0x6E2A11);
+                return true;
+            }
+        }
+
+        private static bool DrawMotePrefixCore(Mote __instance)
         {
             // Fast path for every mote in the game: at most two reference
             // compares for the vanilla defs, then the VGE defs. Each def is
@@ -114,6 +152,7 @@ namespace VisualTweaks
             float vgeIntensityScale = 1f;
             bool isVge = false;
             bool isVgeSustained = false;
+            MoteProperties? vgeMoteProps = null;
             if (!isPulse
                 && !isGraser
                 && VgeBeamBridge.TryMatch(
@@ -123,22 +162,27 @@ namespace VisualTweaks
             {
                 // A def that holds its solid phase for a meaningful duration
                 // (Chapter 2's anticraft beam: 9.8 s solid vs Chapter 1's
-                // 0.1 s) is a sustained beam.
-                MoteProperties moteProps = __instance.def.mote;
-                bool vgeSustained = moteProps != null && moteProps.solidTime >= 0.5f;
-                if (vgeSustained && VgeBeamBridge.SustainedActive)
+                // 0.1 s) is a sustained beam. A def without mote properties
+                // has no geometry contract for this layer: leave it native.
+                MoteProperties? moteProps = __instance.def.mote;
+                if (moteProps != null)
                 {
-                    // Sustained VGE beam: the Graser sweep shader/layer is the
-                    // sustained cutting-beam look (plasma flow, ember halo,
-                    // persistent head glow + welding arc).
-                    isVge = true;
-                    isVgeSustained = true;
-                }
-                else if (VgeBeamBridge.Active)
-                {
-                    // Ship artillery pulse beams, and the sustained mode of the
-                    // pulse shader when the Graser shader is unavailable.
-                    isVge = true;
+                    vgeMoteProps = moteProps;
+                    bool vgeSustained = moteProps.solidTime >= 0.5f;
+                    if (vgeSustained && VgeBeamBridge.SustainedActive)
+                    {
+                        // Sustained VGE beam: the Graser sweep shader/layer is the
+                        // sustained cutting-beam look (plasma flow, ember halo,
+                        // persistent head glow + welding arc).
+                        isVge = true;
+                        isVgeSustained = true;
+                    }
+                    else if (VgeBeamBridge.Active)
+                    {
+                        // Ship artillery pulse beams, and the sustained mode of the
+                        // pulse shader when the Graser shader is unavailable.
+                        isVge = true;
+                    }
                 }
             }
 
@@ -149,9 +193,15 @@ namespace VisualTweaks
 
             // Only a dual-linked MoteDualAttached is a beam between two points.
             // A static or single-attached use has no beam geometry: draw vanilla.
+            AccessTools.FieldRef<MoteDualAttached, MoteAttachLink>? link2Ref = Link2Ref;
+            if (link2Ref == null)
+            {
+                return true;
+            }
+
             if (!(__instance is MoteDualAttached dual)
                 || !dual.link1.Linked
-                || !Link2Ref(dual).Linked)
+                || !link2Ref(dual).Linked)
             {
                 return true;
             }
@@ -206,7 +256,7 @@ namespace VisualTweaks
                 // envelope / age / lifespan from the def. The second link being
                 // an out-of-bounds cell marks the source-map outbound beam; the
                 // target-map inbound beam was tagged at spawn.
-                MoteAttachLink link2 = Link2Ref(dual);
+                MoteAttachLink link2 = link2Ref(dual);
                 Vector3 start = dual.link1.LastDrawPos;
                 Vector3 end = link2.LastDrawPos;
                 bool endOutside = !link2.Target.HasThing
@@ -224,7 +274,7 @@ namespace VisualTweaks
                         end,
                         __instance.Alpha,
                         __instance.AgeSecs,
-                        __instance.def.mote.Lifespan,
+                        vgeMoteProps!.Lifespan,
                         VgeBeamPatches.GetLandingOffset(__instance),
                         endOutside,
                         VgeBeamPatches.IsInbound(__instance),
@@ -242,13 +292,13 @@ namespace VisualTweaks
                         end,
                         __instance.Alpha,
                         __instance.AgeSecs,
-                        __instance.def.mote.Lifespan,
+                        vgeMoteProps!.Lifespan,
                         VgeBeamPatches.GetLandingOffset(__instance),
                         endOutside,
                         VgeBeamPatches.IsInbound(__instance),
                         vgeWidthScale,
                         vgeIntensityScale,
-                        __instance.def.mote.solidTime >= 0.5f);
+                        vgeMoteProps!.solidTime >= 0.5f);
                 }
             }
 

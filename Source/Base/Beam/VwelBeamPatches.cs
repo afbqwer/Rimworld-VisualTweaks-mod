@@ -51,6 +51,23 @@ namespace VisualTweaks
 
         private static bool DrawAtPrefix(Thing __instance)
         {
+            try
+            {
+                return DrawAtPrefixCore(__instance);
+            }
+            catch (Exception ex)
+            {
+                // Never let a failure escape into VEF's draw path; the native
+                // LaserBeamGraphic quad was not suppressed yet, so return true.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] VEF laser draw hook failed; falling back to native drawing: " + ex,
+                    0x6E2A12);
+                return true;
+            }
+        }
+
+        private static bool DrawAtPrefixCore(Thing __instance)
+        {
             if (!VwelBeamBridge.Active)
             {
                 return true;
@@ -93,7 +110,7 @@ namespace VisualTweaks
             float dx = end.x - start.x;
             float dz = end.z - start.z;
             float length = Mathf.Sqrt(dx * dx + dz * dz);
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return true;
             }

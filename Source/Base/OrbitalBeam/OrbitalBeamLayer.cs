@@ -68,7 +68,7 @@ namespace VisualTweaks
             float flash,
             float seed)
         {
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
@@ -280,7 +280,7 @@ namespace VisualTweaks
             {
                 CompOrbitalBeam comp = pair.Key;
                 ThingWithComps? parent = comp.parent;
-                if (parent == null || parent.Destroyed || !parent.Spawned)
+                if (parent == null || parent.Destroyed || !parent.Spawned || parent.Map != map)
                 {
                     removeList.Add(comp);
                     continue;

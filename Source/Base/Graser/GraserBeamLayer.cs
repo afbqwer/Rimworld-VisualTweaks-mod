@@ -87,7 +87,7 @@ namespace VisualTweaks
             float intensityScale,
             Color instanceColor)
         {
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
@@ -250,7 +250,7 @@ namespace VisualTweaks
             float dx = endX - start.x;
             float dz = endZ - start.z;
             float length = Mathf.Sqrt(dx * dx + dz * dz);
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }

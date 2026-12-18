@@ -63,7 +63,7 @@ namespace VisualTweaks
         /// </summary>
         internal void Track(Mote mote, Map map, Vector3 center, float rotation, float length)
         {
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
@@ -258,7 +258,7 @@ namespace VisualTweaks
             float dx = endX - start.x;
             float dz = endZ - start.z;
             float length = Mathf.Sqrt(dx * dx + dz * dz);
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
@@ -421,7 +421,7 @@ namespace VisualTweaks
             float dx = end.x - start.x;
             float dz = end.z - start.z;
             float length = Mathf.Sqrt(dx * dx + dz * dz);
-            if (length < 1e-3f)
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
@@ -664,6 +664,10 @@ namespace VisualTweaks
                 if (vgeActive)
                 {
                     VgeBeamBridge.DisableRuntime(ex.Message);
+                }
+                if (vwelActive)
+                {
+                    VwelBeamBridge.DisableRuntime(ex.Message);
                 }
                 renderer?.Dispose();
                 renderer = null;

@@ -29,14 +29,13 @@ namespace VisualTweaks
     /// </summary>
     internal static class OrbitalBeamPatches
     {
-        private static readonly AccessTools.FieldRef<CompOrbitalBeam, int> StartTickRef =
-            AccessTools.FieldRefAccess<CompOrbitalBeam, int>("startTick");
-        private static readonly AccessTools.FieldRef<CompOrbitalBeam, int> TotalDurationRef =
-            AccessTools.FieldRefAccess<CompOrbitalBeam, int>("totalDuration");
-        private static readonly AccessTools.FieldRef<CompOrbitalBeam, int> FadeOutDurationRef =
-            AccessTools.FieldRefAccess<CompOrbitalBeam, int>("fadeOutDuration");
-        private static readonly AccessTools.FieldRef<CompOrbitalBeam, float> AngleRef =
-            AccessTools.FieldRefAccess<CompOrbitalBeam, float>("angle");
+        // Resolved in Apply() rather than in static initializers: FieldRefAccess
+        // throws when a field is missing, and a type-initialization failure here
+        // would skip every bridge/patch registered after this one.
+        private static AccessTools.FieldRef<CompOrbitalBeam, int>? StartTickRef;
+        private static AccessTools.FieldRef<CompOrbitalBeam, int>? TotalDurationRef;
+        private static AccessTools.FieldRef<CompOrbitalBeam, int>? FadeOutDurationRef;
+        private static AccessTools.FieldRef<CompOrbitalBeam, float>? AngleRef;
 
         // Vanilla slide-in length in ticks (CompOrbitalBeam.PostDraw:
         // Mathf.Min(TicksPassed / 10f, 1f)).
@@ -59,6 +58,32 @@ namespace VisualTweaks
 
             try
             {
+                StartTickRef = AccessTools.FieldRefAccess<CompOrbitalBeam, int>("startTick");
+                TotalDurationRef = AccessTools.FieldRefAccess<CompOrbitalBeam, int>("totalDuration");
+                FadeOutDurationRef = AccessTools.FieldRefAccess<CompOrbitalBeam, int>("fadeOutDuration");
+                AngleRef = AccessTools.FieldRefAccess<CompOrbitalBeam, float>("angle");
+            }
+            catch (Exception ex)
+            {
+                StartTickRef = null;
+                TotalDurationRef = null;
+                FadeOutDurationRef = null;
+                AngleRef = null;
+                Log.Warning("[Visual Tweaks] CompOrbitalBeam fields are not accessible; "
+                    + "procedural orbital beam disabled, vanilla drawing kept: " + ex.Message);
+                return;
+            }
+
+            if (StartTickRef == null || TotalDurationRef == null
+                || FadeOutDurationRef == null || AngleRef == null)
+            {
+                Log.Warning("[Visual Tweaks] CompOrbitalBeam fields are missing; "
+                    + "procedural orbital beam disabled, vanilla drawing kept.");
+                return;
+            }
+
+            try
+            {
                 harmony.Patch(postDraw, prefix: new HarmonyMethod(prefix));
                 VisualTweaksLog.Info(
                     "Patched CompOrbitalBeam.PostDraw for procedural orbital beams.");
@@ -70,6 +95,23 @@ namespace VisualTweaks
         }
 
         private static bool PostDrawPrefix(CompOrbitalBeam __instance)
+        {
+            try
+            {
+                return PostDrawPrefixCore(__instance);
+            }
+            catch (Exception ex)
+            {
+                // Never let a failure escape into the vanilla draw loop; the
+                // native quads were not suppressed yet, so return true.
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Orbital beam draw hook failed; falling back to native drawing: " + ex,
+                    0x6E2A13);
+                return true;
+            }
+        }
+
+        private static bool PostDrawPrefixCore(CompOrbitalBeam __instance)
         {
             // Gate first: a missing shader or the setting disabled falls back to
             // the vanilla textured beam.
@@ -102,10 +144,22 @@ namespace VisualTweaks
                 return true;
             }
 
-            int startTick = StartTickRef(__instance);
-            int totalDuration = TotalDurationRef(__instance);
-            int fadeOutDuration = FadeOutDurationRef(__instance);
-            float angle = AngleRef(__instance);
+            AccessTools.FieldRef<CompOrbitalBeam, int>? startTickRef = StartTickRef;
+            AccessTools.FieldRef<CompOrbitalBeam, int>? totalDurationRef = TotalDurationRef;
+            AccessTools.FieldRef<CompOrbitalBeam, int>? fadeOutDurationRef = FadeOutDurationRef;
+            AccessTools.FieldRef<CompOrbitalBeam, float>? angleRef = AngleRef;
+            if (startTickRef == null
+                || totalDurationRef == null
+                || fadeOutDurationRef == null
+                || angleRef == null)
+            {
+                return true;
+            }
+
+            int startTick = startTickRef(__instance);
+            int totalDuration = totalDurationRef(__instance);
+            int fadeOutDuration = fadeOutDurationRef(__instance);
+            float angle = angleRef(__instance);
 
             int ticksPassed = tickManager.TicksGame - startTick;
             int ticksLeft = totalDuration - ticksPassed;

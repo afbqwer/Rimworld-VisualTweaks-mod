@@ -170,10 +170,13 @@ namespace VisualTweaks
                 // Stack before: [.., offsetA]. Original: call get_zero -> [.., offsetA, zero].
                 // Replacement: ldarg.0 (this Beam); call helper -> [.., offsetA, offsetB].
                 // Net effect is one Vector3, identical to the original call.
-                codes[zero] = new CodeInstruction(OpCodes.Ldarg_0);
-                codes.Insert(zero + 1, new CodeInstruction(OpCodes.Call, helper));
+                // Build the result in a copy so a failure below returns the
+                // original instruction list untouched.
+                List<CodeInstruction> patched = new List<CodeInstruction>(codes);
+                patched[zero] = new CodeInstruction(OpCodes.Ldarg_0);
+                patched.Insert(zero + 1, new CodeInstruction(OpCodes.Call, helper));
 
-                return codes;
+                return patched;
             }
             catch (Exception ex)
             {

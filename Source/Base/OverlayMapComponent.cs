@@ -53,6 +53,7 @@ namespace VisualTweaks
         /// null check per frame and removes any startup-order assumption.
         /// </summary>
         private IOverlayLayer? wind;
+        private bool windFactoryFailed;
 
         public OverlayMapComponent(Map map) : base(map)
         {
@@ -484,9 +485,25 @@ namespace VisualTweaks
             // the two passes actually blend: field first, sprites on top.
             DrawLayer(deadlifeDust, in frame);
 
-            if (wind == null)
+            if (wind == null && !windFactoryFailed)
             {
-                wind = AOIntegration.CreateWindLayer?.Invoke();
+                Func<IOverlayLayer>? factory = AOIntegration.CreateWindLayer;
+                if (factory != null)
+                {
+                    try
+                    {
+                        wind = factory();
+                    }
+                    catch (Exception ex)
+                    {
+                        // The factory lives in the optional AO assembly; one failure
+                        // must not skip the rest of this frame's overlay stack.
+                        windFactoryFailed = true;
+                        Log.ErrorOnce(
+                            "[Visual Tweaks] Wind overlay layer failed to create; skipped: " + ex,
+                            0x5A571D);
+                    }
+                }
             }
 
             if (wind != null)
@@ -589,22 +606,46 @@ namespace VisualTweaks
             // Per map, so disposing one map cannot delete another map's live visuals.
             VacuumBreaches.ClearFor(map.uniqueID);
 
-            gasField.Dispose();
-            deadlifeDust.Dispose();
-            coldMist.Dispose();
-            heatHaze.Dispose();
-            shieldRipples.Dispose();
-            shieldBreaks.Dispose();
-            explosions.Dispose();
-            vacuumLeak.Dispose();
-            mechSparks.Dispose();
-            buildingImpacts.Dispose();
-            beams.Dispose();
-            graserBeams.Dispose();
-            orbitalBeams.Dispose();
-            heatMarks.Dispose();
-            wind?.Dispose();
+            SafeDispose(gasField);
+            SafeDispose(deadlifeDust);
+            SafeDispose(coldMist);
+            SafeDispose(heatHaze);
+            SafeDispose(shieldRipples);
+            SafeDispose(shieldBreaks);
+            SafeDispose(explosions);
+            SafeDispose(vacuumLeak);
+            SafeDispose(mechSparks);
+            SafeDispose(buildingImpacts);
+            SafeDispose(beams);
+            SafeDispose(graserBeams);
+            SafeDispose(orbitalBeams);
+            SafeDispose(heatMarks);
+            SafeDispose(wind);
             wind = null;
+        }
+
+        /// <summary>
+        /// One layer failing to release its GPU resources must not stop the
+        /// remaining layers from being disposed.
+        /// </summary>
+        private static void SafeDispose(IOverlayLayer? layer)
+        {
+            if (layer == null)
+            {
+                return;
+            }
+
+            try
+            {
+                layer.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce(
+                    "[Visual Tweaks] Overlay layer " + layer.GetType().Name
+                        + " failed to dispose: " + ex,
+                    layer.GetType().GetHashCode() ^ 0x5A5A);
+            }
         }
 
         public override void MapRemoved()

@@ -458,7 +458,9 @@ namespace VisualTweaks
             string? shaderName,
             string owner)
         {
-            string id = "q" + queue + ":material:" + (shaderName ?? materialName);
+            // Include the material name so two materials sharing one shader are reported
+            // separately instead of the second being suppressed as a duplicate.
+            string id = "q" + queue + ":material:" + materialName + ":" + (shaderName ?? "");
             if (!ReportedIds.Add(id))
             {
                 return;
