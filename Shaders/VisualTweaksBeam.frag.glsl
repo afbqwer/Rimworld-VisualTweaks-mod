@@ -26,10 +26,10 @@
 //   vBeamC  intensity, quad width (cells), pad (cells), alpha (fade envelope)
 //   vBeamD  world direction (dir.x, dir.z), sustain flag, width scale — the
 //           world direction drives the world-axis aligned impact cross; sustain
-//           (1 for a long-hold beam such as VGE Chapter 2's anticraft beam)
-//           holds the envelope at full strength instead of decaying over t;
-//           width scale widens every lateral / radial size for VGE's 2-cell-wide
-//           ship beams (1 for the pulse beam)
+//           (1 for any long-hold beam) holds the envelope at full strength
+//           instead of decaying over t (used by sustained-beam fallbacks and
+//           third-party lasers); width scale widens every lateral / radial
+//           size for wide ship beams (1 for the pulse beam)
 //   vBeamE  virtual-edge fade length at the start anchor, at the end anchor,
 //           unused, unused — non-zero only for a VGE beam leaving or entering
 //           across the map border. The beam fades to zero at that anchor and

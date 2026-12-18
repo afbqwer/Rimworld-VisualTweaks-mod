@@ -843,9 +843,10 @@ namespace VisualTweaks
         // pulse beam; Mote.Alpha for VGE so its def fade times are respected.
         public float Alpha;
 
-        // 1 for a sustained beam (long solid phase: VGE Chapter 2's anticraft
-        // beam), 0 for a pulse / short flash. Passed to the shader via
-        // _BeamD.z so a sustained beam holds at full strength and decays only
+        // 1 for any sustained / long-hold beam, 0 for a pulse / short flash.
+        // Used by the sustained-beam fallback (VGE anticraft when the sweep
+        // shader is unavailable) and by third-party lasers (VWEL). Passed to
+        // the shader via _BeamD.z so the beam holds at full strength and fades
         // through Alpha instead of the pulse envelope.
         public float Sustain;
 
