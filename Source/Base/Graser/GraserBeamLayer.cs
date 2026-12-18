@@ -271,11 +271,12 @@ namespace VisualTweaks
                 out float pad);
 
             // Virtual map-edge endpoint: extend past the border and fade out
-            // along the beam axis via the same rule as BeamLayer.TrackVge.
-            // Without an edge cover (space / orbit maps) the fade + suppressed
-            // end flare make the beam dissolve past the border instead of
-            // showing a floating muzzle / welding arc in open space.
-            BeamLayer.ComputeEdgeFade(
+            // along the beam axis via the shared beam-edge rule (same as
+            // BeamLayer.TrackVge). Without an edge cover (space / orbit maps)
+            // the fade + suppressed end flare make the beam dissolve past the
+            // border instead of showing a floating muzzle / welding arc in open
+            // space.
+            BeamEdgeFade.ComputeEdgeFade(
                 map,
                 start.x,
                 start.z,
@@ -284,7 +285,7 @@ namespace VisualTweaks
                 length,
                 endOutside,
                 inbound,
-                BeamLayer.EdgeFadeLength(pad, ws),
+                BeamEdgeFade.EdgeFadeLength(pad, ws),
                 out float extendStart,
                 out float extendEnd,
                 out float startEdgeFade,

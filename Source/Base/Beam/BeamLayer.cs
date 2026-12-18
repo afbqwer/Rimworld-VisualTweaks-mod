@@ -285,7 +285,7 @@ namespace VisualTweaks
             // cover hides it, keeping the old clean cutoff; on maps without an
             // edge cover (space / orbit maps) the beam now fades to nothing
             // over the extended tail instead of ending in a floating flare.
-            ComputeEdgeFade(
+            BeamEdgeFade.ComputeEdgeFade(
                 map,
                 start.x,
                 start.z,
@@ -294,7 +294,7 @@ namespace VisualTweaks
                 length,
                 endOutside,
                 inbound,
-                EdgeFadeLength(pad, widthScale),
+                BeamEdgeFade.EdgeFadeLength(pad, widthScale),
                 out float extendStart,
                 out float extendEnd,
                 out float startEdgeFade,
@@ -515,141 +515,6 @@ namespace VisualTweaks
                 StartRealtime = Time.realtimeSinceStartup - ageSeconds,
                 UseTicks = Find.TickManager != null,
             });
-        }
-
-        // Minimum fade-out (and extension) distance at a virtual map-edge end,
-        // in cells. A short ~1.5x pad tail looked abrupt once the space maps had
-        // no edge cover to hide it; 10 cells gives the beam a long, gradual
-        // dissolve past the border. The pad multiple is kept as a floor for
-        // beams whose geometry is wider than this.
-        private const float EdgeFadeScale = 1.5f;
-        private const float EdgeFadeCells = 10f;
-
-        internal static float EdgeFadeLength(float pad, float widthScale)
-        {
-            float width = widthScale > 0f ? widthScale : 1f;
-            return Mathf.Max(Mathf.Max(pad * EdgeFadeScale, width), EdgeFadeCells);
-        }
-
-        /// <summary>
-        /// Geometry for a virtual map-edge endpoint (cross-map VGE beams):
-        /// extends the beam past the map border and reports the length of the
-        /// along-axis fade on that side.
-        ///   outbound (endOutside): end anchor is outside the map. The beam is
-        ///     extended so the tip sits at least fadeLen beyond the border;
-        ///     endFade runs from full at the border to zero at the tip.
-        ///   inbound: start anchor is an in-bounds edge cell. The beam is
-        ///     extended backwards so the tip sits fadeLen beyond the border;
-        ///     startFade runs from zero at the tip to full at the border.
-        /// The shader suppresses the endpoint flare (muzzle or impact / arc) on
-        /// the faded side, because that endpoint is not a real emitter / hit.
-        /// A fade of 0 means no virtual edge on that side.
-        /// </summary>
-        internal static void ComputeEdgeFade(
-            Map? map,
-            float startX,
-            float startZ,
-            float dirX,
-            float dirZ,
-            float length,
-            bool endOutside,
-            bool inbound,
-            float fadeLen,
-            out float extendStart,
-            out float extendEnd,
-            out float startFade,
-            out float endFade)
-        {
-            extendStart = 0f;
-            extendEnd = 0f;
-            startFade = 0f;
-            endFade = 0f;
-            if (map == null || map.Size.x <= 0 || map.Size.z <= 0)
-            {
-                return;
-            }
-
-            float mapW = map.Size.x;
-            float mapH = map.Size.z;
-            float fade = Mathf.Max(fadeLen, 0.01f);
-            if (endOutside)
-            {
-                float border = RayExitDistance(
-                    startX, startZ, dirX, dirZ, 0f, mapW, 0f, mapH);
-                if (border <= 1e-4f || border >= length)
-                {
-                    return;
-                }
-
-                float tip = border + fade;
-                if (tip > length)
-                {
-                    extendEnd = tip - length;
-                }
-
-                endFade = length + extendEnd - border;
-            }
-            else if (inbound)
-            {
-                float back = RayExitDistance(
-                    startX, startZ, -dirX, -dirZ, 0f, mapW, 0f, mapH);
-                if (back <= 1e-4f)
-                {
-                    return;
-                }
-
-                extendStart = back + fade;
-                startFade = extendStart - back;
-            }
-        }
-
-        /// <summary>
-        /// Distance along a unit direction from a point to leave an axis-aligned
-        /// rectangle. Returns 0 when the point is already outside; directions
-        /// parallel to both axes return infinity (caller drops the extension).
-        /// </summary>
-        internal static float RayExitDistance(
-            float px,
-            float pz,
-            float dx,
-            float dz,
-            float minX,
-            float maxX,
-            float minZ,
-            float maxZ)
-        {
-            if (px < minX || px > maxX || pz < minZ || pz > maxZ)
-            {
-                return 0f;
-            }
-
-            float tx = float.PositiveInfinity;
-            float tz = float.PositiveInfinity;
-            if (dx > 1e-6f)
-            {
-                tx = (maxX - px) / dx;
-            }
-            else if (dx < -1e-6f)
-            {
-                tx = (minX - px) / dx;
-            }
-
-            if (dz > 1e-6f)
-            {
-                tz = (maxZ - pz) / dz;
-            }
-            else if (dz < -1e-6f)
-            {
-                tz = (minZ - pz) / dz;
-            }
-
-            float t = Mathf.Min(tx, tz);
-            if (float.IsInfinity(t) || t < 0f)
-            {
-                return 0f;
-            }
-
-            return t;
         }
 
         /// <summary>

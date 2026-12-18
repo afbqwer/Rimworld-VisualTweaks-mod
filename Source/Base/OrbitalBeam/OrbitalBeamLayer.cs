@@ -18,7 +18,8 @@ namespace VisualTweaks
     /// Deliberately separate from the pulse beam / Graser sweep layers: no
     /// shared source flag, no shared renderer, no shared settings. Only the
     /// generic overlay infrastructure (IOverlayLayer, OverlayFrame, the
-    /// Waylith shader bridge) is reused.
+    /// Waylith shader bridge) and the shared map-edge fade math
+    /// (<see cref="BeamEdgeFade"/>) are reused.
     /// </summary>
     internal sealed class OrbitalBeamLayer : IOverlayLayer
     {
@@ -30,13 +31,6 @@ namespace VisualTweaks
 
         private OrbitalBeamRenderer? beamRenderer;
         private bool errorLogged;
-
-        // Minimum fade-out (and extension) past a virtual map-edge end, in
-        // cells. Same magnitudes as the cross-map beam path: a short ~1.5x pad
-        // tail looked abrupt on space maps with no edge cover; 10 cells gives
-        // the beam a long, gradual dissolve past the border.
-        private const float EdgeFadeCells = 10f;
-        private const float EdgeFadeScale = 1.5f;
 
         /// <summary>
         /// Per-frame entry from the CompOrbitalBeam.PostDraw prefix. Geometry
@@ -74,7 +68,16 @@ namespace VisualTweaks
             // Map-edge extension + fade: on space maps with no edge cover the
             // sky-side tail dissolves past the border instead of hard-cutting
             // outside the map rect.
-            ComputeEdgeFade(map, impact, dir, length, pad, out float extendStart, out float startFade);
+            BeamEdgeFade.ComputeStartFadeFromImpact(
+                map,
+                impact.x,
+                impact.z,
+                dir.x,
+                dir.z,
+                length,
+                BeamEdgeFade.EdgeFadeLength(pad, 1f),
+                out float extendStart,
+                out float startFade);
             float drawLength = length + extendStart;
 
             // Local +Z follows the downward axis (sky entry -> impact), the
@@ -154,108 +157,6 @@ namespace VisualTweaks
                 HaloB = halo.b,
                 Matrix = matrix,
             });
-        }
-
-        /// <summary>
-        /// Virtual map-edge extension for the sky-side end of the beam. The
-        /// impact sits inside the map; the sky entry may already be past a
-        /// border. RayExitDistance finds how far along the axis the ray leaves
-        /// the map rect, then the quad is extended so the faded tail sits at
-        /// least fadeLen beyond that border. startFade is the along-axis
-        /// distance over which the beam rises from zero at the extended tip to
-        /// full brightness at the border. A fade of 0 means no virtual edge.
-        /// </summary>
-        private static void ComputeEdgeFade(
-            Map map,
-            Vector3 impact,
-            Vector3 dir,
-            float length,
-            float pad,
-            out float extendStart,
-            out float startFade)
-        {
-            extendStart = 0f;
-            startFade = 0f;
-
-            if (map == null || map.Size.x <= 0f || map.Size.z <= 0f)
-            {
-                return;
-            }
-
-            float fadeLen = Mathf.Max(pad * EdgeFadeScale, EdgeFadeCells);
-            float border = RayExitDistance(
-                impact.x,
-                impact.z,
-                -dir.x,
-                -dir.z,
-                0f,
-                map.Size.x,
-                0f,
-                map.Size.z);
-
-            if (border <= 1e-4f || border >= length)
-            {
-                return;
-            }
-
-            // border is measured from the impact toward the sky, while the
-            // shader's along axis starts at the sky-side tip and ends at the
-            // impact (along drawLength). The border therefore sits at along
-            // drawLength - border. Keep the vanilla length when it already
-            // reaches fadeLen past the border; otherwise extend the sky side
-            // so the fade tail fits inside the quad.
-            float drawLength = Mathf.Max(length, border + fadeLen);
-            extendStart = drawLength - length;
-            startFade = drawLength - border;
-        }
-
-        /// <summary>
-        /// Distance along a unit direction from a point to leave an axis-aligned
-        /// rectangle. Returns 0 when the point is already outside; directions
-        /// parallel to both axes return infinity (caller drops the extension).
-        /// </summary>
-        private static float RayExitDistance(
-            float px,
-            float pz,
-            float dx,
-            float dz,
-            float minX,
-            float maxX,
-            float minZ,
-            float maxZ)
-        {
-            if (px < minX || px > maxX || pz < minZ || pz > maxZ)
-            {
-                return 0f;
-            }
-
-            float tx = float.PositiveInfinity;
-            float tz = float.PositiveInfinity;
-            if (dx > 1e-6f)
-            {
-                tx = (maxX - px) / dx;
-            }
-            else if (dx < -1e-6f)
-            {
-                tx = (minX - px) / dx;
-            }
-
-            if (dz > 1e-6f)
-            {
-                tz = (maxZ - pz) / dz;
-            }
-            else if (dz < -1e-6f)
-            {
-                tz = (minZ - pz) / dz;
-            }
-
-            float t = Mathf.Min(tx, tz);
-            if (float.IsInfinity(t) || t < 0f)
-            {
-                return 0f;
-            }
-
-            return t;
         }
 
         /// <summary>
