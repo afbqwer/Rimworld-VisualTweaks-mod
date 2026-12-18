@@ -185,7 +185,12 @@ void main()
     // so every seconds-based "hold" branch is disabled for them.
     float hold = sustain * (spikeByT ? 0.0 : 1.0);
     float attack = mix(smoothstep(0.0, 0.025, t), smoothstep(0.0, 0.06, age), hold);
-    float decay = mix(pow(max(1.0 - t, 0.0), u._TimeK.x), 1.0, hold);
+    // Decay keys on sustain, NOT hold: a VEF laser has sustain=1 but spikeByT=1,
+    // so it needs decay=1 (no pulse taper) while its spike/muzzle/impact stay in
+    // pulse form. VEF's own Opacity envelope, already folded into alpha above,
+    // is then the single fade. Using hold here would taper the beam twice and
+    // make it die faster than VEF's lifetime and shape intend.
+    float decay = mix(pow(max(1.0 - t, 0.0), u._TimeK.x), 1.0, sustain);
     float env = attack * decay;
     // Coherent white-hot spike at the start of the shot, not per-frame flicker.
     // The sustained beam keys it to real seconds so it is a brief ignition pop
