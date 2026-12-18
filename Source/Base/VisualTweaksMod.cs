@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using Verse;
 
@@ -835,11 +835,43 @@ namespace VisualTweaks
         {
             DoBeamSection(listing);
 
+            DoVgeBeamSection(listing);
+
             DoGraserBeamSection(listing);
 
             DoHeatMarkSection(listing);
 
             SettingsLayout.Finish(listing);
+        }
+
+        /// <summary>
+        /// Dedicated section for VGE's own beam defs: the ship-mounted
+        /// artillery pulse beam (Chapter 1, also reused by Chapter 2's emitter
+        /// and caster) and Chapter 2's enemy sustained anticraft beam. Hidden
+        /// when no VGE beam def is loaded (the compat has nothing to replace
+        /// then). The pulse beam uses the Beam Repeater pulse shader above; the
+        /// sustained anticraft beam borrows the Beam Graser sweep shader and
+        /// its sliders (see DoGraserBeamSection) so it reads as this mod's
+        /// sustained cutting beam. Only the on/off switch is VGE's own, because
+        /// VGE owns separate defs, lifespans and cross-map geometry.
+        /// </summary>
+        private static void DoVgeBeamSection(Listing_Standard listing)
+        {
+            if (!VgeBeamBridge.Available)
+            {
+                return;
+            }
+
+            SettingsLayout.Header(listing, "VisualTweaks_VgeBeam_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_VgeBeam_Enable".Translate(),
+                ref VisualTweaksSettings.vgeBeamEnabled,
+                "VisualTweaks_VgeBeam_EnableTip".Translate());
+
+            if (!BeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Beam_ShaderMissing".Translate());
+            }
         }
 
         /// <summary>
@@ -994,6 +1026,10 @@ namespace VisualTweaks
                 ref VisualTweaksSettings.beamTrackTargets,
                 "VisualTweaks_Beam_TrackTargetsTip".Translate());
             listing.CheckboxLabeled(
+                "VisualTweaks_Beam_RandomLanding".Translate(),
+                ref VisualTweaksSettings.beamRandomLanding,
+                "VisualTweaks_Beam_RandomLandingTip".Translate());
+            listing.CheckboxLabeled(
                 "VisualTweaks_Beam_HeatMark".Translate(),
                 ref VisualTweaksSettings.beamHeatMarkEnabled,
                 "VisualTweaks_Beam_HeatMarkTip".Translate());
@@ -1082,8 +1118,11 @@ namespace VisualTweaks
         /// Completely separate from the Beam Repeater section above: the sweep has
         /// its own lifecycle (driven by Mote.Alpha), colour scheme (the Mote's real
         /// colour as core, halo hue derived from it) and welding-arc flash, so each
-        /// beam can be replaced or tuned without touching the other. The ground
-        /// heat marks both beams share live in DoHeatMarkSection below.
+        /// beam can be replaced or tuned without touching the other. The same shader
+        /// and sliders also style VGE Chapter 2's sustained anticraft beam
+        /// (VGE_Mote_AnticraftBeam), which is a 10 s static beam; it is enabled by the
+        /// VGE switch, not the Graser switch. The ground heat marks all beams share
+        /// live in DoHeatMarkSection below.
         /// </summary>
         private static void DoGraserBeamSection(Listing_Standard listing)
         {

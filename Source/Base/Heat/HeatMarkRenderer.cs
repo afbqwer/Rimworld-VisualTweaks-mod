@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
@@ -37,12 +37,15 @@ namespace VisualTweaks
         internal static readonly float GroundAltitude =
             Altitudes.AltitudeFor(AltitudeLayer.FloorEmplacement) + Altitudes.AltInc;
 
-        // Above low-plant slot: just over LowPlant (grass, bushes, most farm
-        // crops) and well under MoteLow / Building, so trees (TreeBase also uses
-        // Building), walls and other buildings still occlude the marks by depth.
-        // +AltInc keeps it clear of anything sitting exactly on the LowPlant layer.
+        // Above low-plant slot: lifted several AltInc over LowPlant (grass,
+        // bushes, most farm crops). A single AltInc was enough to pass the depth
+        // test but visually indistinguishable; 4 keeps the embers clearly on top
+        // of low plants while staying well under MoteLow / Building, so trees
+        // (TreeBase also uses Building), walls and pawns still occlude by depth.
+        private const float AbovePlantsLiftIncs = 4f;
         internal static readonly float AbovePlantsAltitude =
-            Altitudes.AltitudeFor(AltitudeLayer.LowPlant) + Altitudes.AltInc;
+            Altitudes.AltitudeFor(AltitudeLayer.LowPlant)
+            + Altitudes.AltInc * AbovePlantsLiftIncs;
 
         private static readonly int HeatAId = Shader.PropertyToID("_HeatA");
         private static readonly int HeatKId = Shader.PropertyToID("_HeatK");
@@ -52,7 +55,7 @@ namespace VisualTweaks
         // HeatMarkLayer.MaxHeatMarks) so one instanced draw always covers them.
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
-        // One vec4 per mark: age (seconds), seed, unused, unused.
+        // One vec4 per mark: age (seconds), seed, size scale, unused.
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
@@ -77,8 +80,6 @@ namespace VisualTweaks
             float size = Math.Max(VisualTweaksSettings.heatMarkSize, 0.02f);
             float cool = Math.Max(VisualTweaksSettings.heatMarkCool, 0.05f);
             float gain = VisualTweaksSettings.heatMarkGain;
-            float quadSize = size * QuadSizeFactor;
-            float radius = size * 1.2f;
 
             float altitude = VisualTweaksSettings.heatMarkAbovePlants
                 ? AbovePlantsAltitude
@@ -96,6 +97,10 @@ namespace VisualTweaks
                     continue;
                 }
 
+                float sizeScale = mark.SizeScale > 0f ? mark.SizeScale : 1f;
+                float markSize = size * sizeScale;
+                float quadSize = markSize * QuadSizeFactor;
+                float radius = markSize * 1.2f;
                 if (mark.X + radius < view.minX
                     || mark.X - radius > view.maxX
                     || mark.Z + radius < view.minZ
@@ -110,7 +115,7 @@ namespace VisualTweaks
                     new Vector3(quadSize, 1f, quadSize)));
 
                 EnsureParamsCapacity(count + 1);
-                instanceParams[count] = new NVector4(age, mark.Seed, 0f, 0f);
+                instanceParams[count] = new NVector4(age, mark.Seed, sizeScale, 0f);
                 count++;
             }
 

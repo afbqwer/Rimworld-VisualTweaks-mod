@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using RimWorld;
@@ -62,6 +62,15 @@ namespace VisualTweaks
 
         /// <summary>True when both Graser shaders compiled (the sweep can be replaced).</summary>
         public static bool ShaderReady => beamShaderReady && heatShaderReady;
+
+        /// <summary>
+        /// True when the sweep body shader is compiled and not disabled at
+        /// runtime, ignoring the Graser's own on/off switch. VGE's sustained
+        /// anticraft beam borrows this shader and its sliders but is gated by
+        /// the VGE switch (vgeBeamEnabled), so turning the Graser replacement
+        /// off must not take the anticraft beam down with it.
+        /// </summary>
+        internal static bool BeamRuntimeAvailable => beamShaderReady && !beamRuntimeDisabled;
 
         /// <summary>
         /// True when the sweep should replace the vanilla Mote_GraserBeamBase

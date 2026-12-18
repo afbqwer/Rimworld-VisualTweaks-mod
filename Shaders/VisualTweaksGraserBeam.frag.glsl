@@ -1,4 +1,4 @@
-#version 450
+﻿#version 450
 
 // Fully procedural sweeping beam visual for the Beam Graser
 // (Mote_GraserBeamBase). Ported from Tools/GraserBeamPreview.html: the
@@ -19,9 +19,16 @@
 // Per-instance data arrives through the vertex stage:
 //   vBeamB  length (cells), seed, age (seconds), alpha (Mote.Alpha)
 //   vBeamC  intensity, quad width (cells), pad (cells), unused
-//   vBeamD  world direction (dir.x, dir.z), unused, unused — for the world-axis
-//           aligned welding-arc cross at the sweep head
+//   vBeamD  world direction (dir.x, dir.z), unused, width scale — the world
+//           direction drives the world-axis aligned welding-arc cross at the
+//           sweep head; width scale widens every lateral / radial size (1 for
+//           the vanilla Graser, 2 for VGE's 2-cell-wide anticraft beam)
 //   vBeamE  core colour rgb (effective beam colour), unused
+//   vBeamF  virtual-edge fade length at the start anchor, at the end anchor,
+//           unused, unused — non-zero only for a VGE cross-map beam. The beam
+//           fades to zero at that anchor and the flare on that side (muzzle /
+//           sweep-head glow and welding arc) is suppressed, so a map without an
+//           edge cover (space) sees a soft dissolve past the border.
 //
 // Material constants (shared by every sweep, set from VisualTweaksSettings):
 //   _Shape      core width, sheath width, halo width, energy frequency
@@ -50,6 +57,7 @@ layout(location = 1) in vec4 vBeamB;
 layout(location = 2) in vec4 vBeamC;
 layout(location = 3) in vec4 vBeamD;
 layout(location = 4) in vec4 vBeamE;
+layout(location = 5) in vec4 vBeamF;
 
 layout(location = 0) out vec4 outColor;
 
@@ -59,6 +67,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _BeamC;     // @default = vec4(0.85, 3.0, 1.0, 0.0)
     vec4 _BeamD;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _BeamE;     // @default = vec4(1.0, 1.0, 1.0, 1.0)
+    vec4 _BeamF;     // @default = vec4(0.0, 0.0, 0.0, 0.0)
     vec4 _Shape;     // @default = vec4(0.055, 0.11, 0.30, 0.8)
     vec4 _Flow;      // @default = vec4(8.0, 2.6, 2.6, 0.5)
     vec4 _Sustain;   // @default = vec4(0.30, 0.10, 3.0, 0.8)
@@ -110,6 +119,11 @@ void main()
     float gain = vBeamC.x;
     float quadW = vBeamC.y;
     float pad = max(vBeamC.z, 0.0);
+    float widthScale = vBeamD.w > 0.0 ? vBeamD.w : 1.0;
+    float startEdgeFade = max(vBeamF.x, 0.0);
+    float endEdgeFade = max(vBeamF.y, 0.0);
+    float startFlare = startEdgeFade > 0.0 ? 0.0 : 1.0;
+    float endFlare = endEdgeFade > 0.0 ? 0.0 : 1.0;
     float halfW = quadW * 0.5;
 
     float along = -pad + vUv.y * (lengthT + 2.0 * pad);
@@ -128,7 +142,14 @@ void main()
     float edge = 1.0 - smoothstep(halfW * 0.86, halfW, abs(lateral));
     float endFade = smoothstep(-pad, -pad + 0.2, along)
                   * (1.0 - smoothstep(lengthT + pad - 0.2, lengthT + pad, along));
-    gain *= edge * endFade;
+    // Virtual map-edge fade: dissolve along the beam toward the extended
+    // endpoint (space maps have no edge cover to hide the extension).
+    float edgeFade = 1.0;
+    if (startEdgeFade > 0.0)
+        edgeFade *= smoothstep(0.0, startEdgeFade, along);
+    if (endEdgeFade > 0.0)
+        edgeFade *= 1.0 - smoothstep(lengthT - endEdgeFade, lengthT, along);
+    gain *= edge * endFade * edgeFade;
     if (gain <= 0.0)
     {
         outColor = vec4(0.0);
@@ -169,11 +190,11 @@ void main()
     float emerge = 1.0 - exp(-alongP / (flareLen * 0.30));
 
     // ---- cross-section: coloured core + plasma sheath + halo + bloom --------
-    float coreW = u._Shape.x * (0.95 + 0.10 * nLow) * (1.0 + strike * 0.30)
+    float coreW = u._Shape.x * widthScale * (0.95 + 0.10 * nLow) * (1.0 + strike * 0.30)
                 * (1.0 + flareAmt * u._Ends.w);
-    float sheathW = u._Shape.y * (0.96 + 0.08 * nLow)
+    float sheathW = u._Shape.y * widthScale * (0.96 + 0.08 * nLow)
                   * (1.0 + flareAmt * u._Ends.w * 0.95);
-    float haloW = u._Shape.z * (0.95 + 0.10 * nLow)
+    float haloW = u._Shape.z * widthScale * (0.95 + 0.10 * nLow)
                 * (1.0 + flareAmt * u._Ends.w * 0.85);
 
     float l2 = lateral * lateral;
@@ -220,10 +241,10 @@ void main()
          * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
 
     // ---- muzzle: steady source glow for as long as the beam is alive --------
-    float mR = max(u._Ends.x, 0.02);
+    float mR = max(u._Ends.x * widthScale, 0.02);
     vec2 mrel = vec2(along, lateral);
     float md2 = dot(mrel, mrel);
-    float muzzleT = env * (0.90 + 0.45 * strike) * shimmer;
+    float muzzleT = env * (0.90 + 0.45 * strike) * shimmer * startFlare;
     float muzzle = exp(-md2 / (mR * mR));
     float muzzleWide = exp(-md2 / max(mR * mR * 3.4, 1e-6));
     float muzzleCore = exp(-md2 / max(mR * mR * 0.10, 1e-6));
@@ -231,13 +252,13 @@ void main()
     col += coreCol * muzzleCore * 1.15 * u._Gain.z * muzzleT;
 
     // ---- sweep head: persistent cutting point --------------------------------
-    float iR = max(u._Ends.y, 0.04) * (0.95 + 0.16 * strike);
+    float iR = max(u._Ends.y * widthScale, 0.04) * (0.95 + 0.16 * strike);
     vec2 irel = vec2(along - lengthT, lateral);
     float id2 = dot(irel, irel);
     float impact = exp(-id2 / (iR * iR));
     float impactBloom = exp(-id2 / max(iR * iR * 3.4, 1e-6));
     float impactCore = exp(-id2 / max(iR * iR * 0.10, 1e-6));
-    float impactT = env * (0.92 + 0.16 * (nAge - 0.5)) * (1.0 + 0.35 * strike);
+    float impactT = env * (0.92 + 0.16 * (nAge - 0.5)) * (1.0 + 0.35 * strike) * endFlare;
     col += haloCol * (impact * 0.72 + impactBloom * 0.30) * u._Gain.w * impactT;
     col += coreCol * impactCore * 1.25 * u._Gain.w * impactT;
 
@@ -249,8 +270,8 @@ void main()
     // axes (map X / Z = screen horizontal / vertical), not the beam direction,
     // so the "+" stays upright while the sweep turns: convert the beam-local
     // offset from the head back to world xz for the arms.
-    float aR = max(u._Arc.x, 0.02);
-    float aW = max(u._Arc.y, 0.004);
+    float aR = max(u._Arc.x * widthScale, 0.02);
+    float aW = max(u._Arc.y * widthScale, 0.004);
     float flick = 1.0 + (vnoise1(age * 26.0 + seed * 37.0) - 0.5) * 2.0 * u._Arc.z;
     vec2 hw = irel.x * dir + irel.y * perp;
     float hx2 = hw.x * hw.x;
@@ -259,7 +280,7 @@ void main()
     float crossH = exp(-hz2 / (aW * aW)) * exp(-hx2 / (aR * aR * 0.55));
     float crossV = exp(-hx2 / (aW * aW)) * exp(-hz2 / (aR * aR * 0.55));
     float arc = (arcCore * 1.25 + (crossH + crossV) * 0.85) * flick * u._Arc.w;
-    col += vec3(1.00, 0.98, 0.94) * arc * env * u._Gain.w;
+    col += vec3(1.00, 0.98, 0.94) * arc * env * endFlare * u._Gain.w;
 
     outColor = vec4(clamp(col * gain, 0.0, 1.0), 1.0);
 }

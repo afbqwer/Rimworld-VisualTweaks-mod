@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
@@ -24,8 +24,8 @@ namespace VisualTweaks
     internal sealed class GraserBeamRenderer : IDisposable
     {
         // Same late queue as the pulse beam (3179): above vanilla's multiply
-        // sun shadows and fog of war, below darkness. Shared with vacuum leak /
-        // shockwave — no new queue slot is occupied.
+        // sun shadows, fog of war and the 3177 refraction band (vacuum leak /
+        // shockwave), below darkness — no new queue slot is occupied.
         private const int RenderQueue = 3179;
 
         private const int InstancedThreshold = 8;
@@ -67,6 +67,7 @@ namespace VisualTweaks
         private static readonly int BeamCId = Shader.PropertyToID("_BeamC");
         private static readonly int BeamDId = Shader.PropertyToID("_BeamD");
         private static readonly int BeamEId = Shader.PropertyToID("_BeamE");
+        private static readonly int BeamFId = Shader.PropertyToID("_BeamF");
         private static readonly int ShapeId = Shader.PropertyToID("_Shape");
         private static readonly int FlowId = Shader.PropertyToID("_Flow");
         private static readonly int SustainId = Shader.PropertyToID("_Sustain");
@@ -82,17 +83,21 @@ namespace VisualTweaks
         // capacity (no per-frame allocation once warmed up).
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
-        // Four vec4 per sweep, matching _BeamParams in the shaders:
+        // Five vec4 per sweep, matching _BeamParams in the shaders:
         //   (length, seed, age, alpha),
         //   (intensity, quadW, pad, 0),
-        //   (dir.x, dir.z, 0, 0)  -- world direction for the world-axis arc cross
+        //   (dir.x, dir.z, 0, widthScale) -- world direction for the world-axis
+        //       arc cross, and the lateral width factor (1 for the Graser sweep,
+        //       2 for VGE's 2-cell-wide anticraft beam)
         //   (core.r, core.g, core.b, 1) -- effective beam colour of this Mote
+        //   (startEdgeFade, endEdgeFade, 0, 0) -- virtual map-edge fade lengths
+        //       (0 for every in-map sweep)
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
             new MaterialPropertyBlock();
 
-        private readonly DrawProperty[] drawProperties = new DrawProperty[4];
+        private readonly DrawProperty[] drawProperties = new DrawProperty[5];
 
         private Material? material;
         private ComputeBuffer? paramsBuffer;
@@ -116,8 +121,8 @@ namespace VisualTweaks
                 }
 
                 instanceMatrices.Add(beam.Matrix);
-                int p = count * 4;
-                EnsureParamsCapacity(p + 4);
+                int p = count * 5;
+                EnsureParamsCapacity(p + 5);
                 instanceParams[p] = new NVector4(
                     beam.Length,
                     beam.Seed,
@@ -132,12 +137,17 @@ namespace VisualTweaks
                     beam.DirX,
                     beam.DirZ,
                     0f,
-                    0f);
+                    beam.WidthScale);
                 instanceParams[p + 3] = new NVector4(
                     beam.CoreR,
                     beam.CoreG,
                     beam.CoreB,
                     1f);
+                instanceParams[p + 4] = new NVector4(
+                    beam.StartEdgeFade,
+                    beam.EndEdgeFade,
+                    0f,
+                    0f);
                 count++;
             }
 
@@ -164,11 +174,12 @@ namespace VisualTweaks
         {
             for (int i = 0; i < count; i++)
             {
-                int p = i * 4;
+                int p = i * 5;
                 drawProperties[0] = DrawProperty.Vector(BeamBId, instanceParams[p]);
                 drawProperties[1] = DrawProperty.Vector(BeamCId, instanceParams[p + 1]);
                 drawProperties[2] = DrawProperty.Vector(BeamDId, instanceParams[p + 2]);
                 drawProperties[3] = DrawProperty.Vector(BeamEId, instanceParams[p + 3]);
+                drawProperties[4] = DrawProperty.Vector(BeamFId, instanceParams[p + 4]);
 
                 Graphics.DrawMesh(
                     MeshPool.plane10,
@@ -199,7 +210,7 @@ namespace VisualTweaks
 
         private void DrawInstanced(int count, Material material)
         {
-            int needed = count * 4;
+            int needed = count * 5;
             if (paramsBuffer == null || paramsBufferCapacity < needed)
             {
                 // Grow on demand; only the used prefix is written each frame.

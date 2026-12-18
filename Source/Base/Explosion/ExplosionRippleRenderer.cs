@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -19,10 +19,14 @@ namespace VisualTweaks
     /// </summary>
     internal sealed class ExplosionRippleRenderer : IDisposable
     {
-        // Shared with the vacuum leak: both need the post-fog, pre-darkness slot, and the
-        // shader defs also share one scene grab at this queue, so the frame is copied
+        // Shared with the vacuum leak: both sample a grabbed frame and write an opaque
+        // composite, so both live at 3177, below the additive beam band at 3179. The
+        // shockwave must never share a queue with the beams: inside one queue Waylith
+        // sorts by camera depth, so a wave whose quad centre was nearer the camera
+        // would overwrite the beam with its pre-beam grabbed frame and cut bands out
+        // of it. The two shaders share one scene grab at 3177, so the frame is copied
         // once per frame instead of once per effect.
-        private const int RenderQueue = 3179;
+        private const int RenderQueue = 3177;
 
         // A single wave is ~0.2 µs with the plain path; the instanced setup has a
         // fixed cost (buffer rent/write, descriptor set, binding list) in the low

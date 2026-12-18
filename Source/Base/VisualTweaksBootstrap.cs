@@ -21,6 +21,7 @@ namespace VisualTweaks
                 BuildingImpactBridge.Initialize();
                 BeamBridge.Initialize();
                 GraserBeamBridge.Initialize();
+                VgeBeamBridge.Initialize();
 
                 int culledDefsFixed = ShieldCullFix.Apply();
 
@@ -42,6 +43,8 @@ namespace VisualTweaks
                 MechSparkPatches.Apply(harmony);
                 BuildingImpactPatches.Apply(harmony);
                 BeamPatches.Apply(harmony);
+                BeamLandingPatches.Apply(harmony);
+                VgeBeamPatches.Apply(harmony);
                 RenderDrawDiagnostics.Apply(harmony);
 
                 // The hex lattice is baked HERE, not on the first shield that gets
@@ -76,6 +79,10 @@ namespace VisualTweaks
                     + (BeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", procedural Graser beam "
                     + (GraserBeamBridge.ShaderReady ? "ready" : "disabled")
+                    + ", VGE ship beam compat "
+                    + (VgeBeamBridge.Available
+                        ? (VgeBeamBridge.Active ? "ready" : "present, disabled")
+                        : "n/a")
                     + ", off-screen shield culling fixed on "
                     + culledDefsFixed + " def(s)).");
             }

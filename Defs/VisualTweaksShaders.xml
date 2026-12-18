@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Defs>
   <!--
     GPU ribbon expansion for the wind particle style. Draws under the fog/overlay
@@ -152,16 +152,27 @@
     a hull breach blows into space, and the radial suction disc left when a
     ceiling is opened (Odyssey vacuum maps only).
 
-    Queue 3179 sits above the vanilla vacuum fog (3170) and dust (3171), above
-    fog of war / terrain curtain / sun shadow fade (3175), gravship shadow (3176)
-    and gravship distortion (3178), and below the darkness layer (3180). 3175
-    itself is occupied by three vanilla shaders, so the effect must not land
-    there despite the analysis doc suggesting that slot.
+    Queue 3177 sits above the vanilla vacuum fog (3170) and dust (3171), above
+    fog of war / terrain curtain / sun shadow fade (3175) and gravship shadow
+    (3176), and below gravship distortion (3178), the additive beam band (3179)
+    and the darkness layer (3180). 3175 itself is occupied by three vanilla
+    shaders, so the effect must not land there despite the analysis doc suggesting
+    that slot; 3177 is free.
 
-    The shockwave below uses the same queue and the same grab: both need exactly
-    the post-fog, pre-darkness frame, so one declaration feeds both shaders and
-    Waylith copies the frame once instead of twice. Within the queue the two are
-    ordered by altitude (the shockwave sits above the air layer), not by number.
+    It deliberately sits BELOW 3179. This shader samples the grabbed frame and
+    writes an opaque composite, so it replaces whatever was drawn before it in
+    the same queue. Waylith orders draws inside one queue by camera depth, not by
+    altitude, so while this shader shared 3179 with the beams (beam, Graser, heat
+    marks) a leak stream or explosion shockwave whose quad centre was nearer the
+    camera overwrote the beam, and the grab (taken before 3179 draws) never
+    contained the beam to refract either. At 3177 the grab is taken above fog of
+    war and the refraction overlays always draw before every additive light layer
+    at 3179, so a beam is never cut or erased by them.
+
+    The shockwave below uses the same queue and the same grab: both need the same
+    post-fog frame, so one declaration feeds both shaders and Waylith copies the
+    frame once instead of twice. Within the queue the two are ordered by altitude
+    (the shockwave sits above the air layer), not by number.
   -->
   <ShaderDef>
     <defName>VisualTweaksVacuumLeak</defName>
@@ -175,10 +186,10 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3179</renderQueue>
+      <renderQueue>3177</renderQueue>
       <sceneGrab>
         <name>VisualTweaksRefraction</name>
-        <queue>3179</queue>
+        <queue>3177</queue>
       </sceneGrab>
     </shaderProgram>
   </ShaderDef>
@@ -187,9 +198,13 @@
     Screen-space refraction shockwave for explosions.
 
     Shares the vacuum leak's queue and scene grab (see above): the grab is taken
-    at 3179, after fog of war (3175) and before darkness (3180), and contains
-    everything the shockwave may bend. The quad itself covers only the blast
-    radius, so this is not a full-screen post-process pass.
+    at 3177, after fog of war (3175) and below gravship distortion (3178), the
+    additive beam band (3179) and darkness (3180), and contains everything the
+    shockwave may bend. The quad itself covers only the blast radius, so this is
+    not a full-screen post-process pass. Drawing below the additive beam layers
+    at 3179 is what keeps a sustained beam whole when explosions ripple around
+    it: the shockwave replaces pixels with its grabbed composite, so it must run
+    before the additive light, never on top of it.
   -->
   <ShaderDef>
     <defName>VisualTweaksExplosionRipple</defName>
@@ -203,10 +218,10 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3179</renderQueue>
+      <renderQueue>3177</renderQueue>
       <sceneGrab>
         <name>VisualTweaksRefraction</name>
-        <queue>3179</queue>
+        <queue>3177</queue>
       </sceneGrab>
     </shaderProgram>
   </ShaderDef>
@@ -285,10 +300,12 @@
 
     Queue 3179 sits above vanilla's sun shadows (SunShadow 3170) and object drop
     shadows (SunShadowFade 3175), so a shadow band never darkens the beam, and
-    above fog of war / terrain curtain (3175) and gravship layers (3176, 3178),
-    while staying below darkness (3180) — the same band the vacuum leak and
-    shockwave overlays use. Additive blend; one auto-fitted quad per shot, whose
-    UVs map to beam-local coordinates so the quad itself clips the effect.
+    above fog of war / terrain curtain (3175), gravship layers (3176, 3178) and
+    the opaque refraction band at 3177 (vacuum leak / shockwave / shield ripple),
+    while staying below darkness (3180). Running above 3177 is required: those
+    shaders replace pixels with a grabbed pre-beam frame, so additive light must
+    come after them. Additive blend; one auto-fitted quad per shot, whose UVs map
+    to beam-local coordinates so the quad itself clips the effect.
   -->
   <ShaderDef>
     <defName>VisualTweaksBeam</defName>
@@ -310,9 +327,10 @@
     Sweeping beam (Beam Graser / Mote_GraserBeamBase), fully procedural: smooth
     plasma flow, coloured core, hue-following halo, muzzle / sweep-head glow,
     world-axis-aligned white welding-arc cross flash. No texture is sampled and
-    no scene grab is needed. Same late queue as the pulse beam (3179, shared
-    with the vacuum leak and shockwave band): above vanilla's multiply sun
-    shadows and fog of war, below darkness. One auto-fitted quad per sweep.
+    no scene grab is needed. Same late queue as the pulse beam (3179): above
+    vanilla's multiply sun shadows, fog of war and the 3177 opaque refraction
+    band (vacuum leak / shockwave / shield ripple), below darkness. One
+    auto-fitted quad per sweep.
   -->
   <ShaderDef>
     <defName>VisualTweaksGraserBeam</defName>

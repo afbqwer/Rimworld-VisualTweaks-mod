@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Verse;
@@ -35,13 +35,29 @@ namespace VisualTweaks
         /// <summary>Adds one mark timestamped with the current tick / realtime.</summary>
         internal void AddMark(float x, float z)
         {
+            AddMark(x, z, 1f);
+        }
+
+        /// <summary>
+        /// Adds one mark scaled relative to the shared heatMarkSize setting.
+        /// VGE ship beams pass their drawSize width factor so a 2-cell-wide
+        /// beam leaves a correspondingly larger ember.
+        /// </summary>
+        internal void AddMark(float x, float z, float sizeScale)
+        {
             TickManager? tickManager = Find.TickManager;
             bool useTicks = tickManager != null;
             int nowTick = tickManager?.TicksGame ?? 0;
-            AddMark(x, z, nowTick, Time.realtimeSinceStartup, useTicks);
+            AddMark(x, z, nowTick, Time.realtimeSinceStartup, useTicks, sizeScale);
         }
 
-        internal void AddMark(float x, float z, int nowTick, float realtime, bool useTicks)
+        internal void AddMark(
+            float x,
+            float z,
+            int nowTick,
+            float realtime,
+            bool useTicks,
+            float sizeScale = 1f)
         {
             if (heatMarks.Count >= MaxHeatMarks)
             {
@@ -57,6 +73,7 @@ namespace VisualTweaks
                 BirthTick = nowTick,
                 BirthRealtime = realtime,
                 UseTicks = useTicks,
+                SizeScale = sizeScale > 0f ? sizeScale : 1f,
             });
         }
 
@@ -155,6 +172,10 @@ namespace VisualTweaks
         public int BirthTick;
         public float BirthRealtime;
         public bool UseTicks;
+
+        // Relative size multiplier (1 for pulse / Graser marks; VGE passes its
+        // drawSize width factor).
+        public float SizeScale;
 
         public float AgeSeconds(int nowTick, float realtime)
         {

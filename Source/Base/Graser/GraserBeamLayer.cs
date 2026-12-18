@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
+using RimWorld;
 using UnityEngine;
 using Verse;
 
@@ -17,6 +18,13 @@ namespace VisualTweaks
     ///
     /// Unlike the pulse beam there is no separate lifetime: the sweep lasts as
     /// long as the Mote lives and fades with Mote.Alpha.
+    ///
+    /// Vanilla Gravship Expanded Chapter 2's sustained anticraft beam
+    /// (VGE_Mote_AnticraftBeam, a 10 s static two-link beam) is rendered by
+    /// this same layer and shader (see TrackVge), so the big beam reads as the
+    /// Graser's sustained cutting beam instead of a held pulse flash. Entries
+    /// carry their own source flag so either switch can be turned off without
+    /// dropping the other's live beams.
     /// </summary>
     internal sealed class GraserBeamLayer : IOverlayLayer
     {
@@ -94,7 +102,7 @@ namespace VisualTweaks
             float headX = center.x + dirX * length * 0.5f;
             float headZ = center.z + dirZ * length * 0.5f;
 
-            Color core = ResolveCoreColor(instanceColor);
+            Color core = ResolveCoreColor(instanceColor, mote.def);
 
             TickManager? tickManager = Find.TickManager;
             bool useTicks = tickManager != null;
@@ -149,19 +157,207 @@ namespace VisualTweaks
                 CoreR = core.r,
                 CoreG = core.g,
                 CoreB = core.b,
+                WidthScale = 1f,
+                IsVge = false,
+                StartEdgeFade = 0f,
+                EndEdgeFade = 0f,
                 Matrix = matrix,
                 MarkX = headX,
                 MarkZ = headZ,
             });
         }
 
-        private static Color ResolveCoreColor(Color instanceColor)
+        /// <summary>
+        /// VGE Chapter 2's sustained anticraft beam (VGE_Mote_AnticraftBeam): a
+        /// static two-link Mote alive for 10 s. Unlike the Graser sweep it has
+        /// no moving head, but it is the same kind of beam — a long-lived,
+        /// alpha-enveloped cutting beam — so it uses this sweep shader and its
+        /// look sliders: flowing plasma, ember-haloed core, persistent head
+        /// glow and a flickering welding arc at the cut point. Per-instance
+        /// parameters carry the def's width and intensity factors; the Mote's
+        /// own Alpha / AgeSecs drive fade and animation. Cross-map endpoints
+        /// are extended past the map edge like the pulse VGE beam, and the
+        /// "natural landing" and scaled in-map mark rules match it too.
+        /// </summary>
+        internal void TrackVge(
+            Map map,
+            Mote mote,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            Vector2 landingOffset,
+            bool endOutside,
+            bool inbound,
+            float widthScale,
+            float intensityScale,
+            Color instanceColor)
+        {
+            float life = Mathf.Max(lifespan, 0.05f);
+            if (ageSecs >= life)
+            {
+                return;
+            }
+
+            float ws = widthScale > 0f ? widthScale : 1f;
+            float iscale = intensityScale > 0f ? intensityScale : 1f;
+
+            float endX = end.x;
+            float endZ = end.z;
+            if (VisualTweaksSettings.beamRandomLanding && !ScreenshotModeGate.Active)
+            {
+                endX += landingOffset.x;
+                endZ += landingOffset.y;
+            }
+
+            float dx = endX - start.x;
+            float dz = endZ - start.z;
+            float length = Mathf.Sqrt(dx * dx + dz * dz);
+            if (length < 1e-3f)
+            {
+                return;
+            }
+
+            float dirX = dx / length;
+            float dirZ = dz / length;
+
+            // The def's drawSize width factor scales every lateral dimension
+            // and the auto-fit, exactly like the pulse VGE path. The Graser
+            // look sliders stay the base values (also tint the anticraft beam).
+            ComputeGeometry(
+                VisualTweaksSettings.graserHaloWidth * ws,
+                GraserBeamRenderer.FlareWidth,
+                VisualTweaksSettings.graserMuzzleSize * ws,
+                VisualTweaksSettings.graserImpactSize * ws,
+                VisualTweaksSettings.graserArcSize * ws,
+                out float quadW,
+                out float pad);
+
+            // Virtual map-edge endpoint: extend past the border and fade out
+            // along the beam axis via the same rule as BeamLayer.TrackVge.
+            // Without an edge cover (space / orbit maps) the fade + suppressed
+            // end flare make the beam dissolve past the border instead of
+            // showing a floating muzzle / welding arc in open space.
+            BeamLayer.ComputeEdgeFade(
+                map,
+                start.x,
+                start.z,
+                dirX,
+                dirZ,
+                length,
+                endOutside,
+                inbound,
+                BeamLayer.EdgeFadeLength(pad, ws),
+                out float extendStart,
+                out float extendEnd,
+                out float startEdgeFade,
+                out float endEdgeFade);
+
+            float drawLength = length + extendStart + extendEnd;
+            float centerX = (start.x + endX) * 0.5f + dirX * (extendEnd - extendStart) * 0.5f;
+            float centerZ = (start.z + endZ) * 0.5f + dirZ * (extendEnd - extendStart) * 0.5f;
+            float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
+
+            Vector3 position = new Vector3(centerX, GraserBeamRenderer.Altitude, centerZ);
+            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
+            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+
+            float halfLength = (drawLength + pad * 2f) * 0.5f;
+            float halfWidth = quadW * 0.5f;
+            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
+
+            Color core = ResolveCoreColor(instanceColor, mote.def);
+
+            if (beams.TryGetValue(mote, out GraserBeamInstance existing))
+            {
+                // Static links: only follow live settings / the Mote envelope.
+                existing.CenterX = centerX;
+                existing.CenterZ = centerZ;
+                existing.Radius = radius;
+                existing.Length = drawLength;
+                existing.QuadWidth = quadW;
+                existing.Pad = pad;
+                existing.AgeSecs = ageSecs;
+                existing.Alpha = alpha;
+                existing.Intensity = VisualTweaksSettings.graserIntensity * iscale;
+                existing.DirX = dirX;
+                existing.DirZ = dirZ;
+                existing.CoreR = core.r;
+                existing.CoreG = core.g;
+                existing.CoreB = core.b;
+                existing.WidthScale = ws;
+                existing.StartEdgeFade = startEdgeFade;
+                existing.EndEdgeFade = endEdgeFade;
+                existing.Matrix = matrix;
+                beams[mote] = existing;
+                return;
+            }
+
+            // One attachment per real in-map endpoint; outbound beams end at
+            // the virtual out-of-bounds edge cell and get none. Both marks
+            // scale with the def's width factor (2 for the stock anticraft def)
+            // so the ember / scorch match the wider beam.
+            if (!endOutside)
+            {
+                TickManager? tickManager = Find.TickManager;
+                bool useTicks = tickManager != null;
+                int nowTick = tickManager?.TicksGame ?? 0;
+                float realtime = Time.realtimeSinceStartup;
+                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                {
+                    heatMarks.AddMark(endX, endZ, nowTick, realtime, useTicks, ws);
+                }
+
+                if (VisualTweaksSettings.beamScorchMarkEnabled)
+                {
+                    FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
+                    if (burnDef != null && map != null)
+                    {
+                        FleckMaker.Static(
+                            new Vector3(endX, 0f, endZ),
+                            map,
+                            burnDef,
+                            ws);
+                    }
+                }
+            }
+
+            beams.Add(mote, new GraserBeamInstance
+            {
+                CenterX = centerX,
+                CenterZ = centerZ,
+                Radius = radius,
+                Length = drawLength,
+                QuadWidth = quadW,
+                Pad = pad,
+                AgeSecs = ageSecs,
+                Alpha = alpha,
+                Intensity = VisualTweaksSettings.graserIntensity * iscale,
+                Seed = Rand.Value,
+                DirX = dirX,
+                DirZ = dirZ,
+                CoreR = core.r,
+                CoreG = core.g,
+                CoreB = core.b,
+                WidthScale = ws,
+                IsVge = true,
+                StartEdgeFade = startEdgeFade,
+                EndEdgeFade = endEdgeFade,
+                Matrix = matrix,
+                MarkX = endX,
+                MarkZ = endZ,
+            });
+        }
+
+        private static Color ResolveCoreColor(Color instanceColor, ThingDef? def)
         {
             // The beam's real colour: the same product the native Graphic_Mote
             // would tint its texture with (graphicData.color * instanceColor).
-            // Vanilla leaves both white, so the vanilla Graser's core is white;
-            // the halo hue is derived from that in the shader.
-            Color core = instanceColor * GraserBeamBridge.MoteDefColor;
+            // Vanilla Graser and the VGE beam defs leave both white, so their
+            // core is white and the warm ember halo is derived in the shader.
+            Color core = instanceColor * (def?.graphicData?.color ?? Color.white);
             core.a = 1f;
             return core;
         }
@@ -204,11 +400,14 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
-            if (!GraserBeamBridge.Active)
+            bool graserActive = GraserBeamBridge.Active;
+            bool vgeActive = VgeBeamBridge.SustainedActive;
+            if (!graserActive && !vgeActive)
             {
-                // Feature switched off (or screenshot mode): drop every tracked
-                // sweep so no stale beam reappears when it is switched back on.
-                // Live heat marks are owned by HeatMarkLayer and fade naturally.
+                // Both features switched off (or screenshot mode): drop every
+                // tracked beam so no stale sweep reappears when one is switched
+                // back on. Live heat marks are owned by HeatMarkLayer and fade
+                // naturally.
                 if (beams.Count > 0)
                 {
                     beams.Clear();
@@ -236,8 +435,11 @@ namespace VisualTweaks
             {
                 Mote mote = pair.Key;
                 GraserBeamInstance beam = pair.Value;
-                if (mote.Destroyed || !mote.Spawned)
+                bool sourceActive = beam.IsVge ? vgeActive : graserActive;
+                if (!sourceActive || mote.Destroyed || !mote.Spawned)
                 {
+                    // Drop entries whose source was switched off so the Mote
+                    // falls back to native drawing on its next frame.
                     removeList.Add(mote);
                     continue;
                 }
@@ -351,10 +553,27 @@ namespace VisualTweaks
         public float DirZ;
 
         // Effective beam colour: Mote instanceColor * def graphicData.color
-        // (white for the vanilla Graser).
+        // (white for the vanilla Graser and the VGE beam defs).
         public float CoreR;
         public float CoreG;
         public float CoreB;
+
+        // Lateral width factor: 1 for the vanilla Graser sweep, the def's
+        // drawSize factor (2) for VGE's 2-cell-wide anticraft beam. The shader
+        // widens every lateral / radial size by it; the auto-fit already used
+        // the scaled radii when building this instance's quad.
+        public float WidthScale;
+
+        // True for VGE's sustained anticraft beam: gated by the VGE switch
+        // instead of the Graser switch.
+        public bool IsVge;
+
+        // Along-axis fade lengths at virtual map-edge ends (0 = none), passed
+        // to the shader via _BeamF.xy. Same semantics as BeamInstance: a
+        // positive fade also suppresses the flare on that side (muzzle or the
+        // sweep-head impact / welding arc).
+        public float StartEdgeFade;
+        public float EndEdgeFade;
 
         public Matrix4x4 Matrix;
 

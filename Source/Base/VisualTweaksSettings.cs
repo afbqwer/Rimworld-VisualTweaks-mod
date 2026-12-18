@@ -167,7 +167,7 @@ namespace VisualTweaks
         public static bool gasFieldDiagnostics = false;
 
         // Reports other content sources that declare or create draws on the queues this
-        // mod reserves (2991 gas/wind, 3174 mist/haze, 3179 leak/shockwave/beam), and the
+        // mod reserves (2991 gas/wind, 3174 mist/haze, 3177 leak/shockwave, 3179 beams/heat), and the
         // draws the engine dropped while it was on (its own explanation for those is
         // unreachable — every vanilla pass calls the diagnostic with a null prefix).
         // Off by default: the probe walks every live material every 30 s and logs
@@ -321,6 +321,18 @@ namespace VisualTweaks
         // shot read as its own pulse instead of smearing into one band.
         public static bool beamEnabled = true;
 
+        // Dedicated switch for Vanilla Gravship Expanded's own beam defs:
+        // VGE_Mote_BeamRepeaterLaser (Chapter 1 ship artillery pulse, also
+        // reused by Chapter 2's emitter and caster; pulse shader/look) and
+        // VGE_Mote_AnticraftBeam (Chapter 2 enemy orbital anticraft beam, a
+        // 10 s sustained strike; drawn with the Beam Graser's sustained
+        // sweeping-beam shader and its sliders while the Graser shader is
+        // available). Independent from beamEnabled / graserBeamEnabled: VGE is
+        // a separate mod with its own beam defs and cross-map semantics, so
+        // each can be restored to native drawing without affecting the other.
+        // Hidden in the UI when no VGE beam def is loaded.
+        public static bool vgeBeamEnabled = true;
+
         // Whether the procedural beam keeps following its two attach links every
         // frame like vanilla's MoteDualAttached, or stays frozen at the muzzle /
         // target positions it had when fired. Tracking is what vanilla does, but
@@ -329,6 +341,14 @@ namespace VisualTweaks
         // moment is the default look. The switch is here for players who want
         // vanilla's tracking back.
         public static bool beamTrackTargets = false;
+
+        // Randomize the visual endpoint of a missed Beam Repeater shot. Vanilla pins
+        // the beam to the exact centre of the target cell even though Projectile.Launch
+        // already picked a random landing point (cell centre + 0.3) for the bullet;
+        // on (the default) the beam follows that real landing point like an ordinary
+        // bullet. Off restores the stock cell-centre look. Hits and cover misses are
+        // unaffected either way: those still terminate on the target Thing.
+        public static bool beamRandomLanding = true;
 
         // Whether each Beam Repeater shot leaves one procedural heat mark at its
         // impact point (default on). The mark is the same procedural ember the
@@ -1513,7 +1533,9 @@ namespace VisualTweaks
             Scribe_Values.Look(ref buildingImpactSmoke, "buildingImpactSmoke", 1f);
             Scribe_Values.Look(ref buildingImpactMinDamage, "buildingImpactMinDamage", 1f);
             Scribe_Values.Look(ref beamEnabled, "beamEnabled", true);
+            Scribe_Values.Look(ref vgeBeamEnabled, "vgeBeamEnabled", true);
             Scribe_Values.Look(ref beamTrackTargets, "beamTrackTargets", false);
+            Scribe_Values.Look(ref beamRandomLanding, "beamRandomLanding", true);
             Scribe_Values.Look(ref beamHeatMarkEnabled, "beamHeatMarkEnabled", true);
             Scribe_Values.Look(ref beamScorchMarkEnabled, "beamScorchMarkEnabled", false);
             Scribe_Values.Look(ref beamIntensity, "beamIntensity", 1f);

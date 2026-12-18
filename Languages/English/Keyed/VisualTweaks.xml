@@ -156,6 +156,8 @@
   <VisualTweaks_Beam_EnableTip>Replaces the vanilla Beam Repeater's short, smeared texture beam with a fully shader-generated beam: straight, a white-hot thin core with a matching halo, a radial flash at the muzzle and at the impact point; each shot lights the whole path on the frame it is fired (the hit is instant) and fades cleanly over 0.16 s. During a burst each shot reads as its own pulse instead of smearing into one continuous band. Everything is computed in the shader: no texture, no vanilla Mote spawned. Sweeping beams (the Graser) have their own section and are not affected by this switch.</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>Follow launcher and target positions (vanilla behaviour)</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>When on, each beam keeps tracking the current positions of its launcher and target during the 0.16 s flash, like the vanilla Mote, so its endpoints move with them. When off (the default) the beam stays locked to the muzzle and target positions it had when fired: the hit is instant, so a pulse that stays where it was fired reads better than one swinging after a moving target. Turn it on if you prefer the vanilla behaviour.</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_RandomLanding>Missed shots land naturally</VisualTweaks_Beam_RandomLanding>
+  <VisualTweaks_Beam_RandomLandingTip>Vanilla beams end dead centre of a tile when they miss, which looks stiff. On (the default), they land a little off-centre instead, like normal bullets. Shots that hit something are unchanged. Turn off for the vanilla look.</VisualTweaks_Beam_RandomLandingTip>
   <VisualTweaks_Beam_HeatMark>Leave a heat mark at the impact point</VisualTweaks_Beam_HeatMark>
   <VisualTweaks_Beam_HeatMarkTip>When on (the default), every pulse beam shot leaves one heat mark at its impact point. It is the same procedural ember the sweeping beam leaves, drawn in the same batch; rapid fire keeps heating the same patch of ground. Its radius, cool time and brightness are the settings in the Heat marks section below. Turn off to keep only the beam's own impact flash. Works even when the sweeping-beam replacement is switched off.</VisualTweaks_Beam_HeatMarkTip>
   <VisualTweaks_Beam_ScorchMark>Leave a vanilla scorch mark at the impact point</VisualTweaks_Beam_ScorchMark>
@@ -182,6 +184,10 @@
   <VisualTweaks_Beam_Palette_VioletTip>White-violet core → violet halo.</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>Gold-white</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>White core → amber-gold halo.</VisualTweaks_Beam_Palette_GoldTip>
+  <!-- Beam enhancement: Vanilla Gravship Expanded ship artillery compatibility -->
+  <VisualTweaks_VgeBeam_Group>VGE beams</VisualTweaks_VgeBeam_Group>
+  <VisualTweaks_VgeBeam_Enable>Replace VGE beam visuals</VisualTweaks_VgeBeam_Enable>
+  <VisualTweaks_VgeBeam_EnableTip>Replaces Vanilla Gravship Expanded's beams with procedural visuals: the beam of the anticraft caster, anticraft emitter and enemy anticraft caster matches the Beam Repeater look and settings above, while the enemy anticraft beam's 10-second sustained strike uses the sweeping-beam look and settings of Beam Graser above. Each beam keeps its original width, brightness, fade timing and duration. Cross-map shots draw the outgoing and incoming beams separately at the map edges: maps with an edge border cut cleanly at the boundary, while space maps fade the beam out over about 10 cells past the border with no end flash. Heat and scorch marks appear only at real hits, scaled with the beam width, and missed shots land naturally. Hidden when VGE is not loaded.</VisualTweaks_VgeBeam_EnableTip>
 
   <!-- Beam enhancement: replaces the Beam Graser's vanilla sweep visual -->
   <VisualTweaks_Graser_Group>Beam enhancement (Beam Graser)</VisualTweaks_Graser_Group>

@@ -1,4 +1,4 @@
-#version 450
+﻿#version 450
 
 // One small ground quad per residual heat mark deposited by the Beam Graser's
 // sweep head (see GraserHeatRenderer). The quad's instance matrix / model
@@ -22,7 +22,7 @@ layout(location = 3) in vec4 inUv0; // @vertex TexCoord0 optional @default = vec
 layout(push_constant) uniform Push { mat4 modelMatrix; } push;
 
 layout(location = 0) out vec2 vUv;
-layout(location = 1) out vec4 vHeatA;  // age (seconds), seed, unused, unused
+layout(location = 1) out vec4 vHeatA;  // age (seconds), seed, size scale, unused
 
 layout(set = 0, binding = 0) uniform VertexUniforms
 {

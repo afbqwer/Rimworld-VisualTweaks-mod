@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
@@ -6,14 +6,23 @@ using Verse;
 
 namespace VisualTweaks
 {
+    /// <summary>Which def / switch family an entry belongs to.</summary>
+    internal enum BeamSource
+    {
+        Pulse = 0,
+        Vge = 1
+    }
+
     /// <summary>
-    /// Procedural beams, one tracked entry per Mote_BeamRepeaterLaser. The Mote
-    /// stays alive as the attachment driver: the first frame its DrawMote prefix
-    /// runs, the already-resolved transform (midpoint, rotation, length) seeds the
+    /// Procedural beams, one tracked entry per Mote_BeamRepeaterLaser (pulse) or
+    /// one of VGE's beam defs (VGE_Mote_BeamRepeaterLaser, VGE_Mote_AnticraftBeam).
+    /// The Mote stays alive as
+    /// the attachment driver: the first frame its DrawMote prefix runs, the
+    /// already-resolved transform (midpoint, rotation, length) seeds the
     /// auto-fitted quad. With the tracking option on, later frames rebuild the
     /// quad from the Mote's live transform (moving launchers / targets followed
-    /// like vanilla); off (default) the fired-moment transform is kept. All visual
-    /// detail lives in the fragment shader — an instance is just the quad
+    /// like vanilla); off (default) the fired-moment transform is kept. All
+    /// visual detail lives in the fragment shader — an instance is just the quad
     /// transform plus a few floats.
     /// </summary>
     internal sealed class BeamLayer : IOverlayLayer
@@ -171,10 +180,337 @@ namespace VisualTweaks
                 DirX = dirX,
                 DirZ = dirZ,
                 Matrix = matrix,
+                Source = BeamSource.Pulse,
+                WidthScale = 1f,
+                Alpha = 1f,
+                Sustain = 0f,
                 StartTick = startTick,
                 StartRealtime = Time.realtimeSinceStartup,
                 UseTicks = useTicks,
             });
+        }
+
+        /// <summary>
+        /// VGE beam, spawned in one of the defs VgeBeamBridge resolved:
+        /// VGE_Mote_BeamRepeaterLaser (0.3 s pulse, Chapter 1 and Chapter 2's
+        /// emitter / caster beams) or VGE_Mote_AnticraftBeam (Chapter 2's enemy
+        /// anticraft beam, 0.1 + 9.8 + 0.1 = 10 s sustained hold). Unlike the
+        /// pulse beam it is clocked by the Mote's own age and lifespan, not by
+        /// the pulse duration setting, and its fade rides Mote.Alpha so a def
+        /// with different fade times keeps its timing. The def's drawSize width
+        /// factor (2x for VGE) scales every lateral dimension and the quad fit;
+        /// each def's own values are passed in. A sustained def (long solid
+        /// phase) holds instead of decaying; the shader gets that flag through
+        /// _BeamD.z.
+        ///
+        /// Cross-map strikes spawn two independent beams on two maps. The beam on
+        /// the source map ends at an out-of-bounds cell at the map edge (a virtual
+        /// endpoint, not an impact); the beam on the target map starts at an
+        /// in-bounds edge cell (tagged inbound at spawn). Each virtual end is
+        /// extended past the map border and faded to zero along the beam axis,
+        /// with its endpoint flare suppressed (ComputeEdgeFade): on maps with
+        /// the vanilla edge cover the faded tail sits outside the map and is
+        /// hidden by the cover (clean cutoff at the border), while on maps
+        /// without an edge cover (space / orbit maps) the beam dissolves past
+        /// the border instead of ending in a floating flare.
+        /// Marks are only allowed at a real in-map endpoint, never at the
+        /// outbound edge.
+        /// </summary>
+        internal void TrackVge(
+            Map map,
+            Mote mote,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            Vector2 landingOffset,
+            bool endOutside,
+            bool inbound,
+            float widthScale,
+            float intensityScale,
+            bool sustained)
+        {
+            float life = Mathf.Max(lifespan, 0.05f);
+            if (ageSecs >= life)
+            {
+                return;
+            }
+
+            // "Natural landing": VGE spawns the Mote with offsetB zero, so a
+            // cell-targeted shot's beam ends dead centre of the tile while the
+            // projectile actually lands at destination (cell centre + a small
+            // random horizontal vector). Shift the visual endpoint by the same
+            // landing offset the pulse beam uses when the option is on.
+            float endX = end.x;
+            float endZ = end.z;
+            if (VisualTweaksSettings.beamRandomLanding && !ScreenshotModeGate.Active)
+            {
+                endX += landingOffset.x;
+                endZ += landingOffset.y;
+            }
+
+            float dx = endX - start.x;
+            float dz = endZ - start.z;
+            float length = Mathf.Sqrt(dx * dx + dz * dz);
+            if (length < 1e-3f)
+            {
+                return;
+            }
+
+            float dirX = dx / length;
+            float dirZ = dz / length;
+
+            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
+            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
+            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
+            float arc = BeamRenderer.ArcSize * widthScale;
+            ComputeGeometry(
+                haloW,
+                BeamRenderer.FlareWidth,
+                muzzle,
+                impact,
+                arc,
+                out float quadW,
+                out float pad);
+
+            // A virtual map-edge endpoint is extended past the map border and
+            // faded out along the beam axis (ComputeEdgeFade). On maps with the
+            // vanilla edge cover the extension lies outside the map and the
+            // cover hides it, keeping the old clean cutoff; on maps without an
+            // edge cover (space / orbit maps) the beam now fades to nothing
+            // over the extended tail instead of ending in a floating flare.
+            ComputeEdgeFade(
+                map,
+                start.x,
+                start.z,
+                dirX,
+                dirZ,
+                length,
+                endOutside,
+                inbound,
+                EdgeFadeLength(pad, widthScale),
+                out float extendStart,
+                out float extendEnd,
+                out float startEdgeFade,
+                out float endEdgeFade);
+
+            float drawLength = length + extendStart + extendEnd;
+            float centerX = (start.x + endX) * 0.5f + dirX * (extendEnd - extendStart) * 0.5f;
+            float centerZ = (start.z + endZ) * 0.5f + dirZ * (extendEnd - extendStart) * 0.5f;
+            float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
+
+            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
+            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
+            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+
+            float halfLength = (drawLength + pad * 2f) * 0.5f;
+            float halfWidth = quadW * 0.5f;
+            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
+
+            if (beams.TryGetValue(mote, out BeamInstance existing))
+            {
+                // VGE links are static, so only the fade envelope needs to follow
+                // the Mote every frame.
+                existing.Alpha = alpha;
+                beams[mote] = existing;
+                return;
+            }
+
+            if (!endOutside)
+            {
+                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                {
+                    // Scale the ember with the VGE beam's width factor (2 for
+                    // the stock def) so the impact attachment matches the beam.
+                    heatMarks.AddMark(endX, endZ, widthScale);
+                }
+
+                if (VisualTweaksSettings.beamScorchMarkEnabled)
+                {
+                    FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
+                    if (burnDef != null && map != null)
+                    {
+                        FleckMaker.Static(
+                            new Vector3(endX, 0f, endZ),
+                            map,
+                            burnDef,
+                            widthScale);
+                    }
+                }
+            }
+
+            TickManager? tickManager = Find.TickManager;
+            bool useTicks = tickManager != null;
+            int nowTick = tickManager?.TicksGame ?? 0;
+            float realtime = Time.realtimeSinceStartup;
+            // Align the instance clock with the Mote's own age. The target-map
+            // beam can have been alive for a while before this map is drawn; it
+            // must not replay its full envelope when the player switches over.
+            int startTick = nowTick - Mathf.RoundToInt(ageSecs * 60f);
+            float startRealtime = realtime - ageSecs;
+
+            beams.Add(mote, new BeamInstance
+            {
+                CenterX = centerX,
+                CenterZ = centerZ,
+                Radius = radius,
+                Length = drawLength,
+                QuadWidth = quadW,
+                Pad = pad,
+                Life = life,
+                InvLife = 1f / life,
+                Intensity = VisualTweaksSettings.beamIntensity * intensityScale,
+                Seed = Rand.Value,
+                DirX = dirX,
+                DirZ = dirZ,
+                Matrix = matrix,
+                Source = BeamSource.Vge,
+                WidthScale = widthScale,
+                Alpha = alpha,
+                Sustain = sustained ? 1f : 0f,
+                StartEdgeFade = startEdgeFade,
+                EndEdgeFade = endEdgeFade,
+                StartTick = startTick,
+                StartRealtime = startRealtime,
+                UseTicks = useTicks,
+            });
+        }
+
+        // Minimum fade-out (and extension) distance at a virtual map-edge end,
+        // in cells. A short ~1.5x pad tail looked abrupt once the space maps had
+        // no edge cover to hide it; 10 cells gives the beam a long, gradual
+        // dissolve past the border. The pad multiple is kept as a floor for
+        // beams whose geometry is wider than this.
+        private const float EdgeFadeScale = 1.5f;
+        private const float EdgeFadeCells = 10f;
+
+        internal static float EdgeFadeLength(float pad, float widthScale)
+        {
+            float width = widthScale > 0f ? widthScale : 1f;
+            return Mathf.Max(Mathf.Max(pad * EdgeFadeScale, width), EdgeFadeCells);
+        }
+
+        /// <summary>
+        /// Geometry for a virtual map-edge endpoint (cross-map VGE beams):
+        /// extends the beam past the map border and reports the length of the
+        /// along-axis fade on that side.
+        ///   outbound (endOutside): end anchor is outside the map. The beam is
+        ///     extended so the tip sits at least fadeLen beyond the border;
+        ///     endFade runs from full at the border to zero at the tip.
+        ///   inbound: start anchor is an in-bounds edge cell. The beam is
+        ///     extended backwards so the tip sits fadeLen beyond the border;
+        ///     startFade runs from zero at the tip to full at the border.
+        /// The shader suppresses the endpoint flare (muzzle or impact / arc) on
+        /// the faded side, because that endpoint is not a real emitter / hit.
+        /// A fade of 0 means no virtual edge on that side.
+        /// </summary>
+        internal static void ComputeEdgeFade(
+            Map? map,
+            float startX,
+            float startZ,
+            float dirX,
+            float dirZ,
+            float length,
+            bool endOutside,
+            bool inbound,
+            float fadeLen,
+            out float extendStart,
+            out float extendEnd,
+            out float startFade,
+            out float endFade)
+        {
+            extendStart = 0f;
+            extendEnd = 0f;
+            startFade = 0f;
+            endFade = 0f;
+            if (map == null || map.Size.x <= 0 || map.Size.z <= 0)
+            {
+                return;
+            }
+
+            float mapW = map.Size.x;
+            float mapH = map.Size.z;
+            float fade = Mathf.Max(fadeLen, 0.01f);
+            if (endOutside)
+            {
+                float border = RayExitDistance(
+                    startX, startZ, dirX, dirZ, 0f, mapW, 0f, mapH);
+                if (border <= 1e-4f || border >= length)
+                {
+                    return;
+                }
+
+                float tip = border + fade;
+                if (tip > length)
+                {
+                    extendEnd = tip - length;
+                }
+
+                endFade = length + extendEnd - border;
+            }
+            else if (inbound)
+            {
+                float back = RayExitDistance(
+                    startX, startZ, -dirX, -dirZ, 0f, mapW, 0f, mapH);
+                if (back <= 1e-4f)
+                {
+                    return;
+                }
+
+                extendStart = back + fade;
+                startFade = extendStart - back;
+            }
+        }
+
+        /// <summary>
+        /// Distance along a unit direction from a point to leave an axis-aligned
+        /// rectangle. Returns 0 when the point is already outside; directions
+        /// parallel to both axes return infinity (caller drops the extension).
+        /// </summary>
+        internal static float RayExitDistance(
+            float px,
+            float pz,
+            float dx,
+            float dz,
+            float minX,
+            float maxX,
+            float minZ,
+            float maxZ)
+        {
+            if (px < minX || px > maxX || pz < minZ || pz > maxZ)
+            {
+                return 0f;
+            }
+
+            float tx = float.PositiveInfinity;
+            float tz = float.PositiveInfinity;
+            if (dx > 1e-6f)
+            {
+                tx = (maxX - px) / dx;
+            }
+            else if (dx < -1e-6f)
+            {
+                tx = (minX - px) / dx;
+            }
+
+            if (dz > 1e-6f)
+            {
+                tz = (maxZ - pz) / dz;
+            }
+            else if (dz < -1e-6f)
+            {
+                tz = (minZ - pz) / dz;
+            }
+
+            float t = Mathf.Min(tx, tz);
+            if (float.IsInfinity(t) || t < 0f)
+            {
+                return 0f;
+            }
+
+            return t;
         }
 
         /// <summary>
@@ -215,11 +551,13 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
-            if (!BeamBridge.Active)
+            bool pulseActive = BeamBridge.Active;
+            bool vgeActive = VgeBeamBridge.Active;
+            if (!pulseActive && !vgeActive)
             {
-                // Feature switched off (or screenshot mode): drop everything so no
-                // stale beam reappears when it is switched back on. The Motes
-                // themselves are drawing vanilla again.
+                // Both features switched off (or screenshot mode): drop everything
+                // so no stale beam reappears when one is switched back on. The
+                // Motes themselves are drawing vanilla again.
                 if (beams.Count > 0)
                 {
                     beams.Clear();
@@ -239,6 +577,15 @@ namespace VisualTweaks
             {
                 Mote mote = pair.Key;
                 BeamInstance beam = pair.Value;
+                bool sourceActive = beam.Source == BeamSource.Vge ? vgeActive : pulseActive;
+                if (!sourceActive)
+                {
+                    // This source was switched off while the other stays on. Drop
+                    // the entry so the Mote falls back to native drawing.
+                    removeList.Add(mote);
+                    continue;
+                }
+
                 float age = beam.AgeSeconds(frame.Tick);
                 if (age >= beam.Life)
                 {
@@ -285,14 +632,21 @@ namespace VisualTweaks
             catch (Exception ex)
             {
                 // A persistent draw failure must not spam the log or leave a broken
-                // renderer alive. Disable the feature for this session instead.
+                // renderer alive. Disable the active sources for this session instead.
                 if (!errorLogged)
                 {
                     errorLogged = true;
                     Log.Error("[Visual Tweaks] Beam draw failed: " + ex);
                 }
 
-                BeamBridge.DisableRuntime(ex.Message);
+                if (pulseActive)
+                {
+                    BeamBridge.DisableRuntime(ex.Message);
+                }
+                if (vgeActive)
+                {
+                    VgeBeamBridge.DisableRuntime(ex.Message);
+                }
                 renderer?.Dispose();
                 renderer = null;
                 beams.Clear();
@@ -333,6 +687,29 @@ namespace VisualTweaks
         public float DirZ;
 
         public Matrix4x4 Matrix;
+
+        // Which def / switch family this entry belongs to (pulse vs VGE).
+        public BeamSource Source;
+
+        // Lateral width multiplier (1 for pulse, def drawSize factor for VGE).
+        public float WidthScale;
+
+        // Per-instance fade envelope passed to the shader (_BeamC.w). 1 for the
+        // pulse beam; Mote.Alpha for VGE so its def fade times are respected.
+        public float Alpha;
+
+        // 1 for a sustained beam (long solid phase: VGE Chapter 2's anticraft
+        // beam), 0 for a pulse / short flash. Passed to the shader via
+        // _BeamD.z so a sustained beam holds at full strength and decays only
+        // through Alpha instead of the pulse envelope.
+        public float Sustain;
+
+        // Along-axis fade lengths at virtual map-edge ends (0 = none). Passed
+        // to the shader via _BeamE.xy: a positive start fade fades in from the
+        // start anchor and suppresses the muzzle flare; a positive end fade
+        // fades out to the end anchor and suppresses the impact flare / cross.
+        public float StartEdgeFade;
+        public float EndEdgeFade;
 
         public int StartTick;
         public float StartRealtime;

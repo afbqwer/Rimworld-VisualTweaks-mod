@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
@@ -22,10 +22,12 @@ namespace VisualTweaks
     /// </summary>
     internal sealed class VacuumLeakRenderer : IDisposable
     {
-        // Shared with the shockwave: both need the post-fog, pre-darkness slot, and the
-        // shader defs also share one scene grab at this queue, so the frame is copied
-        // once. Inside the queue the stream is below the shockwave by altitude.
-        private const int RenderQueue = 3179;
+        // Shared with the shockwave: both sample a grabbed frame and write an opaque
+        // composite, so both live at 3177, below the additive beam band at 3179 (see
+        // the shader def comments). The two shaders also share that grab, so the
+        // frame is copied once. Inside the queue the stream is below the shockwave
+        // by altitude.
+        private const int RenderQueue = 3177;
 
         // Safety bound on a single submission. Ports are bounded by the map's
         // ventilation openings and breaches by VacuumBreaches' own cap (64), so

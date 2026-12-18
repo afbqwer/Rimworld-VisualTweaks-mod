@@ -1,4 +1,4 @@
-#version 450
+﻿#version 450
 
 // Fully procedural beam visual for the Beam Repeater. No texture is sampled and
 // no scene grab is needed: the whole beam is an analytic distance field plus 1D
@@ -23,9 +23,19 @@
 //
 // Per-shot data arrives through the vertex stage:
 //   vBeamB  length (cells), seed, t (0..1), age (seconds)
-//   vBeamC  intensity, quad width (cells), pad (cells), unused
-//   vBeamD  world direction (dir.x, dir.z), unused, unused — for the world-axis
-//           aligned impact cross flash
+//   vBeamC  intensity, quad width (cells), pad (cells), alpha (fade envelope)
+//   vBeamD  world direction (dir.x, dir.z), sustain flag, width scale — the
+//           world direction drives the world-axis aligned impact cross; sustain
+//           (1 for a long-hold beam such as VGE Chapter 2's anticraft beam)
+//           holds the envelope at full strength instead of decaying over t;
+//           width scale widens every lateral / radial size for VGE's 2-cell-wide
+//           ship beams (1 for the pulse beam)
+//   vBeamE  virtual-edge fade length at the start anchor, at the end anchor,
+//           unused, unused — non-zero only for a VGE beam leaving or entering
+//           across the map border. The beam fades to zero at that anchor and
+//           the flare on that side (muzzle / impact cross) is suppressed: maps
+//           without an edge cover (space) see a soft dissolve past the border,
+//           clipped maps hide the faded tail under the edge cover.
 //
 // Material constants (shared by every shot, set from VisualTweaksSettings):
 //   _Shape      core width, halo width, modulation, energy frequency
@@ -37,7 +47,7 @@
 //   _CoreColor  white-hot core colour
 //   _HaloColor  coloured halo colour
 //
-// _BeamB / _BeamC / _BeamD are only read by the non-instanced fallback path in
+// _BeamB / _BeamC / _BeamD / _BeamE are only read by the non-instanced fallback path in
 // the vertex shader; the declarations must stay in sync between stages.
 //
 // Output is additive (the ShaderDef uses queue 3179, above vanilla's multiply
@@ -57,6 +67,7 @@ layout(location = 0) in vec2 vUv;
 layout(location = 1) in vec4 vBeamB;
 layout(location = 2) in vec4 vBeamC;
 layout(location = 3) in vec4 vBeamD;
+layout(location = 4) in vec4 vBeamE;
 
 layout(location = 0) out vec4 outColor;
 
@@ -65,6 +76,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _BeamB;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _BeamC;     // @default = vec4(1.0, 1.97, 1.11, 0.0)
     vec4 _BeamD;     // @default = vec4(1.0, 0.0, 0.0, 0.0)
+    vec4 _BeamE;     // @default = vec4(0.0, 0.0, 0.0, 0.0)
     vec4 _Shape;     // @default = vec4(0.04, 0.18, 0.35, 0.9)
     vec4 _Flow;      // @default = vec4(5.0, 3.0, 2.5, 0.35)
     vec4 _TimeK;     // @default = vec4(1.8, 0.9, 0.0, 0.0)
@@ -101,6 +113,13 @@ void main()
     float gain = vBeamC.x;
     float quadW = vBeamC.y;
     float pad = max(vBeamC.z, 0.0);
+    float alpha = clamp(vBeamC.w, 0.0, 1.0);
+    float sustain = vBeamD.z > 0.5 ? 1.0 : 0.0;
+    float widthScale = vBeamD.w > 0.0 ? vBeamD.w : 1.0;
+    float startEdgeFade = max(vBeamE.x, 0.0);
+    float endEdgeFade = max(vBeamE.y, 0.0);
+    float startFlare = startEdgeFade > 0.0 ? 0.0 : 1.0;
+    float endFlare = endEdgeFade > 0.0 ? 0.0 : 1.0;
     float halfW = quadW * 0.5;
 
     float along = -pad + vUv.y * (lengthT + 2.0 * pad);
@@ -112,7 +131,15 @@ void main()
     float edge = 1.0 - smoothstep(halfW * 0.86, halfW, abs(lateral));
     float endFade = smoothstep(-pad, -pad + 0.2, along)
                   * (1.0 - smoothstep(lengthT + pad - 0.2, lengthT + pad, along));
-    gain *= edge * endFade;
+    // Virtual map-edge fade: dissolve the beam along its length toward the
+    // extended endpoint so a map without an edge cover sees it fade instead of
+    // a hard end or a floating flare.
+    float edgeFade = 1.0;
+    if (startEdgeFade > 0.0)
+        edgeFade *= smoothstep(0.0, startEdgeFade, along);
+    if (endEdgeFade > 0.0)
+        edgeFade *= 1.0 - smoothstep(lengthT - endEdgeFade, lengthT, along);
+    gain *= edge * endFade * edgeFade * alpha;
     if (gain <= 0.0)
     {
         outColor = vec4(0.0);
@@ -120,11 +147,17 @@ void main()
     }
 
     // ---- temporal envelope: instant full-length beam, sharp attack ---------
-    float attack = smoothstep(0.0, 0.025, t);
-    float decay = pow(max(1.0 - t, 0.0), u._TimeK.x);
+    // Pulse (sustain 0): sharp attack at t = 0 plus a smooth decay over its
+    // short life. Sustained (sustain 1): attack on the absolute age, then hold
+    // at full strength; fade in / out comes from the Mote's Alpha envelope
+    // folded into gain above, not from t.
+    float attack = mix(smoothstep(0.0, 0.025, t), smoothstep(0.0, 0.06, age), sustain);
+    float decay = mix(pow(max(1.0 - t, 0.0), u._TimeK.x), 1.0, sustain);
     float env = attack * decay;
     // Coherent white-hot spike at the start of the shot, not per-frame flicker.
-    float spike = u._TimeK.y * exp(-t * 12.0);
+    // The sustained beam keys it to real seconds so it is a brief ignition pop
+    // instead of a fraction of the long hold.
+    float spike = u._TimeK.y * mix(exp(-t * 12.0), exp(-age * 12.0), sustain);
     float bodyEnergy = 1.0 + spike;
 
     // ---- coherent longitudinal structure -----------------------------------
@@ -153,12 +186,12 @@ void main()
     float emerge = 1.0 - exp(-alongP / (flareLen * 0.30));
 
     // ---- cross-section: straight, symmetric, white-hot core + colored halo --
-    float coreW = u._Shape.x * (0.94 + 0.12 * nLow) * (1.0 + spike * 0.25)
-                * (1.0 + flareAmt * u._Ends.w);
+    float coreW = u._Shape.x * widthScale * (0.94 + 0.12 * nLow)
+                * (1.0 + spike * 0.25) * (1.0 + flareAmt * u._Ends.w);
     float core = exp(-(lateral * lateral) / max(coreW * coreW, 1e-7));
     float hot = exp(-(lateral * lateral) / max(coreW * coreW * 0.30, 1e-8));
 
-    float haloW = u._Shape.y * (0.94 + 0.12 * nLow)
+    float haloW = u._Shape.y * widthScale * (0.94 + 0.12 * nLow)
                 * (1.0 + flareAmt * u._Ends.w * 0.85);
     float halo = exp(-(lateral * lateral) / max(haloW * haloW, 1e-7));
     float bloom = exp(-(lateral * lateral) / max(haloW * haloW * 4.5, 1e-7));
@@ -169,7 +202,7 @@ void main()
     // impactSize, about 0.075 cells) instead of a blunt 0.02-cell cut. The
     // impact flare decays faster than the beam body, so late in the shot that
     // cut was fully exposed; a short tip is enough to round it off.
-    float coreTail = max(u._Ends.y * 0.22, 0.05);
+    float coreTail = max(u._Ends.y * widthScale * 0.22, 0.05);
     float spanCore = smoothstep(0.0, 0.02, along)
                    * (1.0 - smoothstep(lengthT - 0.02, lengthT + coreTail, along));
     float wideFade = max(haloW * 1.9, 0.1);
@@ -185,10 +218,13 @@ void main()
          * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
 
     // ---- muzzle flash: brief radial bloom at the emitter --------------------
-    float mR = max(u._Ends.x, 0.02);
+    float mR = max(u._Ends.x * widthScale, 0.02);
     vec2 mrel = vec2(along - 0.02, lateral);
     float md2 = dot(mrel, mrel);
-    float muzzleT = attack * exp(-t * 7.0);
+    // Pulse flash fades quickly; a sustained beam keeps a steady emitter glow
+    // (plus a short stronger ignition flare) for as long as it holds.
+    float muzzleT = attack * mix(exp(-t * 7.0), 0.4 + 0.6 * exp(-age * 8.0), sustain)
+                  * startFlare;
     float muzzle = exp(-md2 / (mR * mR)) * muzzleT;
     float muzzleWide = exp(-md2 / max(mR * mR * 3.2, 1e-6)) * muzzleT;
     float muzzleCore = exp(-md2 / (mR * mR * 0.12)) * muzzleT;
@@ -200,8 +236,10 @@ void main()
     // vertical), not the beam direction: no matter where the beam points the
     // "+" stays upright. vBeamD carries the beam's world direction, so the
     // beam-local offset from the impact point is converted back to world xz.
-    float impactT = attack * pow(max(1.0 - t, 0.0), 2.2);
-    float iR = max(u._Ends.y, 0.04) * (0.90 + 0.35 * t);
+    // A sustained beam keeps its impact flare and world-axis cross alive for
+    // the whole hold (its flicker still comes from age below).
+    float impactT = attack * mix(pow(max(1.0 - t, 0.0), 2.2), 1.0, sustain) * endFlare;
+    float iR = max(u._Ends.y * widthScale, 0.04) * mix(0.90 + 0.35 * t, 1.05, sustain);
     vec2 irel = vec2(along - lengthT, lateral);
     float id2 = dot(irel, irel);
     float impact = exp(-id2 / (iR * iR));
@@ -214,14 +252,14 @@ void main()
     vec2 hw = irel.x * wdir + irel.y * wperp;
     float hx2 = hw.x * hw.x;
     float hz2 = hw.y * hw.y;
-    float aR = max(u._Arc.x, 0.02);
-    float aW = max(u._Arc.y, 0.004);
+    float aR = max(u._Arc.x * widthScale, 0.02);
+    float aW = max(u._Arc.y * widthScale, 0.004);
     float flick = 1.0 + (vnoise1(age * 26.0 + seed * 37.0) - 0.5) * 2.0 * u._Arc.z;
     float arcCore = exp(-(hx2 + hz2) / (aR * aR * 0.06));
     float crossH = exp(-hz2 / (aW * aW)) * exp(-hx2 / (aR * aR * 0.55));
     float crossV = exp(-hx2 / (aW * aW)) * exp(-hz2 / (aR * aR * 0.55));
     float arc = (arcCore * 1.25 + (crossH + crossV) * 0.85) * flick * u._Arc.w;
-    col += vec3(1.00, 0.98, 0.94) * arc * env * u._Gain.w;
+    col += vec3(1.00, 0.98, 0.94) * arc * env * endFlare * u._Gain.w;
 
     outColor = vec4(clamp(col * gain, 0.0, 1.0), 1.0);
 }

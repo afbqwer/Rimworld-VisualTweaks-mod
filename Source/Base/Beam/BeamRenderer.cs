@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics.CodeAnalysis;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -16,7 +16,7 @@ namespace VisualTweaks
     /// rides in the instance matrix and the animated values travel through a
     /// per-instance storage buffer. Below the threshold the renderer keeps one
     /// cheap DrawMesh per beam. Same two-path structure as the spark renderer,
-    /// with three vec4 per instance.
+    /// with four vec4 per instance.
     ///
     /// Geometry: one 1x1 plane10 stretched by the instance matrix to
     /// (quad width, 1, beam length + 2 * pad), local +Z along the beam. The
@@ -28,10 +28,12 @@ namespace VisualTweaks
         // Queue 3179: above vanilla's multiply-blended sun shadows (SunShadow 3170
         // and the object drop shadows SunShadowFade 3175), so a shadow band never
         // darkens the beam — it is emitted light, not a surface. This also clears
-        // fog of war / terrain curtain (3175), gravship shadow (3176) and
-        // distortion (3178), and stays below darkness (3180), matching the other
-        // late overlays (vacuum leak, shockwave). Additive blend comes from the
-        // ShaderDef.
+        // fog of war / terrain curtain (3175), gravship shadow (3176), distortion
+        // (3178) and the opaque frame composites at 3177 (vacuum leak, shockwave,
+        // shield ripple), and stays below darkness (3180). Running after 3177 is
+        // why a shockwave can never erase a band of the beam: the refraction
+        // replaces pixels with a pre-beam grab, so additive light must come last.
+        // Additive blend comes from the ShaderDef.
         private const int RenderQueue = 3179;
 
         // Same break-even as the sparks: the instanced setup has a fixed cost in
@@ -74,6 +76,7 @@ namespace VisualTweaks
         private static readonly int BeamBId = Shader.PropertyToID("_BeamB");
         private static readonly int BeamCId = Shader.PropertyToID("_BeamC");
         private static readonly int BeamDId = Shader.PropertyToID("_BeamD");
+        private static readonly int BeamEId = Shader.PropertyToID("_BeamE");
         private static readonly int ShapeId = Shader.PropertyToID("_Shape");
         private static readonly int FlowId = Shader.PropertyToID("_Flow");
         private static readonly int TimeKId = Shader.PropertyToID("_TimeK");
@@ -89,9 +92,13 @@ namespace VisualTweaks
         // capacity (no per-frame allocation once warmed up).
         private readonly List<Matrix4x4> instanceMatrices = new List<Matrix4x4>();
 
-        // Three vec4 per beam, matching _BeamParams in the shaders:
-        //   (length, seed, t, age), (intensity, quadW, pad, unused),
-        //   (dir.x, dir.z, 0, 0)   -- world direction for the world-axis cross
+        // Four vec4 per beam, matching _BeamParams in the shaders:
+        //   (length, seed, t, age), (intensity, quadW, pad, alpha),
+        //   (dir.x, dir.z, sustain, widthScale), (startEdgeFade, endEdgeFade,
+        //   0, 0) -- world direction for the world-axis cross, the sustained
+        //   flag (1 holds instead of decaying), the lateral scale (1 for the
+        //   pulse beam, 2 for VGE's 2-cell-wide ship beams), and the virtual
+        //   map-edge fade lengths (0 for every locally-hit beam).
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
@@ -99,7 +106,7 @@ namespace VisualTweaks
 
         // Small-count path. The engine copies this span straight into its
         // property arena, with no MaterialPropertyBlock dictionary in between.
-        private readonly DrawProperty[] drawProperties = new DrawProperty[3];
+        private readonly DrawProperty[] drawProperties = new DrawProperty[4];
 
         private Material? material;
         private ComputeBuffer? paramsBuffer;
@@ -136,8 +143,8 @@ namespace VisualTweaks
                 float t = Mathf.Clamp01(age * beam.InvLife);
 
                 instanceMatrices.Add(beam.Matrix);
-                int p = count * 3;
-                EnsureParamsCapacity(p + 3);
+                int p = count * 4;
+                EnsureParamsCapacity(p + 4);
                 instanceParams[p] = new NVector4(
                     beam.Length,
                     beam.Seed,
@@ -147,10 +154,15 @@ namespace VisualTweaks
                     beam.Intensity,
                     beam.QuadWidth,
                     beam.Pad,
-                    0f);
+                    beam.Alpha);
                 instanceParams[p + 2] = new NVector4(
                     beam.DirX,
                     beam.DirZ,
+                    beam.Sustain,
+                    beam.WidthScale);
+                instanceParams[p + 3] = new NVector4(
+                    beam.StartEdgeFade,
+                    beam.EndEdgeFade,
                     0f,
                     0f);
                 count++;
@@ -179,10 +191,11 @@ namespace VisualTweaks
         {
             for (int i = 0; i < count; i++)
             {
-                int p = i * 3;
+                int p = i * 4;
                 drawProperties[0] = DrawProperty.Vector(BeamBId, instanceParams[p]);
                 drawProperties[1] = DrawProperty.Vector(BeamCId, instanceParams[p + 1]);
                 drawProperties[2] = DrawProperty.Vector(BeamDId, instanceParams[p + 2]);
+                drawProperties[3] = DrawProperty.Vector(BeamEId, instanceParams[p + 3]);
 
                 Graphics.DrawMesh(
                     MeshPool.plane10,
@@ -213,7 +226,7 @@ namespace VisualTweaks
 
         private void DrawInstanced(int count, Material material)
         {
-            int needed = count * 3;
+            int needed = count * 4;
             if (paramsBuffer == null || paramsBufferCapacity < needed)
             {
                 // Grow on demand; only the used prefix is written each frame.

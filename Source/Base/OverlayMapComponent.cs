@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -229,6 +229,83 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the same Mote.DrawMote prefix once per frame while one of
+        /// VGE's beam Motes (VGE_Mote_BeamRepeaterLaser, VGE_Mote_AnticraftBeam)
+        /// is drawn. Unlike the pulse beam the layer receives the two resolved
+        /// link positions and the Mote's own clock/envelope, because VGE's defs
+        /// own the fade times and lifespan and cross-map strikes spawn
+        /// independent beams on the source and target maps. Per-def parameters
+        /// (width/intensity scales) and whether the beam is sustained (long
+        /// solid hold) travel with the call.
+        /// </summary>
+        internal void NotifyVgeBeamMote(
+            Mote mote,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            Vector2 landingOffset,
+            bool endOutside,
+            bool inbound,
+            float widthScale,
+            float intensityScale,
+            bool sustained)
+        {
+            beams.TrackVge(
+                map,
+                mote,
+                start,
+                end,
+                alpha,
+                ageSecs,
+                lifespan,
+                landingOffset,
+                endOutside,
+                inbound,
+                widthScale,
+                intensityScale,
+                sustained);
+        }
+
+        /// <summary>
+        /// Called by the Mote.DrawMote prefix once per frame while VGE Chapter
+        /// 2's sustained anticraft beam (VGE_Mote_AnticraftBeam) is drawn.
+        /// Routed to the Graser sweep layer so the big 10 s beam uses the same
+        /// sustained cutting-beam shader; supplies the resolved link positions,
+        /// the def's width/intensity factors and the cross-map endpoint context.
+        /// </summary>
+        internal void NotifyVgeGraserBeamMote(
+            Mote mote,
+            Vector3 start,
+            Vector3 end,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            Vector2 landingOffset,
+            bool endOutside,
+            bool inbound,
+            float widthScale,
+            float intensityScale,
+            Color instanceColor)
+        {
+            graserBeams.TrackVge(
+                map,
+                mote,
+                start,
+                end,
+                alpha,
+                ageSecs,
+                lifespan,
+                landingOffset,
+                endOutside,
+                inbound,
+                widthScale,
+                intensityScale,
+                instanceColor);
+        }
+
+        /// <summary>
         /// Called by the same Mote.DrawMote prefix once per frame while a
         /// Mote_GraserBeamBase is drawn, after its MoteDualAttached has resolved
         /// both links. Handed the live transform plus the Mote's own envelope
@@ -320,8 +397,10 @@ namespace VisualTweaks
 
             // Submission order is for readability only: the shader queue decides the blend
             // order, and inside a shared queue Waylith orders transparent draws by camera
-            // depth (altitude). Gas and wind share 2991, cold mist and heat haze share
-            // 3174, vacuum leaks, shockwaves and beams share 3179.
+            // depth. Gas and wind share 2991; cold mist and heat haze share 3174; the
+            // opaque frame compositing refraction effects (vacuum leak, shockwave, shield
+            // ripple) share 3177 and draw before the additive light band at 3179 (heat
+            // marks, beams, Graser), so light is never erased by a grabbed frame.
             DrawLayer(gasField, in frame);
 
             // Same queue band (the dust pass uses vanilla's 3000), so this reads in the order
@@ -348,7 +427,7 @@ namespace VisualTweaks
             // the ripples that may still be fading on top of it.
             DrawLayer(shieldBreaks, in frame);
 
-            // Shield ripples share the shockwave queue and scene grab (3179), so a hit
+            // Shield ripples share the shockwave queue and scene grab (3177), so a hit
             // never costs a second full-frame copy. They are submitted first; overlapping
             // draws are ordered by depth inside the queue.
             DrawLayer(shieldRipples, in frame);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -9,7 +9,7 @@ using Material = UnityEngine.Material;
 namespace VisualTweaks
 {
     /// <summary>
-    /// Reports other mods claiming the three render queues this mod reserves for its
+    /// Reports other mods claiming the render queues this mod reserves for its
     /// overlay stack.
     ///
     /// A queue number is a shared namespace: two materials at the same value are sorted
@@ -48,14 +48,19 @@ namespace VisualTweaks
     internal static class RenderQueueConflictProbe
     {
         /// <summary>
-        /// The three custom slots this mod owns. 2991 is the gas / wind band below the
+        /// The custom slots this mod owns. 2991 is the gas / wind band below the
         /// transparent overlays, 3174 is the cold mist / heat haze band just below fog of
-        /// war, and 3179 is the vacuum leak / shockwave / beam band just below darkness. The two
-        /// vanilla-shared queues (3000 for dust, 3151 for the shield) are deliberately not
-        /// probed: a hit there is expected.
+        /// war, 3177 is the opaque frame compositing band (vacuum leak / explosion
+        /// shockwave / shield ripple), and 3179 is the additive light band (heat marks /
+        /// beams / Graser) just below darkness. 3177 must stay below 3179: a draw using
+        /// the refraction grab writes an opaque pre-beam composite, so sharing a queue
+        /// with the additive beams lets camera-depth ordering cut bands out of a beam.
+        /// The two vanilla-shared queues (3000 for dust, 3151 for the shield) are
+        /// deliberately not probed: a hit there is expected.
         /// </summary>
         private const int BelowFogAirQueue = 2991;
         private const int BelowFogOverlayQueue = 3174;
+        private const int AboveFogRefractionQueue = 3177;
         private const int AboveFogQueue = 3179;
 
         private const float ScanInterval = 30f;
@@ -171,7 +176,8 @@ namespace VisualTweaks
                 clearReported = true;
                 VisualTweaksLog.Info(
                     "render queue probe: " + BelowFogAirQueue + ", "
-                    + BelowFogOverlayQueue + " and " + AboveFogQueue + " are clear.");
+                    + BelowFogOverlayQueue + ", " + AboveFogRefractionQueue
+                    + " and " + AboveFogQueue + " are clear.");
             }
         }
 
@@ -413,7 +419,7 @@ namespace VisualTweaks
             // running at the wrong queue. This check must run before the queue filter —
             // the whole point is that the other mod declared a different queue.
             bool isOurBelowName = grabName == BelowFogGrabName && queue != BelowFogOverlayQueue;
-            bool isOurAboveName = grabName == AboveFogGrabName && queue != AboveFogQueue;
+            bool isOurAboveName = grabName == AboveFogGrabName && queue != AboveFogRefractionQueue;
             if (isOurBelowName || isOurAboveName)
             {
                 string nameId = "grabname:" + grabName;
@@ -423,7 +429,7 @@ namespace VisualTweaks
                         "  " + QueueLabel(queue) + "  scene grab name '" + grabName
                         + "' of shader '" + shaderName + "' (" + owner
                         + ") is also used by this mod at "
-                        + (isOurBelowName ? BelowFogOverlayQueue : AboveFogQueue)
+                        + (isOurBelowName ? BelowFogOverlayQueue : AboveFogRefractionQueue)
                         + "; SceneGrabRegistry keeps whichever definition loaded first, so one effect runs at the wrong queue.");
                 }
             }
@@ -470,7 +476,8 @@ namespace VisualTweaks
             builder.Append("[Visual Tweaks] Render queue probe: another content source declares or creates draws on a queue reserved by this mod ("
                 + BelowFogAirQueue + " gas/wind; "
                 + BelowFogOverlayQueue + " below fog: cold mist / heat haze; "
-                + AboveFogQueue + " above fog: vacuum leak / shockwave / beam). This is a warning, not an error: nothing is broken unless the effects overlap, but when they do the order follows camera depth and can flip. A foreign grab also costs an extra full-frame copy per frame while it draws. Check whether the effects can be visible together; if so, move one of the two assignments.");
+                + AboveFogRefractionQueue + " refraction band: vacuum leak / shockwave / shield ripple; "
+                + AboveFogQueue + " additive light band: heat marks / beams / Graser). This is a warning, not an error: nothing is broken unless the effects overlap, but when they do the order follows camera depth and can flip. A foreign grab also costs an extra full-frame copy per frame while it draws. Check whether the effects can be visible together; if so, move one of the two assignments.");
             builder.Append('\n');
 
             int shown = Math.Min(findings.Count, MaxFindingsPerReport);
@@ -538,6 +545,7 @@ namespace VisualTweaks
         {
             return queue == BelowFogAirQueue
                 || queue == BelowFogOverlayQueue
+                || queue == AboveFogRefractionQueue
                 || queue == AboveFogQueue;
         }
 
@@ -549,8 +557,10 @@ namespace VisualTweaks
                     return BelowFogAirQueue + " (below fog, gas/wind)";
                 case BelowFogOverlayQueue:
                     return BelowFogOverlayQueue + " (below fog, mist/haze)";
+                case AboveFogRefractionQueue:
+                    return AboveFogRefractionQueue + " (above fog, refraction: leak/shockwave)";
                 case AboveFogQueue:
-                    return AboveFogQueue + " (above fog, leak/shockwave)";
+                    return AboveFogQueue + " (above fog, additive light: beam/heat)";
                 default:
                     // Reached only by the grab-name clash, which can be at any queue.
                     return queue.ToString();

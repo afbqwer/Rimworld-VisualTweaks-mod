@@ -1,16 +1,19 @@
-using System;
+﻿using System;
 using System.Reflection;
 using HarmonyLib;
+using UnityEngine;
 using Verse;
 
 namespace VisualTweaks
 {
     /// <summary>
-    /// Replaces every Mote_BeamRepeaterLaser and Mote_GraserBeamBase native draw
-    /// with a procedural beam layer, while keeping the Mote itself alive as the
-    /// attachment driver. The two defs stay fully independent: each has its own
-    /// bridge (shader, switch, settings), its own layer and its own renderer;
-    /// this prefix only dispatches on the cached ThingDef.
+    /// Replaces every Mote_BeamRepeaterLaser, Mote_GraserBeamBase and VGE's beam
+    /// defs (VGE_Mote_BeamRepeaterLaser from Chapter 1 and VGE_Mote_AnticraftBeam
+    /// from Chapter 2) native draw with a procedural beam layer, while keeping
+    /// the Mote itself alive as the attachment driver. The defs stay fully
+    /// independent: each has its own bridge (shader, switch, settings), and the
+    /// layer tracks which switch family each entry belongs to; this prefix only
+    /// dispatches on the cached ThingDef.
     ///
     /// Interception point: Mote.DrawMote(float), the last step of a Mote's draw.
     /// MoteDualAttached.DrawAt runs UpdatePositionAndRotation first and then calls
@@ -38,6 +41,14 @@ namespace VisualTweaks
     /// option is on and freezes the fired-moment transform otherwise. The sweep
     /// beam (Graser) is driven by Verb_ShootBeam and always follows the live
     /// transform; its envelope is Mote.Alpha and it deposits ground heat marks.
+    /// VGE's ship artillery beam (0.3 s) is a static two-link Mote clocked by
+    /// its own def lifespan and Alpha, drawn by the pulse layer with the def's
+    /// width/intensity factors. Chapter 2's sustained anticraft beam (10 s)
+    /// uses the Graser sweep layer/shader when available so it reads as this
+    /// mod's sustained cutting beam; its pulse-shader fallback holds instead of
+    /// decaying like a pulse. Both VGE paths read the resolved links directly
+    /// so cross-map outbound and inbound beams can be told apart and their
+    /// virtual map-edge ends extended.
     /// </summary>
     internal static class BeamPatches
     {
@@ -76,8 +87,9 @@ namespace VisualTweaks
 
         private static bool DrawMotePrefix(Mote __instance)
         {
-            // Fast path for every mote in the game: at most two reference compares
-            // on cached defs. Either def is null when its DLC is not loaded.
+            // Fast path for every mote in the game: at most two reference
+            // compares for the vanilla defs, then the VGE defs. Each def is
+            // null when its source mod/DLC is not loaded.
             ThingDef? beamDef = BeamBridge.BeamRepeaterMoteDef;
             bool isPulse = beamDef != null
                 && __instance.def == beamDef
@@ -89,7 +101,39 @@ namespace VisualTweaks
                 && __instance.def == graserDef
                 && GraserBeamBridge.Active;
 
-            if (!isPulse && !isGraser)
+            float vgeWidthScale = 1f;
+            float vgeIntensityScale = 1f;
+            bool isVge = false;
+            bool isVgeSustained = false;
+            if (!isPulse
+                && !isGraser
+                && VgeBeamBridge.TryMatch(
+                    __instance.def,
+                    out vgeWidthScale,
+                    out vgeIntensityScale))
+            {
+                // A def that holds its solid phase for a meaningful duration
+                // (Chapter 2's anticraft beam: 9.8 s solid vs Chapter 1's
+                // 0.1 s) is a sustained beam.
+                MoteProperties moteProps = __instance.def.mote;
+                bool vgeSustained = moteProps != null && moteProps.solidTime >= 0.5f;
+                if (vgeSustained && VgeBeamBridge.SustainedActive)
+                {
+                    // Sustained VGE beam: the Graser sweep shader/layer is the
+                    // sustained cutting-beam look (plasma flow, ember halo,
+                    // persistent head glow + welding arc).
+                    isVge = true;
+                    isVgeSustained = true;
+                }
+                else if (VgeBeamBridge.Active)
+                {
+                    // Ship artillery pulse beams, and the sustained mode of the
+                    // pulse shader when the Graser shader is unavailable.
+                    isVge = true;
+                }
+            }
+
+            if (!isPulse && !isGraser && !isVge)
             {
                 return true;
             }
@@ -130,7 +174,7 @@ namespace VisualTweaks
                     __instance.exactRotation,
                     __instance.ExactScale.z);
             }
-            else
+            else if (isGraser)
             {
                 // The sweep needs the Mote's own envelope (fade-in, plateau,
                 // post-burst fade-out), age for its noise/strike decay, and
@@ -143,6 +187,58 @@ namespace VisualTweaks
                     __instance.Alpha,
                     __instance.AgeSecs,
                     __instance.instanceColor);
+            }
+            else
+            {
+                // VGE beams: take the resolved link positions directly (true
+                // length, independent of drawSize.y), plus the Mote's own
+                // envelope / age / lifespan from the def. The second link being
+                // an out-of-bounds cell marks the source-map outbound beam; the
+                // target-map inbound beam was tagged at spawn.
+                MoteAttachLink link2 = Link2Ref(dual);
+                Vector3 start = dual.link1.LastDrawPos;
+                Vector3 end = link2.LastDrawPos;
+                bool endOutside = !link2.Target.HasThing
+                    && !link2.Target.Cell.InBounds(map);
+
+                if (isVgeSustained)
+                {
+                    // Chapter 2's anticraft beam uses the Graser sustained
+                    // sweeping-beam layer/shader; the def's width and
+                    // intensity factors and the cross-map endpoint context
+                    // travel with the call.
+                    component.NotifyVgeGraserBeamMote(
+                        __instance,
+                        start,
+                        end,
+                        __instance.Alpha,
+                        __instance.AgeSecs,
+                        __instance.def.mote.Lifespan,
+                        VgeBeamPatches.GetLandingOffset(__instance),
+                        endOutside,
+                        VgeBeamPatches.IsInbound(__instance),
+                        vgeWidthScale,
+                        vgeIntensityScale,
+                        __instance.instanceColor);
+                }
+                else
+                {
+                    // Pulse shader path: Chapter 1's 0.3 s ship beams, and the
+                    // sustained fallback when the Graser shader is unavailable.
+                    component.NotifyVgeBeamMote(
+                        __instance,
+                        start,
+                        end,
+                        __instance.Alpha,
+                        __instance.AgeSecs,
+                        __instance.def.mote.Lifespan,
+                        VgeBeamPatches.GetLandingOffset(__instance),
+                        endOutside,
+                        VgeBeamPatches.IsInbound(__instance),
+                        vgeWidthScale,
+                        vgeIntensityScale,
+                        __instance.def.mote.solidTime >= 0.5f);
+                }
             }
 
             // Suppress the native Graphic_MoteWithAgeSecs draw (the MoteBeam quad).

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
@@ -15,7 +15,7 @@ namespace VisualTweaks
     /// material constants. Two reasons that is the right call and not just the cheap
     /// one:
     ///
-    /// 1. The shockwave scene grab is taken at queue 3179, which is after the shield
+    /// 1. The shockwave scene grab is taken at queue 3177, which is after the shield
     ///    itself (MoteGlow, 3151). The refracted sample therefore already contains the
     ///    shield's own glow ring, and the ripple visibly bends it — exactly the "the
     ///    surface is being disturbed" read we want.

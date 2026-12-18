@@ -1,4 +1,4 @@
-#version 450
+﻿#version 450
 
 // Residual heat marks left on the ground along the Beam Graser's swept path.
 // Ported from Tools/GraserBeamPreview.html's heatMark(): each mark cools from a
@@ -8,8 +8,8 @@
 // outline, a mottled ember texture and patches that keep burning longer than
 // their neighbours while the mark cools.
 //
-// Per-instance: vHeatA = age (seconds), seed, unused, unused.
-// Material: _HeatK = mark radius (cells), cool time (s), gain, unused.
+// Per-instance: vHeatA = age (seconds), seed, size scale, unused.
+// Material: _HeatK = base mark radius (cells), cool time (s), gain, unused.
 //
 // Output is additive (own ShaderDef, same late queue 3179 as the beams, drawn
 // at a ground altitude below pawns and buildings).
@@ -52,13 +52,13 @@ float vnoise2(vec2 x)
 }
 
 // One residual heat mark deposited where the sweep head passed.
-vec3 heatMark(vec2 rel, float age, float seed)
+vec3 heatMark(vec2 rel, float age, float seed, float sizeScale)
 {
     float cool = max(u._HeatK.y, 0.05);
     float t = age / cool;
     if (t >= 1.0)
         return vec3(0.0);
-    float size = max(u._HeatK.x, 0.02);
+    float size = max(u._HeatK.x, 0.02) * max(sizeScale, 0.01);
     float r = length(rel) / size;
     // The visible mark ends at r <= 1.10 (the outline term is at most
     // 0.82 + 0.20 + 0.08); everything beyond is exactly zero. Reject before
@@ -101,11 +101,12 @@ vec3 heatMark(vec2 rel, float age, float seed)
 
 void main()
 {
-    float size = max(u._HeatK.x, 0.02);
+    float sizeScale = max(vHeatA.z, 0.01);
+    float size = max(u._HeatK.x, 0.02) * sizeScale;
     // Matches QuadSizeFactor in GraserHeatRenderer: the quad side is 2.4 * size
     // (radius 1.2 * size), just past the visible mark radius ~1.10 * size.
     float quadSize = size * 2.4;
     vec2 rel = (vUv - 0.5) * quadSize;
-    vec3 c = heatMark(rel, vHeatA.x, vHeatA.y);
+    vec3 c = heatMark(rel, vHeatA.x, vHeatA.y, sizeScale);
     outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }

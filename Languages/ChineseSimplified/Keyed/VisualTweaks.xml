@@ -156,6 +156,8 @@
   <VisualTweaks_Beam_EnableTip>把原版 Beam Repeater 那束短促、糊在一起的贴图光束，换成完全由着色器生成的光束：直线、白热细核 + 同色光晕，枪口与命中处各有一次径向闪光；每发整条光路当帧出现（命中是瞬时结算的），在 0.16 秒内干净熄灭。连射时一发一发地读成脉冲，而不是一条持续的光带。全部由着色器计算：零贴图、不生成原版 Mote。扫射型光束（Graser）有独立的设置区段，不受此开关影响。</VisualTweaks_Beam_EnableTip>
   <VisualTweaks_Beam_TrackTargets>跟随发射者与目标的位置移动（原版行为）</VisualTweaks_Beam_TrackTargets>
   <VisualTweaks_Beam_TrackTargetsTip>开启后，每发光束在 0.16 秒的闪灭期间会像原版 Mote 一样持续追踪发射者与目标的当前位置，两者移动时光束端点会跟着改变。关闭（默认）则锁定在开火瞬间的枪口与目标位置：命中是瞬时结算的，光束打出去后就应当定在那里，原地跟着目标摆动反而显得奇怪。喜欢原版观感的可以打开。</VisualTweaks_Beam_TrackTargetsTip>
+  <VisualTweaks_Beam_RandomLanding>打偏时光束落点更自然</VisualTweaks_Beam_RandomLanding>
+  <VisualTweaks_Beam_RandomLandingTip>原版光束打偏时会收在格子正中心，看着很死板。开启（默认）后会稍微偏一点，像普通子弹一样。打中目标的光束不受影响。关闭可恢复原版效果。</VisualTweaks_Beam_RandomLandingTip>
   <VisualTweaks_Beam_HeatMark>命中点留下炙热痕迹</VisualTweaks_Beam_HeatMark>
   <VisualTweaks_Beam_HeatMarkTip>开启（默认）后，每发脉冲光束都会在命中点留下一枚炙热痕迹，和扫射光束的痕迹是同一种程序化余烬，共用同一个批次绘制；连射时会不断加热同一处地面。痕迹的半径、冷却时间与亮度沿用下方「炙热痕迹」区段的设置。关闭则只保留光束本身的命中闪光。即使关闭扫射光束替换，本功能仍可单独生效。</VisualTweaks_Beam_HeatMarkTip>
   <VisualTweaks_Beam_ScorchMark>命中点留下原版焦黑痕迹</VisualTweaks_Beam_ScorchMark>
@@ -182,6 +184,10 @@
   <VisualTweaks_Beam_Palette_VioletTip>白紫核心 → 紫色光晕。</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>金白</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>白核 → 琥珀金光晕。</VisualTweaks_Beam_Palette_GoldTip>
+  <!-- 光束美化：VGE 舰载光束专属兼容 -->
+  <VisualTweaks_VgeBeam_Group>VGE 光束</VisualTweaks_VgeBeam_Group>
+  <VisualTweaks_VgeBeam_Enable>替换 VGE 光束的视觉</VisualTweaks_VgeBeam_Enable>
+  <VisualTweaks_VgeBeam_EnableTip>把 Vanilla Gravship Expanded 的舰载光束（anticraft caster、anticraft emitter、enemy anticraft caster）替换为与上方 Beam Repeater 一致的脉冲光束；enemy anticraft beam 的 10 秒持续光束改用 Beam Graser 的扫射光束效果。每条光束保留自身的宽度、亮度、淡入淡出与持续时间。跨地图射击时，发射图与抵达图的光束分别从地图边缘射出和射入：有边缘遮罩的地图在边界干净截断，太空地图则在边界外约 10 格逐渐淡出，边界处不显示端点闪光。炙热与焦黑痕迹只在真正的命中点生成，并按光束宽度同步放大；「打偏时光束落点更自然」同样适用。未安装 VGE 时隐藏。</VisualTweaks_VgeBeam_EnableTip>
 
   <!-- 光束美化：替换 Beam Graser 的原版扫射光束视觉 -->
   <VisualTweaks_Graser_Group>光束美化（Beam Graser）</VisualTweaks_Graser_Group>
