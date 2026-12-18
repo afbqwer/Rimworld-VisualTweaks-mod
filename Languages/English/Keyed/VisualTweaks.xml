@@ -191,7 +191,7 @@
   <!-- Beam enhancement: Vanilla Weapons Expanded - Laser (VEF laser graphic) compatibility -->
   <VisualTweaks_VwelBeam_Group>VEF laser beams</VisualTweaks_VwelBeam_Group>
   <VisualTweaks_VwelBeam_Enable>Replace VEF laser beam visuals</VisualTweaks_VwelBeam_Enable>
-  <VisualTweaks_VwelBeam_EnableTip>Replaces lasers made with VEF's laser beam system, such as Vanilla Weapons Expanded - Laser, with the procedural pulse-beam look above. Each weapon keeps its own beam colour (sampled from its texture and cached once), its beamWidth from the def (so the sniper and Tesla stay wider), and its original lifetime and fade envelope from VEF. Hidden when the VEF laser system is not loaded.</VisualTweaks_VwelBeam_EnableTip>
+  <VisualTweaks_VwelBeam_EnableTip>Replaces lasers made with VEF's laser beam system, such as Vanilla Weapons Expanded - Laser, with the procedural pulse-beam look above. Each weapon keeps its own beam colour (sampled from its texture and cached once), its beamWidth from the def (so the sniper stays wider), and its original lifetime and fade envelope from VEF. Flicker beams such as the Tesla gun's multi-frame EMP lightning are left to VEF, since a straight pulse cannot represent them. Hidden when the VEF laser system is not loaded.</VisualTweaks_VwelBeam_EnableTip>
 
   <!-- Beam enhancement: replaces the Beam Graser's vanilla sweep visual -->
   <VisualTweaks_Graser_Group>Beam enhancement (Beam Graser)</VisualTweaks_Graser_Group>

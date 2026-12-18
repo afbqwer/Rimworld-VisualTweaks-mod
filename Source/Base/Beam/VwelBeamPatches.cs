@@ -67,6 +67,13 @@ namespace VisualTweaks
                 return true;
             }
 
+            // Multi-frame flicker beams (VWEL's Tesla EMP lightning) are not
+            // lasers; leave them to VEF's native flicker drawing.
+            if (!VwelBeamBridge.IsEligible(__instance))
+            {
+                return true;
+            }
+
             if (!VwelBeamBridge.TryReadGeometry(
                     __instance, out Vector3 start, out Vector3 end))
             {

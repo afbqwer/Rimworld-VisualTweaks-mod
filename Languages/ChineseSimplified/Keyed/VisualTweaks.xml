@@ -191,7 +191,7 @@
   <!-- 光束美化：Vanilla Weapons Expanded - Laser（VEF 激光图形）兼容 -->
   <VisualTweaks_VwelBeam_Group>VEF 激光光束</VisualTweaks_VwelBeam_Group>
   <VisualTweaks_VwelBeam_Enable>替换 VEF 激光光束的视觉</VisualTweaks_VwelBeam_Enable>
-  <VisualTweaks_VwelBeam_EnableTip>把使用 VEF 激光光束系统的武器（如 Vanilla Weapons Expanded - Laser）替换为上方的程序化脉冲光束外观。每把武器保留自身的光束颜色（从贴图采样并缓存一次）、def 中的 beamWidth（狙击枪与特斯拉枪依旧更宽），以及原有的持续时间与淡入淡出节奏（均来自 VEF）。未安装 VEF 激光系统时隐藏。</VisualTweaks_VwelBeam_EnableTip>
+  <VisualTweaks_VwelBeam_EnableTip>把使用 VEF 激光光束系统的武器（如 Vanilla Weapons Expanded - Laser）替换为上方的程序化脉冲光束外观。每把武器保留自身的光束颜色（从贴图采样并缓存一次）、def 中的 beamWidth（狙击枪依旧更宽），以及原有的持续时间与淡入淡出节奏（均来自 VEF）。多帧闪烁光束（如特斯拉枪的 EMP 闪电）保留 VEF 原版外观，因为笔直的脉冲光束无法表现它。未安装 VEF 激光系统时隐藏。</VisualTweaks_VwelBeam_EnableTip>
 
   <!-- 光束美化：替换 Beam Graser 的原版扫射光束视觉 -->
   <VisualTweaks_Graser_Group>光束美化（Beam Graser）</VisualTweaks_Graser_Group>

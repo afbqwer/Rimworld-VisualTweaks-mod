@@ -57,6 +57,13 @@ namespace VisualTweaks
         private static readonly Dictionary<ThingDef, Color> tintCache =
             new Dictionary<ThingDef, Color>();
 
+        // Defs whose beam is a flicker / random multi-frame sprite are not a
+        // static laser: VWEL's Tesla gun is a 5-frame EMP lightning arc with a
+        // 4-cell-wide flicker, which the straight pulse beam cannot represent.
+        // Those keep VEF's native drawing. Cached per def like the tint.
+        private static readonly Dictionary<ThingDef, bool> eligibilityCache =
+            new Dictionary<ThingDef, bool>();
+
         internal static MethodInfo? DrawAtMethod => drawAtMethod;
 
         /// <summary>True once the VEF graphic type and every member it needs exist.</summary>
@@ -230,6 +237,47 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Rejects multi-frame flicker / random beams. VWEL's Tesla gun is a
+        /// 5-frame EMP lightning arc with a wide flicker sprite, not a laser:
+        /// replacing it with a straight pulse beam loses its whole look, so it
+        /// keeps VEF's native drawing. Result is cached per def, one check ever.
+        /// </summary>
+        internal static bool IsEligible(object graphic)
+        {
+            if (!resolved || readBeamDef == null)
+            {
+                return false;
+            }
+
+            object? beamDef;
+            try
+            {
+                beamDef = readBeamDef(graphic);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            if (beamDef is not ThingDef thingDef)
+            {
+                return false;
+            }
+
+            if (eligibilityCache.TryGetValue(thingDef, out bool eligible))
+            {
+                return eligible;
+            }
+
+            Type? graphicClass = thingDef.graphicData?.graphicClass;
+            eligible = graphicClass != typeof(Graphic_Flicker)
+                       && graphicClass != typeof(Graphic_Random);
+
+            eligibilityCache[thingDef] = eligible;
+            return eligible;
+        }
+
+        /// <summary>
         /// Samples the beam def's first texture once and caches the average of
         /// its opaque pixels. No GPU readback on this engine: GetPixels32 reads
         /// Waylith's CPU-side pixel buffer. The call is guarded because a
@@ -269,10 +317,18 @@ namespace VisualTweaks
                 List<string>? paths = readTextures(beamDef);
                 if (paths != null && paths.Count > 0 && !paths[0].NullOrEmpty())
                 {
-                    Texture2D texture = ContentFinder<Texture2D>.Get(paths[0]);
+                    // Normal lasers use one texture path. A flicker/random def
+                    // stores a folder instead; those are excluded upstream, but
+                    // handle it here too so a future def never samples to the
+                    // fallback colour by accident.
+                    Texture2D? texture = ContentFinder<Texture2D>.Get(paths[0], false);
                     if (texture != null)
                     {
                         sampled = AverageOpaque(texture);
+                    }
+                    else
+                    {
+                        sampled = AverageFolder(paths[0]);
                     }
                 }
             }
@@ -286,6 +342,39 @@ namespace VisualTweaks
 
             tintCache[thingDef] = sampled;
             return sampled;
+        }
+
+        /// <summary>Averages every frame in a flicker/random texture folder.</summary>
+        private static Color AverageFolder(string folderPath)
+        {
+            long r = 0;
+            long g = 0;
+            long b = 0;
+            int frames = 0;
+            foreach (Texture2D frame in ContentFinder<Texture2D>.GetAllInFolder(folderPath))
+            {
+                if (frame == null)
+                {
+                    continue;
+                }
+
+                Color c = AverageOpaque(frame);
+                r += (long)(c.r * 255f);
+                g += (long)(c.g * 255f);
+                b += (long)(c.b * 255f);
+                frames++;
+            }
+
+            if (frames == 0)
+            {
+                return FallbackCore;
+            }
+
+            return new Color(
+                r / (float)frames / 255f,
+                g / (float)frames / 255f,
+                b / (float)frames / 255f,
+                1f);
         }
 
         private static Color AverageOpaque(Texture2D texture)
