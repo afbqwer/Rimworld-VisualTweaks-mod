@@ -20,13 +20,17 @@ namespace VisualTweaks
     /// generic overlay infrastructure (IOverlayLayer, OverlayFrame, the
     /// Waylith shader bridge), the shared map-edge fade math
     /// (<see cref="BeamEdgeFade"/>) and the existing heat-haze layer (fed with
-    /// a transient hot spot at each live impact) are reused.
+    /// a transient hot spot covering the area the vanilla strike heats) are
+    /// reused.
     /// </summary>
     internal sealed class OrbitalBeamLayer : IOverlayLayer
     {
         private const float HeatHazeMinRadius = 2.6f;
         private const float HeatHazeSustain = 0.70f;
         private const float HeatHazeFlashBoost = 0.45f;
+        // PowerBeam is 8 wide and heats a 15-cell disc, used as the width-to-
+        // radius ratio for strike defs whose heating logic is unknown (mods).
+        private const float FallbackHeatRadiusPerWidth = 1.875f;
 
         private readonly Dictionary<CompOrbitalBeam, OrbitalBeamInstance> beams =
             new Dictionary<CompOrbitalBeam, OrbitalBeamInstance>();
@@ -76,6 +80,7 @@ namespace VisualTweaks
             float w = width > 0f ? width : 8f;
             float flow = VisualTweaksSettings.orbitalBeamFlow;
             float intensity = VisualTweaksSettings.orbitalBeamIntensity;
+            float heatRadius = ResolveHeatRadius(comp.parent, w);
 
             ComputeGeometry(w, out float quadW, out float pad);
 
@@ -133,6 +138,7 @@ namespace VisualTweaks
                 beam.Head = head;
                 beam.Flash = flash;
                 beam.Seed = seed;
+                beam.HeatRadius = heatRadius;
                 beam.Intensity = intensity;
                 beam.FlowSpeed = flow;
                 beam.CoreR = core.r;
@@ -165,6 +171,7 @@ namespace VisualTweaks
                 Head = head,
                 Flash = flash,
                 Seed = seed,
+                HeatRadius = heatRadius,
                 Intensity = intensity,
                 FlowSpeed = flow,
                 CoreR = core.r,
@@ -175,6 +182,33 @@ namespace VisualTweaks
                 HaloB = halo.b,
                 Matrix = matrix,
             });
+        }
+
+        /// <summary>
+        /// Radius of the area the vanilla strike actually heats, centred on
+        /// the strike thing's position:
+        /// <see cref="PowerBeam"/> lights fires and deals flame damage in a
+        /// 15-cell disc (<see cref="PowerBeam.Radius"/>);
+        /// <see cref="Bombardment"/> drops explosions inside
+        /// <c>impactAreaRadius</c> and starts fires inside
+        /// <c>randomFireRadius</c>. Other strike defs carry no heating logic
+        /// in vanilla, so fall back to a disc proportional to the beam width.
+        /// </summary>
+        private static float ResolveHeatRadius(ThingWithComps? parent, float width)
+        {
+            if (parent is PowerBeam)
+            {
+                return PowerBeam.Radius;
+            }
+
+            if (parent is Bombardment bombardment)
+            {
+                return Mathf.Max(
+                    bombardment.randomFireRadius,
+                    bombardment.impactAreaRadius);
+            }
+
+            return Mathf.Max(width * FallbackHeatRadiusPerWidth, HeatHazeMinRadius);
         }
 
         /// <summary>
@@ -321,16 +355,29 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Builds a transient heat-haze hot spot at each landed impact. Before
-        /// the 10-tick slide-in completes the beam has not reached the ground,
-        /// so no hot air is raised yet; after landing the spot follows the
-        /// strike envelope (strong during the landing flash, steady while the
-        /// beam sustains, fading out with the vanilla fade-out envelope).
+        /// Feeds a transient heat-haze hot spot covering the heated disc of
+        /// each landed strike (the vanilla strike heats a disc around its
+        /// position, not just the impact cell). Before the 10-tick slide-in
+        /// completes the beam has not reached the ground, so no hot air is
+        /// raised yet; after landing the spot follows the strike envelope
+        /// (strong during the landing flash, steady while the beam sustains,
+        /// fading out with the vanilla fade-out envelope). The orbital
+        /// heat-haze switch, strength and amplitude controls are its own,
+        /// independent of the general "extra shimmer near heat sources"
+        /// slider.
         /// </summary>
         private void PushHeatHazeHotspots()
         {
             if (heatHaze == null)
             {
+                return;
+            }
+
+            if (!VisualTweaksSettings.orbitalBeamHeatHazeEnabled
+                || VisualTweaksSettings.orbitalBeamHeatHazeStrength <= 0.01f
+                || VisualTweaksSettings.orbitalBeamHeatHazeAmplitude <= 0.01f)
+            {
+                ClearHeatHazeHotspots();
                 return;
             }
 
@@ -349,7 +396,7 @@ namespace VisualTweaks
                 float sustain = Mathf.Clamp01(beam.Alpha / 0.975f);
                 float strength = Mathf.Clamp01(
                     sustain * (HeatHazeSustain + HeatHazeFlashBoost * beam.Flash));
-                float radius = Mathf.Max(beam.Width * 0.62f, HeatHazeMinRadius);
+                float radius = Mathf.Max(beam.HeatRadius, HeatHazeMinRadius);
                 hotspotBuffer.Add(new HeatHazeHotspot
                 {
                     X = beam.ImpactX,
@@ -403,6 +450,7 @@ namespace VisualTweaks
         public float Head;
         public float Flash;
         public float Seed;
+        public float HeatRadius;
         public float Intensity;
         public float FlowSpeed;
 

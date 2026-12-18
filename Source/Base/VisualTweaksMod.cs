@@ -1265,6 +1265,25 @@ namespace VisualTweaks
                 VisualTweaksSettings.MinOrbitalBeamFlow,
                 VisualTweaksSettings.MaxOrbitalBeamFlow,
                 "VisualTweaks_Orbital_FlowTip".Translate());
+
+            listing.CheckboxLabeled(
+                "VisualTweaks_Orbital_HeatHaze".Translate(),
+                ref VisualTweaksSettings.orbitalBeamHeatHazeEnabled,
+                "VisualTweaks_Orbital_HeatHazeTip".Translate());
+            VisualTweaksSettings.orbitalBeamHeatHazeStrength = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Orbital_HeatHazeStrength".Translate(),
+                VisualTweaksSettings.orbitalBeamHeatHazeStrength,
+                VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                VisualTweaksSettings.MaxOrbitalBeamHeatHaze,
+                "VisualTweaks_Orbital_HeatHazeStrengthTip".Translate());
+            VisualTweaksSettings.orbitalBeamHeatHazeAmplitude = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Orbital_HeatHazeAmplitude".Translate(),
+                VisualTweaksSettings.orbitalBeamHeatHazeAmplitude,
+                VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                VisualTweaksSettings.MaxOrbitalBeamHeatHaze,
+                "VisualTweaks_Orbital_HeatHazeAmplitudeTip".Translate());
         }
 
         /// <summary>

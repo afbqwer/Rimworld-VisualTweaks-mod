@@ -111,6 +111,7 @@ namespace VisualTweaks
 
         private static readonly int ParamsId = Shader.PropertyToID("_Params");
         private static readonly int Params2Id = Shader.PropertyToID("_Params2");
+        private static readonly int Params3Id = Shader.PropertyToID("_Params3");
         private static readonly int WindowId = Shader.PropertyToID("_Window");
         private static readonly int MaskId = Shader.PropertyToID("_HeatMask");
 
@@ -171,6 +172,10 @@ namespace VisualTweaks
         private float bakeInterval = BakeInterval;
         private float lastMaxTempC;
         private float lastMaxFire;
+        // Peak of the orbital-strike heating channel (mask B). Driven by the
+        // orbital beam layer's transient hotspots and controlled by the
+        // orbital settings (switch, strength, amplitude), not by fireBoost.
+        private float lastMaxOrbital;
         private bool loggedDraw;
         private bool wasPaused;
         private bool hadExternalHotspots;
@@ -280,6 +285,23 @@ namespace VisualTweaks
                     fullNorm,
                     Mathf.Clamp(VisualTweaksSettings.heatHazeFireBoost, 0f, 2f),
                     Mathf.Clamp(VisualTweaksSettings.heatHazeAmplitude, 0f, 16f)));
+            // Orbital strike shimmer: own strength and amplitude multiplier,
+            // independent of the fire-boost slider. x = 0 when disabled.
+            material.SetVector(
+                Params3Id,
+                new Vector4(
+                    VisualTweaksSettings.orbitalBeamHeatHazeEnabled
+                        ? Mathf.Clamp(
+                            VisualTweaksSettings.orbitalBeamHeatHazeStrength,
+                            0f,
+                            2f)
+                        : 0f,
+                    Mathf.Clamp(
+                        VisualTweaksSettings.orbitalBeamHeatHazeAmplitude,
+                        0f,
+                        2f),
+                    0f,
+                    0f));
             material.SetVector(
                 WindowId,
                 new Vector4(
@@ -299,8 +321,13 @@ namespace VisualTweaks
         private bool HasVisibleHeat()
         {
             float start = VisualTweaksSettings.heatHazeStartTemp;
+            bool orbitalVisible = lastMaxOrbital > 0.02f
+                && VisualTweaksSettings.orbitalBeamHeatHazeEnabled
+                && VisualTweaksSettings.orbitalBeamHeatHazeStrength > 0.01f
+                && VisualTweaksSettings.orbitalBeamHeatHazeAmplitude > 0.01f;
             return lastMaxTempC >= start
-                || (lastMaxFire > 0.02f && VisualTweaksSettings.heatHazeFireBoost > 0.01f);
+                || (lastMaxFire > 0.02f && VisualTweaksSettings.heatHazeFireBoost > 0.01f)
+                || orbitalVisible;
         }
 
         /// <summary>
@@ -322,6 +349,7 @@ namespace VisualTweaks
             float start = VisualTweaksSettings.heatHazeStartTemp;
             bool maybeHot = lastMaxTempC >= start - ColdBackoffMargin
                 || lastMaxFire > 0.02f
+                || lastMaxOrbital > 0.02f
                 || map.mapTemperature.OutdoorTemp >= start - ColdBackoffMargin
                 || map.listerThings.AnyThingWithDef(ThingDefOf.Fire);
 
@@ -599,11 +627,15 @@ namespace VisualTweaks
             // Direct heat sources. Room temperature already picks up indoor fires and
             // heaters, but vanilla outdoor fires sit on cells without a room and
             // campfires/torches would otherwise not show until a room warms up. The
-            // G channel keeps them visible immediately.
-            int maxFireByte = StampHeatSources(map, extraHotspots);
+            // G channel keeps them visible immediately. The B channel carries the
+            // transient orbital-strike heating area, which has its own strength and
+            // amplitude controls in the shader.
+            int maxFireByte = StampHeatSources(map);
+            int maxOrbitalByte = StampOrbitalHotspots(extraHotspots);
 
             lastMaxTempC = maxTempByte * VisualTweaksSettings.HeatTempNormMax / 255f;
             lastMaxFire = maxFireByte / 255f;
+            lastMaxOrbital = maxOrbitalByte / 255f;
 
             bakedMinX = winMinX;
             bakedMinZ = winMinZ;
@@ -699,9 +731,10 @@ namespace VisualTweaks
                     }
                 }
 
-                // The temperature channel survives the scroll; the fire channel is
-                // cheap to rebuild, so clear it for the whole window and restamp every
-                // source. This pass also re-establishes the true window maximum.
+                // The temperature channel survives the scroll; the fire and orbital
+                // heating channels are cheap to rebuild, so clear them (G and B) for
+                // the whole window and restamp every source. This pass also
+                // re-establishes the true window maximum.
                 for (int z = 0; z < winH; z++)
                 {
                     int row = (capacityH - 1 - z) * capacityW;
@@ -714,9 +747,10 @@ namespace VisualTweaks
                             maxTempByte = cell.r;
                         }
 
-                        if (cell.g != 0)
+                        if (cell.g != 0 || cell.b != 0)
                         {
                             cell.g = 0;
+                            cell.b = 0;
                             maskPixels[index] = cell;
                         }
                     }
@@ -891,9 +925,9 @@ namespace VisualTweaks
         /// little-endian the word reads r | g &lt;&lt; 8 | b &lt;&lt; 16 | a &lt;&lt; 24. Row fills and the
         /// hash work on this view; the texture upload still takes the Color32 array.
         ///
-        /// Only r and g carry data. The other two are preserved rather than assumed because
-        /// a row fill overwrites whole cells, and a cell that keeps a stale b or a would
-        /// show up in the hash as a change.
+        /// The three low bytes carry data (r temperature, g fire sources, b orbital
+        /// strike heating); only alpha is constant 255. Row fills overwrite whole
+        /// cells, so b is included in the hash instead of being assumed zero.
         /// </summary>
         private static uint PackWord(Color32 cell)
         {
@@ -1042,7 +1076,7 @@ namespace VisualTweaks
         /// over must still upload, while a static camera over static temperatures hashes the
         /// same and skips the upload. The capacity is included because a reallocation
         /// recreates the GPU image, so identical content is not the same texture. Only the
-        /// two channels the shader reads are hashed.
+        /// three channels the shader reads (r, g, b) are hashed.
         ///
         /// This replaces a cell-by-cell comparison against a copy of the last upload, which
         /// cost two extra window-sized passes and a second mask-sized array.
@@ -1063,8 +1097,8 @@ namespace VisualTweaks
             hash = (hash ^ (uint)capacityH) * 16777619u;
 
             // One 32-bit read per sampled cell instead of a Color32 field access plus a shift
-            // and an or. The low half of the word is exactly the r | g << 8 pair the shader
-            // reads, so the mask keeps b and a out of the hash the same way it did before.
+            // and an or. The low three bytes of the word are the r | g << 8 | b << 16
+            // triplet the shader reads, so the mask keeps a out of the hash.
             ReadOnlySpan<uint> words = MemoryMarshal.Cast<Color32, uint>(maskPixels.AsSpan());
             for (int z = 0; z < winH; z += HashStride)
             {
@@ -1072,14 +1106,14 @@ namespace VisualTweaks
                 ReadOnlySpan<uint> line = words.Slice(row, winW);
                 for (int x = 0; x < winW; x += HashStride)
                 {
-                    hash = (hash ^ (line[x] & 0xFFFFu)) * 16777619u;
+                    hash = (hash ^ (line[x] & 0xFFFFFFu)) * 16777619u;
                 }
             }
 
             return hash;
         }
 
-        private int StampHeatSources(Map map, IReadOnlyList<HeatHazeHotspot>? extraHotspots)
+        private int StampHeatSources(Map map)
         {
             int maxFireByte = 0;
 
@@ -1107,24 +1141,35 @@ namespace VisualTweaks
             StampHeatPushers(map.listerBuildings.allBuildingsColonist, ref maxFireByte);
             StampHeatPushers(map.listerBuildings.allBuildingsNonColonist, ref maxFireByte);
 
-            // Transient hot spots from another overlay layer (the orbital strike
-            // beam impact). They go through the same direct-source channel as
-            // fires and heat pushers, so the heat-haze settings (enable switch,
-            // intensity, amplitude, fire boost) apply unchanged.
-            if (extraHotspots != null)
+            return maxFireByte;
+        }
+
+        /// <summary>
+        /// Stamps transient orbital-strike heating areas (from the orbital beam
+        /// layer) into the B channel. Kept apart from fires/heat pushers in G so
+        /// the orbital beam's own strength and amplitude settings can drive them
+        /// independently of the general fire-boost slider.
+        /// </summary>
+        private int StampOrbitalHotspots(IReadOnlyList<HeatHazeHotspot>? hotspots)
+        {
+            int maxOrbitalByte = 0;
+            if (hotspots == null)
             {
-                for (int i = 0; i < extraHotspots.Count; i++)
-                {
-                    HeatHazeHotspot spot = extraHotspots[i];
-                    StampRadial(
-                        new Vector3(spot.X, 0f, spot.Z),
-                        spot.Radius,
-                        Mathf.Clamp01(spot.Strength),
-                        ref maxFireByte);
-                }
+                return 0;
             }
 
-            return maxFireByte;
+            for (int i = 0; i < hotspots.Count; i++)
+            {
+                HeatHazeHotspot spot = hotspots[i];
+                StampRadialChannel(
+                    new Vector3(spot.X, 0f, spot.Z),
+                    spot.Radius,
+                    Mathf.Clamp01(spot.Strength),
+                    ref maxOrbitalByte,
+                    intoBlue: true);
+            }
+
+            return maxOrbitalByte;
         }
 
         /// <summary>
@@ -1261,6 +1306,16 @@ namespace VisualTweaks
             float strength,
             ref int maxFireByte)
         {
+            StampRadialChannel(world, radius, strength, ref maxFireByte, intoBlue: false);
+        }
+
+        private void StampRadialChannel(
+            Vector3 world,
+            float radius,
+            float strength,
+            ref int maxChannelByte,
+            bool intoBlue)
+        {
             if (radius <= 0.01f || strength <= 0.01f)
             {
                 return;
@@ -1296,14 +1351,22 @@ namespace VisualTweaks
                         continue;
                     }
 
-                    if (value > maxFireByte)
+                    if (value > maxChannelByte)
                     {
-                        maxFireByte = value;
+                        maxChannelByte = value;
                     }
 
                     int index = row + (x - winMinX);
                     Color32 cell = maskPixels[index];
-                    if (value > cell.g)
+                    if (intoBlue)
+                    {
+                        if (value > cell.b)
+                        {
+                            cell.b = (byte)value;
+                            maskPixels[index] = cell;
+                        }
+                    }
+                    else if (value > cell.g)
                     {
                         cell.g = (byte)value;
                         maskPixels[index] = cell;
@@ -1374,6 +1437,7 @@ namespace VisualTweaks
             bakedPerCellMode = false;
             quadWidth = -1;
             hadExternalHotspots = false;
+            lastMaxOrbital = 0f;
             quadHeight = -1;
             quadMinX = int.MinValue;
             quadMinZ = int.MinValue;

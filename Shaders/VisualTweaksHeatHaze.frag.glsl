@@ -7,7 +7,7 @@
 // HeatHazeRenderer:
 //   R = normalised cell temperature (0..1, 0 C .. 240 C)
 //   G = direct fire hotspot (0..1)
-//   B = unused
+//   B = orbital strike heating area (0..1, transient, own strength/amplitude)
 //   A = 255
 //
 // The mask is sampled with the same window mapping that GasFieldRenderer uses:
@@ -33,6 +33,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
 {
     vec4 _Params;  // @default = vec4(0.0, 1.0, 1.0, 1.0)      // time, intensity, noise scale, speed (1 = old 2x baseline)
     vec4 _Params2; // @default = vec4(0.1458333, 0.3333333, 1.0, 2.5) // start temp, full temp, fire boost, amplitude px
+    vec4 _Params3; // @default = vec4(1.0, 1.0, 0.0, 0.0) // orbital heat strength, orbital amplitude multiplier, unused, unused
     vec4 _Window;  // @default = vec4(0.001953125, 0.001953125, 0.0, 0.0) // 1/w, 1/h, -originX/w, -originZ/h
 } u;
 
@@ -87,8 +88,13 @@ void main()
     // Temperature is normalised to 0..240 C on the CPU. The thresholds are also
     // normalised, so changing the slider does not require a rebake.
     float full = max(u._Params2.y, u._Params2.x + 0.001);
-    float heat = smoothstep(u._Params2.x, full, mask.r);
-    heat = max(heat, mask.g * u._Params2.z);
+    float tempHeat = smoothstep(u._Params2.x, full, mask.r);
+    float fireHeat = mask.g * u._Params2.z;
+    // Orbital strike heating area (B): independent strength, not affected by
+    // the general fire-boost slider.
+    float orbitalHeat = mask.b * u._Params3.x;
+    float ambientHeat = max(tempHeat, fireHeat);
+    float heat = max(ambientHeat, orbitalHeat);
 
     if (heat <= 0.002)
     {
@@ -115,9 +121,12 @@ void main()
     vec2 grabUv = gl_FragCoord.xy / max(grabSize, vec2(1.0));
 
     // Amplitude is in screen pixels, scaled by how hot this cell is and by the
-    // user's intensity slider. The noise is centred on 0, so the 2x factor makes
-    // the slider correspond to the peak-to-peak displacement.
-    float amplitude = u._Params2.w * u._Params.y * heat;
+    // user's intensity slider. The orbital heating channel has its own amplitude
+    // multiplier (default 1) on top of the shared base amplitude. The noise is
+    // centred on 0, so the 2x factor makes the slider correspond to the
+    // peak-to-peak displacement.
+    float amplitudeHeat = max(ambientHeat, orbitalHeat * u._Params3.y);
+    float amplitude = u._Params2.w * u._Params.y * amplitudeHeat;
     vec2 offset = noise * (2.0 * amplitude) / max(grabSize, vec2(1.0));
 
     // A small upward bias reads as rising air without adding a directional

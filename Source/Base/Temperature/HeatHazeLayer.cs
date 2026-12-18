@@ -6,9 +6,9 @@ namespace VisualTweaks
 {
     /// <summary>
     /// A transient radial hot spot fed by another overlay layer (today the
-    /// orbital strike beam impact) and stamped into the heat-haze mask's
-    /// direct-source channel alongside fires and heat pushers. Coordinates are
-    /// world cells; strength is 0..1 in the same scale as a fire plume.
+    /// orbital strike beam's heated area) and stamped into the heat-haze
+    /// mask's own orbital channel. Coordinates are world cells; strength is
+    /// 0..1 in the same scale as a fire plume.
     /// </summary>
     internal struct HeatHazeHotspot
     {
@@ -29,9 +29,9 @@ namespace VisualTweaks
 
         /// <summary>
         /// Replaces the extra hot spots supplied by another overlay layer this
-        /// frame. They are stamped like any other direct heat source and obey
-        /// the heat-haze settings (enable switch, intensity, amplitude, fire
-        /// boost). Passing an empty list clears them.
+        /// frame. They are stamped into the orbital heating channel and obey the
+        /// orbital beam's own heat-haze switch, strength and amplitude settings.
+        /// Passing an empty list clears them.
         /// </summary>
         internal void SetExternalHotspots(List<HeatHazeHotspot> hotspots)
         {

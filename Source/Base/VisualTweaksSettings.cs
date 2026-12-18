@@ -476,6 +476,18 @@ namespace VisualTweaks
         public const float MaxOrbitalBeamFlow = 3.0f;
         public static float orbitalBeamFlow = 1f;
 
+        // Shimmer over the area an orbital strike heats (PowerBeam: 15-cell
+        // disc; Bombardment: its fire / impact radii). Reuses the heat-haze
+        // layer and shader, but its switch, strength and amplitude multiplier
+        // belong to the orbital section and do not depend on the general
+        // "extra shimmer near heat sources" slider. Strength 0 turns it off.
+        public static bool orbitalBeamHeatHazeEnabled = true;
+
+        public const float MinOrbitalBeamHeatHaze = 0f;
+        public const float MaxOrbitalBeamHeatHaze = 2f;
+        public static float orbitalBeamHeatHazeStrength = 1f;
+        public static float orbitalBeamHeatHazeAmplitude = 1f;
+
         // Shared ground heat-mark appearance, used by both the sweep's trail of
         // marks and the pulse beam's single impact mark: visible radius in
         // cells, cooling time in seconds, and brightness. Heat marks are a
@@ -1582,6 +1594,18 @@ namespace VisualTweaks
             Scribe_Values.Look(ref orbitalBeamEnabled, "orbitalBeamEnabled", true);
             Scribe_Values.Look(ref orbitalBeamIntensity, "orbitalBeamIntensity", 1f);
             Scribe_Values.Look(ref orbitalBeamFlow, "orbitalBeamFlow", 1f);
+            Scribe_Values.Look(
+                ref orbitalBeamHeatHazeEnabled,
+                "orbitalBeamHeatHazeEnabled",
+                true);
+            Scribe_Values.Look(
+                ref orbitalBeamHeatHazeStrength,
+                "orbitalBeamHeatHazeStrength",
+                1f);
+            Scribe_Values.Look(
+                ref orbitalBeamHeatHazeAmplitude,
+                "orbitalBeamHeatHazeAmplitude",
+                1f);
             Scribe_Values.Look(ref heatMarkSize, "heatMarkSize", 0.24f);
             Scribe_Values.Look(ref heatMarkCool, "heatMarkCool", 1.4f);
             Scribe_Values.Look(ref heatMarkGain, "heatMarkGain", 0.55f);
@@ -2111,6 +2135,14 @@ namespace VisualTweaks
                 orbitalBeamFlow,
                 MinOrbitalBeamFlow,
                 MaxOrbitalBeamFlow);
+            orbitalBeamHeatHazeStrength = Mathf.Clamp(
+                orbitalBeamHeatHazeStrength,
+                MinOrbitalBeamHeatHaze,
+                MaxOrbitalBeamHeatHaze);
+            orbitalBeamHeatHazeAmplitude = Mathf.Clamp(
+                orbitalBeamHeatHazeAmplitude,
+                MinOrbitalBeamHeatHaze,
+                MaxOrbitalBeamHeatHaze);
             heatMarkSize = Mathf.Clamp(
                 heatMarkSize,
                 MinHeatMarkSize,

@@ -223,6 +223,12 @@
   <VisualTweaks_Orbital_IntensityTip>轨道光束的整体亮度。默认 1.0，范围 0.2–2.5。</VisualTweaks_Orbital_IntensityTip>
   <VisualTweaks_Orbital_Flow>能量流动速度</VisualTweaks_Orbital_Flow>
   <VisualTweaks_Orbital_FlowTip>光柱内能量向下流动的快慢。默认 1.0，范围 0.1–3.0。</VisualTweaks_Orbital_FlowTip>
+  <VisualTweaks_Orbital_HeatHaze>打击受热区的热浪扰动</VisualTweaks_Orbital_HeatHaze>
+  <VisualTweaks_Orbital_HeatHazeTip>让被轨道打击加热的地面出现热空气扭曲：光束落地后，灼热区域会像隔着热气一样晃动，落地闪光时最明显，打击结束后慢慢消退。使用“热浪”功能的效果和设置。</VisualTweaks_Orbital_HeatHazeTip>
+  <VisualTweaks_Orbital_HeatHazeStrength>轨道热浪强度</VisualTweaks_Orbital_HeatHazeStrength>
+  <VisualTweaks_Orbital_HeatHazeStrengthTip>轨道打击受热区热浪的明显程度。默认 1.0；设为 0 关闭轨道热浪。范围 0–2.0。</VisualTweaks_Orbital_HeatHazeStrengthTip>
+  <VisualTweaks_Orbital_HeatHazeAmplitude>轨道热浪幅度</VisualTweaks_Orbital_HeatHazeAmplitude>
+  <VisualTweaks_Orbital_HeatHazeAmplitudeTip>轨道打击受热区画面晃动的幅度大小。默认 1.0，越大晃动越剧烈。范围 0–2.0。</VisualTweaks_Orbital_HeatHazeAmplitudeTip>
   <VisualTweaks_HeatMark_Size>炙热痕迹半径（格）</VisualTweaks_HeatMark_Size>
   <VisualTweaks_HeatMark_SizeTip>单枚炙热痕迹的可见半径，默认 0.24 格。范围 0.06–0.60。</VisualTweaks_HeatMark_SizeTip>
   <VisualTweaks_HeatMark_Cool>炙热痕迹冷却时间（秒）</VisualTweaks_HeatMark_Cool>
