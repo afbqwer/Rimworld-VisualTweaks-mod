@@ -143,13 +143,15 @@ namespace VisualTweaks
             float graserWidthScale = 1f;
             float graserIntensityScale = 1f;
             Color graserCoreHue = Color.white;
+            float graserCloud = 0f;
             bool isGraser = !isPulse
                 && GraserBeamBridge.Active
                 && GraserBeamBridge.TryMatch(
                     __instance.def,
                     out graserWidthScale,
                     out graserIntensityScale,
-                    out graserCoreHue);
+                    out graserCoreHue,
+                    out graserCloud);
 
             float vgeWidthScale = 1f;
             float vgeIntensityScale = 1f;
@@ -251,7 +253,8 @@ namespace VisualTweaks
                     __instance.AgeSecs,
                     graserWidthScale,
                     graserIntensityScale,
-                    __instance.instanceColor * graserCoreHue);
+                    __instance.instanceColor * graserCoreHue,
+                    graserCloud);
             }
             else
             {

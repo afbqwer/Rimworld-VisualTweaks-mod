@@ -28,10 +28,10 @@ layout(push_constant) uniform Push { mat4 modelMatrix; } push;
 
 layout(location = 0) out vec2 vUv;
 layout(location = 1) out vec4 vBeamB;  // length (cells), seed, age (seconds), alpha (Mote.Alpha)
-layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), unused
+layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), cloud style flag
 layout(location = 3) out vec4 vBeamD;  // world direction x, z (unit), unused, width scale
 layout(location = 4) out vec4 vBeamE;  // core colour rgb (beam instance colour), unused
-layout(location = 5) out vec4 vBeamF;  // virtual-edge fade length at start, at end, unused, unused
+layout(location = 5) out vec4 vBeamF;  // virtual-edge fade length at start, at end, core/sheath width boost, unused
 
 layout(set = 0, binding = 0) uniform VertexUniforms
 {
@@ -53,6 +53,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _Ends;      // @default = vec4(0.30, 0.40, 0.65, 1.0)
     vec4 _Arc;       // @default = vec4(0.50, 0.035, 0.35, 1.2)
     vec4 _HaloColor; // @default = vec4(1.0, 0.36, 0.18, 1.0)
+    vec4 _Cloud;     // @default = vec4(0.35, 0.45, -4.0, 3.0)
 } u;
 
 void main()

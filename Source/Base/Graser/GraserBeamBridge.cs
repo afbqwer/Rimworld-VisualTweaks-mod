@@ -46,7 +46,17 @@ namespace VisualTweaks
         // beam sprite is red instead of the stock white/orange. The def has no
         // graphicData.color to carry that hue, so the texture's saturated fringe
         // is sampled once and fed per instance as the core colour.
+        //
+        // Its native MoteBeam look is also wider than the stock sweep (the red
+        // sprite plus two scrolling vanilla secondary-noise sprites fill the
+        // quad), so it gets its own style: a larger lateral width factor (the
+        // stock procedural widths read far thinner) and the secondary-noise
+        // cloud layer (cloudAmount 1). Both are data-side knobs; the widths
+        // stay tunable from the Graser section sliders on top of this factor.
         private const string AmGraserMoteDefName = "AM_Mote_GraserBeamBase";
+        private const float AmWidthFactor = 2.0f;
+        private const float AmFallbackScrollA = -4f;
+        private const float AmFallbackScrollB = 3f;
 
         // ShaderParameter keeps its name and value in private fields. The vanilla
         // def carries _Intensity = 2 in its graphicData.shaderParameters, and other
@@ -81,6 +91,8 @@ namespace VisualTweaks
         // intensity = def _Intensity / 2.
         private static GraserProfile? vfesGraser;
         private static GraserProfile? amGraser;
+        private static float amScrollA = AmFallbackScrollA;
+        private static float amScrollB = AmFallbackScrollB;
 
         internal static ShaderDef? BeamShaderDef => beamShaderDef;
         internal static ShaderDef? HeatShaderDef => heatShaderDef;
@@ -106,6 +118,16 @@ namespace VisualTweaks
 
         /// <summary>True when the VFES wide graser def resolved and passed validation.</summary>
         internal static bool VfesAvailable => vfesGraser != null;
+
+        /// <summary>
+        /// Alpha Mechs graser cannon secondary-noise scroll speeds (def
+        /// _ScrollSpeedA/_ScrollSpeedB, in texture UV per second). Read from
+        /// the def so a rebalance there carries over; defaults are the shipped
+        /// -4 / 3.
+        /// </summary>
+        internal static float AmCloudScrollA => amScrollA;
+
+        internal static float AmCloudScrollB => amScrollB;
 
         /// <summary>
         /// True when the sweep should replace the vanilla Mote_GraserBeamBase
@@ -198,8 +220,13 @@ namespace VisualTweaks
                 moteDefColor = graserMoteDef.graphicData?.color ?? Color.white;
             }
 
-            vfesGraser = ResolveExtra(VfesGraserMoteDefName, false);
-            amGraser = ResolveExtra(AmGraserMoteDefName, true);
+            vfesGraser = ResolveExtra(VfesGraserMoteDefName, false, 1f, false);
+            amGraser = ResolveExtra(AmGraserMoteDefName, true, AmWidthFactor, true);
+            if (amGraser != null)
+            {
+                amScrollA = ReadShaderParamFloat(amGraser.Def, "_ScrollSpeedA", AmFallbackScrollA);
+                amScrollB = ReadShaderParamFloat(amGraser.Def, "_ScrollSpeedB", AmFallbackScrollB);
+            }
         }
 
         /// <summary>
@@ -209,10 +236,17 @@ namespace VisualTweaks
         /// two-link transform), and reads its drawSize / _Intensity relative
         /// to the vanilla baseline. When sampleHue is true the def's beam
         /// sprite is sampled once for its tint (defs whose hue lives in the
-        /// texture instead of graphicData.color). Returns null when absent or
-        /// incompatible, which leaves that beam on its native drawing.
+        /// texture instead of graphicData.color). widthMultiplier scales the
+        /// def's lateral width factor up for a def whose native look is wider
+        /// than the procedural baseline; cloudStyle enables the secondary-noise
+        /// mist layer (vBeamC.w = 1). Returns null when absent or incompatible,
+        /// which leaves that beam on its native drawing.
         /// </summary>
-        private static GraserProfile? ResolveExtra(string defName, bool sampleHue)
+        private static GraserProfile? ResolveExtra(
+            string defName,
+            bool sampleHue,
+            float widthMultiplier,
+            bool cloudStyle)
         {
             ThingDef? def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
             if (def == null)
@@ -243,9 +277,13 @@ namespace VisualTweaks
             GraserProfile profile = new GraserProfile
             {
                 Def = def,
-                WidthScale = Mathf.Clamp(w * h, MinWidthScale, MaxWidthScale),
+                WidthScale = Mathf.Clamp(
+                    w * h * (widthMultiplier > 0f ? widthMultiplier : 1f),
+                    MinWidthScale,
+                    MaxWidthScale),
                 IntensityScale = Mathf.Clamp(ReadMoteIntensity(def) / StockIntensity, 0.05f, 5f),
                 CoreHue = sampleHue ? SampleDefHue(def) : Color.white,
+                CloudAmount = cloudStyle ? 1f : 0f,
             };
 
             VisualTweaksLog.Info("Sweep beam compatibility resolved '" + defName
@@ -260,6 +298,7 @@ namespace VisualTweaks
             public float WidthScale = 1f;
             public float IntensityScale = 1f;
             public Color CoreHue = Color.white;
+            public float CloudAmount;
         }
 
         /// <summary>
@@ -308,7 +347,8 @@ namespace VisualTweaks
             ThingDef? def,
             out float widthScale,
             out float intensityScale,
-            out Color coreHue)
+            out Color coreHue,
+            out float cloudAmount)
         {
             if (def != null)
             {
@@ -317,6 +357,7 @@ namespace VisualTweaks
                     widthScale = 1f;
                     intensityScale = 1f;
                     coreHue = Color.white;
+                    cloudAmount = 0f;
                     return true;
                 }
 
@@ -325,6 +366,7 @@ namespace VisualTweaks
                     widthScale = vfesGraser.WidthScale;
                     intensityScale = vfesGraser.IntensityScale;
                     coreHue = vfesGraser.CoreHue;
+                    cloudAmount = vfesGraser.CloudAmount;
                     return true;
                 }
 
@@ -333,6 +375,7 @@ namespace VisualTweaks
                     widthScale = amGraser.WidthScale;
                     intensityScale = amGraser.IntensityScale;
                     coreHue = amGraser.CoreHue;
+                    cloudAmount = amGraser.CloudAmount;
                     return true;
                 }
             }
@@ -340,12 +383,24 @@ namespace VisualTweaks
             widthScale = 1f;
             intensityScale = 1f;
             coreHue = Color.white;
+            cloudAmount = 0f;
             return false;
         }
 
         private static float ReadMoteIntensity(ThingDef def)
         {
-            float result = 2f;
+            return ReadShaderParamFloat(def, "_Intensity", StockIntensity);
+        }
+
+        /// <summary>
+        /// Reads one float entry from a def's graphicData.shaderParameters.
+        /// ShaderParameter keeps its name and value in private fields; values
+        /// are parsed as Vector4 with the scalar in x. Returns fallback when
+        /// the parameter is missing or unreadable.
+        /// </summary>
+        private static float ReadShaderParamFloat(ThingDef def, string paramName, float fallback)
+        {
+            float result = fallback;
             List<ShaderParameter>? parameters = def.graphicData?.shaderParameters;
             if (parameters == null || ShaderParamNameField == null || ShaderParamValueField == null)
             {
@@ -363,14 +418,13 @@ namespace VisualTweaks
                     }
 
                     if (!(ShaderParamNameField.GetValue(parameter) is string name)
-                        || name != "_Intensity")
+                        || name != paramName)
                     {
                         continue;
                     }
 
                     if (ShaderParamValueField.GetValue(parameter) is Vector4 value
-                        && !float.IsNaN(value.x)
-                        && value.x > 0f)
+                        && !float.IsNaN(value.x))
                     {
                         result = value.x;
                     }
@@ -378,7 +432,8 @@ namespace VisualTweaks
             }
             catch (Exception ex)
             {
-                Log.Warning("[Visual Tweaks] Could not read Graser mote _Intensity; using 2.0: " + ex.Message);
+                Log.Warning("[Visual Tweaks] Could not read Graser mote " + paramName
+                    + "; using " + fallback.ToString("0.###") + ": " + ex.Message);
             }
 
             return result;

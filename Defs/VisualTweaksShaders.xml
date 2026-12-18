@@ -326,11 +326,13 @@
   <!--
     Sweeping beam (Beam Graser / Mote_GraserBeamBase), fully procedural: smooth
     plasma flow, coloured core, hue-following halo, muzzle / sweep-head glow,
-    world-axis-aligned white welding-arc cross flash. No texture is sampled and
-    no scene grab is needed. Same late queue as the pulse beam (3179): above
-    vanilla's multiply sun shadows, fog of war and the 3177 opaque refraction
-    band (vacuum leak / shockwave / shield ripple), below darkness. One
-    auto-fitted quad per sweep.
+    world-axis-aligned white welding-arc cross flash. Fully procedural for the
+    stock Graser; sweeps flagged with vBeamC.w (Alpha Mechs' graser cannon)
+    additionally sample the two vanilla MoteBeam secondary-noise sprites as a
+    scrolling white mist layer (_BeamNoiseA/B). No scene grab is needed. Same
+    late queue as the pulse beam (3179): above vanilla's multiply sun shadows,
+    fog of war and the 3177 opaque refraction band (vacuum leak / shockwave /
+    shield ripple), below darkness. One auto-fitted quad per sweep.
   -->
   <ShaderDef>
     <defName>VisualTweaksGraserBeam</defName>
@@ -345,6 +347,16 @@
       <cullMode>None</cullMode>
       <blendMode>Additive</blendMode>
       <renderQueue>3179</renderQueue>
+      <textureWrapOverrides>
+        <li>
+          <key>_BeamNoiseA</key>
+          <value>Repeat</value>
+        </li>
+        <li>
+          <key>_BeamNoiseB</key>
+          <value>Repeat</value>
+        </li>
+      </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>
 

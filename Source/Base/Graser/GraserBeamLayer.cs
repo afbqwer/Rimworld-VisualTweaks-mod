@@ -31,6 +31,9 @@ namespace VisualTweaks
     /// 2-cell drawSize). It is rendered by Track with its def's width / intensity
     /// factors, gated by the vanilla Graser switch; no separate entry flag is
     /// needed because it shares that switch and the native sweep lifecycle.
+    /// Alpha Mechs' graser cannon is rendered by Track too: wider lateral scale,
+    /// red core hue sampled from its beam sprite, and a per-instance cloud flag
+    /// that enables the secondary-noise white mist layer in the shader.
     /// </summary>
     internal sealed class GraserBeamLayer : IOverlayLayer
     {
@@ -85,7 +88,8 @@ namespace VisualTweaks
             float ageSecs,
             float widthScale,
             float intensityScale,
-            Color instanceColor)
+            Color instanceColor,
+            float cloudAmount)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -162,6 +166,7 @@ namespace VisualTweaks
                 beam.CoreG = core.g;
                 beam.CoreB = core.b;
                 beam.WidthScale = ws;
+                beam.Cloud = cloudAmount;
                 beam.Matrix = matrix;
                 beams[mote] = beam;
                 return;
@@ -193,6 +198,7 @@ namespace VisualTweaks
                 CoreG = core.g,
                 CoreB = core.b,
                 WidthScale = ws,
+                Cloud = cloudAmount,
                 IsVge = false,
                 StartEdgeFade = 0f,
                 EndEdgeFade = 0f,
@@ -638,6 +644,11 @@ namespace VisualTweaks
         // widens every lateral / radial size by it; the auto-fit already used
         // the scaled radii when building this instance's quad.
         public float WidthScale;
+
+        // 1 enables the secondary-noise mist layer (vBeamC.w): Alpha Mechs'
+        // graser cannon draws a white translucent cloud over its red beam via
+        // the two vanilla MoteBeam noise sprites; every other sweep leaves 0.
+        public float Cloud;
 
         // True for VGE's sustained anticraft beam: gated by the VGE switch
         // instead of the Graser switch.

@@ -66,6 +66,21 @@ namespace VisualTweaks
         // Saturated cores derive their own hue in the shader (haloFromCore).
         private static readonly Color HaloWarm = new Color(1.00f, 0.36f, 0.18f, 1f);
 
+        // Secondary-noise mist layer (AM graser cannon style). Textures are the
+        // vanilla MoteBeam noise sprites the def references by path; the scroll
+        // speeds come from the def's _ScrollSpeedA/_ScrollSpeedB via the bridge.
+        private const string NoiseTextureA = "Things/Mote/BeamSecondaryNoise_A";
+        private const string NoiseTextureB = "Things/Mote/BeamSecondaryNoise_B";
+        private const float CloudGain = 0.35f;
+        private const float CloudUvScale = 0.25f;
+
+        // AM style widens the red core / sheath relative to the stock sweep:
+        // the stock procedural core is a thin line, while the native Graser
+        // Cannon's red sprite fills most of the one-cell quad. Only the AM
+        // (cloud-flagged) instances get this boost; the halo and every other
+        // sweep stay on the stock proportions.
+        private const float AmCoreScale = 2.4f;
+
         private static readonly int BeamBId = Shader.PropertyToID("_BeamB");
         private static readonly int BeamCId = Shader.PropertyToID("_BeamC");
         private static readonly int BeamDId = Shader.PropertyToID("_BeamD");
@@ -79,6 +94,9 @@ namespace VisualTweaks
         private static readonly int EndsId = Shader.PropertyToID("_Ends");
         private static readonly int ArcId = Shader.PropertyToID("_Arc");
         private static readonly int HaloColorId = Shader.PropertyToID("_HaloColor");
+        private static readonly int CloudId = Shader.PropertyToID("_Cloud");
+        private static readonly int BeamNoiseAId = Shader.PropertyToID("_BeamNoiseA");
+        private static readonly int BeamNoiseBId = Shader.PropertyToID("_BeamNoiseB");
         private static readonly int BeamParamsId = Shader.PropertyToID("_BeamParams");
 
         // Reused every frame. No fixed cap: the draw count is bounded by the live
@@ -88,13 +106,15 @@ namespace VisualTweaks
 
         // Five vec4 per sweep, matching _BeamParams in the shaders:
         //   (length, seed, age, alpha),
-        //   (intensity, quadW, pad, 0),
+        //   (intensity, quadW, pad, cloud) -- cloud = 1 enables the secondary-
+        //       noise mist layer (AM graser cannon), 0 for every other sweep
         //   (dir.x, dir.z, 0, widthScale) -- world direction for the world-axis
         //       arc cross, and the lateral width factor (1 for the Graser sweep,
         //       2 for VGE's 2-cell-wide anticraft beam)
         //   (core.r, core.g, core.b, 1) -- effective beam colour of this Mote
-        //   (startEdgeFade, endEdgeFade, 0, 0) -- virtual map-edge fade lengths
-        //       (0 for every in-map sweep)
+        //   (startEdgeFade, endEdgeFade, coreBoost, 0) -- virtual map-edge
+        //       fade lengths (0 for every in-map sweep); coreBoost > 0
+        //       multiplies core/sheath width for the AM red-beam style
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
@@ -135,7 +155,7 @@ namespace VisualTweaks
                     beam.Intensity,
                     beam.QuadWidth,
                     beam.Pad,
-                    0f);
+                    beam.Cloud);
                 instanceParams[p + 2] = new NVector4(
                     beam.DirX,
                     beam.DirZ,
@@ -149,7 +169,7 @@ namespace VisualTweaks
                 instanceParams[p + 4] = new NVector4(
                     beam.StartEdgeFade,
                     beam.EndEdgeFade,
-                    0f,
+                    beam.Cloud > 0.5f ? AmCoreScale : 0f,
                     0f);
                 count++;
             }
@@ -301,6 +321,11 @@ namespace VisualTweaks
                 ArcFlicker,
                 VisualTweaksSettings.graserArcGain));
             material.SetVector(HaloColorId, new Vector4(HaloWarm.r, HaloWarm.g, HaloWarm.b, 1f));
+            material.SetVector(CloudId, new Vector4(
+                CloudGain,
+                CloudUvScale,
+                GraserBeamBridge.AmCloudScrollA,
+                GraserBeamBridge.AmCloudScrollB));
         }
 
         [MemberNotNull(nameof(material))]
@@ -330,6 +355,32 @@ namespace VisualTweaks
                 name = "VisualTweaksGraserBeamMat",
                 renderQueue = RenderQueue,
             };
+
+            // Vanilla MoteBeam secondary-noise sprites, bound once. They are
+            // only sampled for sweeps whose per-instance cloud flag is set
+            // (AM graser cannon); other sweeps ignore them. Missing textures
+            // leave the shader's black default (no cloud) instead of failing.
+            try
+            {
+                Texture2D? noiseA = ContentFinder<Texture2D>.Get(NoiseTextureA, false);
+                Texture2D? noiseB = ContentFinder<Texture2D>.Get(NoiseTextureB, false);
+                if (noiseA != null)
+                {
+                    material.SetTexture(BeamNoiseAId, noiseA);
+                }
+
+                if (noiseB != null)
+                {
+                    material.SetTexture(BeamNoiseBId, noiseB);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.WarningOnce(
+                    "[Visual Tweaks] Graser secondary-noise textures unavailable; "
+                        + "cloud layer disabled: " + ex.Message,
+                    0x5A19);
+            }
         }
 
         public void Dispose()

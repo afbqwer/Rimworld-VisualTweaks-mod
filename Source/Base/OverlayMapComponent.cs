@@ -324,7 +324,8 @@ namespace VisualTweaks
             float ageSecs,
             float widthScale,
             float intensityScale,
-            Color instanceColor)
+            Color instanceColor,
+            float cloudAmount)
         {
             graserBeams.Track(
                 mote,
@@ -335,7 +336,8 @@ namespace VisualTweaks
                 ageSecs,
                 widthScale,
                 intensityScale,
-                instanceColor);
+                instanceColor,
+                cloudAmount);
         }
 
         /// <summary>

@@ -25,7 +25,9 @@
 //           the vanilla Graser, 2 for VGE's 2-cell-wide anticraft beam)
 //   vBeamE  core colour rgb (effective beam colour), unused
 //   vBeamF  virtual-edge fade length at the start anchor, at the end anchor,
-//           unused, unused — non-zero only for a VGE cross-map beam. The beam
+//           core/sheath width boost (0 = stock proportions; > 0 widens the
+//           coloured body for the AM red-beam style), unused — non-zero only
+//           for a VGE cross-map beam. The beam
 //           fades to zero at that anchor and the flare on that side (muzzle /
 //           sweep-head glow and welding arc) is suppressed, so a map without an
 //           edge cover (space) sees a soft dissolve past the border.
@@ -39,6 +41,14 @@
 //   _Ends       muzzle radius, head radius, flare length, flare width
 //   _Arc        welding-arc cross radius, arm width, flicker, gain
 //   _HaloColor  warm ember halo reference (near-neutral cores only)
+//   _Cloud      cloud layer gain, uv scale (tiles per cell), scroll A, scroll B
+//               (the AM graser cannon's secondary-noise mist; vBeamC.w = 1)
+//
+// The cloud layer samples the two vanilla MoteBeam secondary-noise sprites
+// (_BeamNoiseA/B, bound from Things/Mote/BeamSecondaryNoise_A/B) scrolling
+// along the beam and adds them as a white translucent mist. It runs only for
+// sweeps that carry vBeamC.w = 1 (AM graser cannon); every other sweep skips
+// the branch.
 //
 // Output is additive (the ShaderDef uses queue 3179, above vanilla's multiply
 // shadows and fog of war, below darkness).
@@ -76,7 +86,16 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _Ends;      // @default = vec4(0.30, 0.40, 0.65, 1.0)
     vec4 _Arc;       // @default = vec4(0.50, 0.035, 0.35, 1.2)
     vec4 _HaloColor; // @default = vec4(1.0, 0.36, 0.18, 1.0)
+    vec4 _Cloud;     // @default = vec4(0.35, 0.45, -4.0, 3.0)
 } u;
+
+// Vanilla MoteBeam secondary-noise sprites (scrollable white cloud masks).
+// Set 2 bindings: 0 uniform, 1 sampler; 2 is reserved by
+// InstanceTransforms.glsl (_InstanceTransforms) and 3 is this shader's
+// _BeamParams storage buffer, so the second sampler sits at 4 — the same
+// layout the vanilla instanced+textured shaders use (OxygenOverlayIndoors).
+layout(set = 2, binding = 1) uniform sampler2D _BeamNoiseA; // @default = black
+layout(set = 2, binding = 4) uniform sampler2D _BeamNoiseB; // @default = black
 
 float hash11(float p)
 {
@@ -119,6 +138,7 @@ void main()
     float gain = vBeamC.x;
     float quadW = vBeamC.y;
     float pad = max(vBeamC.z, 0.0);
+    float cloudAmt = vBeamC.w;
     float widthScale = vBeamD.w > 0.0 ? vBeamD.w : 1.0;
     float startEdgeFade = max(vBeamF.x, 0.0);
     float endEdgeFade = max(vBeamF.y, 0.0);
@@ -194,9 +214,13 @@ void main()
     float emerge = 1.0 - exp(-alongP / (flareLen * 0.30));
 
     // ---- cross-section: coloured core + plasma sheath + halo + bloom --------
-    float coreW = u._Shape.x * widthScale * (0.95 + 0.10 * nLow) * (1.0 + strike * 0.30)
+    // AM red-beam style thickens the coloured core / sheath (the cloud-flagged
+    // instances carry coreBoost in vBeamF.z). Halo, flares and every other
+    // sweep keep the stock proportions.
+    float coreBoost = vBeamF.z > 0.0 ? vBeamF.z : 1.0;
+    float coreW = u._Shape.x * widthScale * coreBoost * (0.95 + 0.10 * nLow) * (1.0 + strike * 0.30)
                 * (1.0 + flareAmt * u._Ends.w);
-    float sheathW = u._Shape.y * widthScale * (0.96 + 0.08 * nLow)
+    float sheathW = u._Shape.y * widthScale * coreBoost * (0.96 + 0.08 * nLow)
                   * (1.0 + flareAmt * u._Ends.w * 0.95);
     float haloW = u._Shape.z * widthScale * (0.95 + 0.10 * nLow)
                 * (1.0 + flareAmt * u._Ends.w * 0.85);
@@ -243,6 +267,34 @@ void main()
          * u._Gain.x * bodyEnergy * mix(energyCore, energy, 0.5) * bodyCore;
     col += haloCol * (halo + bloom * 0.18) * haloHole * u._Gain.y
          * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
+
+    // ---- AM graser cannon: scrolling secondary-noise white mist -------------
+    // The def's native MoteBeam look layers two vanilla noise sprites over the
+    // red beam, scrolled at the def's _ScrollSpeedA/_ScrollSpeedB (-4 / 3).
+    // Reproduce that as a white translucent cloud confined to the beam body
+    // and envelope. Only sweeps flagged in vBeamC.w enter here.
+    if (cloudAmt > 0.01)
+    {
+        vec2 cuv = vec2(lateral, along) * max(u._Cloud.y, 0.01);
+        float drift = age * 0.12;
+        vec2 uvA = cuv + vec2(seed * 3.7 + drift * 0.20, drift * u._Cloud.z);
+        vec2 uvB = cuv * 1.63 + vec2(seed * 5.3 - drift * 0.15, drift * u._Cloud.w);
+        // Explicit LOD: the branch is driven by a varying and implicit
+        // derivatives are not legal in non-uniform control flow.
+        vec4 sA = textureLod(_BeamNoiseA, uvA, 0.0);
+        vec4 sB = textureLod(_BeamNoiseB, uvB, 0.0);
+        // Luminance * alpha: white clouds stored as alpha masks and greyscale
+        // masks stored with opaque alpha both reduce to their coverage value.
+        float nA = dot(sA.rgb, vec3(0.33333)) * sA.a;
+        float nB = dot(sB.rgb, vec3(0.33333)) * sB.a;
+        float mist = smoothstep(0.15, 0.85, clamp(nA * 0.85 + nB * 0.95, 0.0, 1.0));
+        float mistW = max(haloW * 1.25, 0.12);
+        float mistMask = exp(-l2 / (mistW * mistW));
+        float mistSpan = smoothstep(-wideFade, 0.0, along)
+                       * (1.0 - smoothstep(lengthT, lengthT + wideFade, along));
+        col += vec3(1.0, 0.97, 0.94) * mist * mistMask * mistSpan
+             * env * shimmer * cloudAmt * u._Cloud.x;
+    }
 
     // ---- muzzle: steady source glow for as long as the beam is alive --------
     float mR = max(u._Ends.x * widthScale, 0.02);
