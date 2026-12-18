@@ -215,6 +215,14 @@
   <VisualTweaks_Graser_ArcSizeTip>Arm length of the white cross flash at the sweep head, default 0.50 cells. The cross follows the world axes and does not rotate with the beam. Range 0.10–1.00.</VisualTweaks_Graser_ArcSizeTip>
   <VisualTweaks_Graser_ArcGain>Welding-arc brightness</VisualTweaks_Graser_ArcGain>
   <VisualTweaks_Graser_ArcGainTip>Intensity of the white cross flash, default 1.20; set to 0 to turn it off. It sits exactly where heat marks are deposited, so each mark appears to be welded out. Range 0–3.</VisualTweaks_Graser_ArcGainTip>
+  <VisualTweaks_Orbital_Group>Orbital strike beam (CompOrbitalBeam)</VisualTweaks_Orbital_Group>
+  <VisualTweaks_Orbital_Enable>Replace the orbital strike beam visual</VisualTweaks_Orbital_Enable>
+  <VisualTweaks_Orbital_EnableTip>Replaces the vanilla CompOrbitalBeam textured beam (PowerBeam, Bombardment and other strikes using this comp) with a fully shader-generated beam: a wide sustained plasma column descending from the sky, a tapered lance during the 10-tick slide-in, downward-flowing vertical streamers, an impact furnace with a landing flash, expanding ground rings and a rotating star burst. The beam keeps the def's own colour (warm white for the PowerBeam, red for the Bombardment); the core is lifted toward white and the halo follows the core hue. Breathing and fade-out follow the vanilla tick envelope; the animation freezes while paused. Everything is computed in the shader: no texture, no extra Mote; the vanilla sustainer sound, strike destruction, damage and projectiles are unchanged. Independent from the pulse beam and Graser sweep above.</VisualTweaks_Orbital_EnableTip>
+  <VisualTweaks_Orbital_ShaderMissing>The orbital-beam shader failed to compile or is missing; this effect is disabled and the vanilla strike beam is used. Check the log for details.</VisualTweaks_Orbital_ShaderMissing>
+  <VisualTweaks_Orbital_Intensity>Brightness</VisualTweaks_Orbital_Intensity>
+  <VisualTweaks_Orbital_IntensityTip>Overall brightness of the orbital beam (column, impact furnace, rings and star burst). Default 1.0. Range 0.2–2.5.</VisualTweaks_Orbital_IntensityTip>
+  <VisualTweaks_Orbital_Flow>Downward flow speed</VisualTweaks_Orbital_Flow>
+  <VisualTweaks_Orbital_FlowTip>Speed of the plasma streamers sliding down the column toward the impact, default 1.0. Range 0.1–3.0.</VisualTweaks_Orbital_FlowTip>
   <VisualTweaks_HeatMark_Size>Heat mark radius (cells)</VisualTweaks_HeatMark_Size>
   <VisualTweaks_HeatMark_SizeTip>Visible radius of one residual heat mark, default 0.24 cells. Range 0.06–0.60.</VisualTweaks_HeatMark_SizeTip>
   <VisualTweaks_HeatMark_Cool>Heat mark cool time (s)</VisualTweaks_HeatMark_Cool>

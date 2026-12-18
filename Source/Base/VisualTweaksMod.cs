@@ -841,6 +841,8 @@ namespace VisualTweaks
 
             DoGraserBeamSection(listing);
 
+            DoOrbitalBeamSection(listing);
+
             DoHeatMarkSection(listing);
 
             SettingsLayout.Finish(listing);
@@ -1228,6 +1230,41 @@ namespace VisualTweaks
                 VisualTweaksSettings.MinGraserArcGain,
                 VisualTweaksSettings.MaxGraserArcGain,
                 "VisualTweaks_Graser_ArcGainTip".Translate());
+        }
+
+        /// <summary>
+        /// Procedural orbital-strike beam for the vanilla CompOrbitalBeam
+        /// (PowerBeam / Bombardment). Completely separate from the pulse beam
+        /// and Graser sweep sections above: its own switch, sliders and shader;
+        /// no shared settings with the pulse beam.
+        /// </summary>
+        private static void DoOrbitalBeamSection(Listing_Standard listing)
+        {
+            SettingsLayout.Header(listing, "VisualTweaks_Orbital_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_Orbital_Enable".Translate(),
+                ref VisualTweaksSettings.orbitalBeamEnabled,
+                "VisualTweaks_Orbital_EnableTip".Translate());
+
+            if (!OrbitalBeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Orbital_ShaderMissing".Translate());
+            }
+
+            VisualTweaksSettings.orbitalBeamIntensity = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Orbital_Intensity".Translate(),
+                VisualTweaksSettings.orbitalBeamIntensity,
+                VisualTweaksSettings.MinOrbitalBeamIntensity,
+                VisualTweaksSettings.MaxOrbitalBeamIntensity,
+                "VisualTweaks_Orbital_IntensityTip".Translate());
+            VisualTweaksSettings.orbitalBeamFlow = SettingsLayout.Slider(
+                listing,
+                "VisualTweaks_Orbital_Flow".Translate(),
+                VisualTweaksSettings.orbitalBeamFlow,
+                VisualTweaksSettings.MinOrbitalBeamFlow,
+                VisualTweaksSettings.MaxOrbitalBeamFlow,
+                "VisualTweaks_Orbital_FlowTip".Translate());
         }
 
         /// <summary>

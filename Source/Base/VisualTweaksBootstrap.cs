@@ -21,6 +21,7 @@ namespace VisualTweaks
                 BuildingImpactBridge.Initialize();
                 BeamBridge.Initialize();
                 GraserBeamBridge.Initialize();
+                OrbitalBeamBridge.Initialize();
                 VgeBeamBridge.Initialize();
                 VwelBeamBridge.Initialize();
 
@@ -45,6 +46,7 @@ namespace VisualTweaks
                 BuildingImpactPatches.Apply(harmony);
                 BeamPatches.Apply(harmony);
                 BeamLandingPatches.Apply(harmony);
+                OrbitalBeamPatches.Apply(harmony);
                 VgeBeamPatches.Apply(harmony);
                 VwelBeamPatches.Apply(harmony);
                 RenderDrawDiagnostics.Apply(harmony);
@@ -81,6 +83,8 @@ namespace VisualTweaks
                     + (BeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", procedural Graser beam "
                     + (GraserBeamBridge.ShaderReady ? "ready" : "disabled")
+                    + ", procedural orbital beam "
+                    + (OrbitalBeamBridge.ShaderReady ? "ready" : "disabled")
                     + ", VFES wide graser compat "
                     + (GraserBeamBridge.VfesAvailable ? "present" : "n/a")
                     + ", VGE ship beam compat "

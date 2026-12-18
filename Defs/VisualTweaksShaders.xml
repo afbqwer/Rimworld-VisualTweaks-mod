@@ -371,6 +371,31 @@
   </ShaderDef>
 
   <!--
+    Procedural orbital-strike beam for the vanilla CompOrbitalBeam
+    (PowerBeam / Bombardment). Fully procedural: wide descending plasma
+    column, tapered slide-in lance, downward streamers, impact furnace with
+    landing flash, ground rings and a rotating star burst. No texture sampled
+    and no scene grab. Same late queue as the other additive light band
+    (3179): above vanilla's multiply sun shadows, fog of war and the 3177
+    refraction band, below darkness. One auto-fitted quad per strike.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaksOrbitalBeam</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaksOrbitalBeam.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaksOrbitalBeam.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3179</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+
+  <!--
     Building-impact debris and dust, fully procedural: chips are rotating box
     SDFs, smoke is hash-based fbm noise — no texture is sampled and no scene
     grab is needed.

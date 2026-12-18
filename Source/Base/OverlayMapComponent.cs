@@ -33,6 +33,7 @@ namespace VisualTweaks
         private readonly BeamLayer beams;
         private readonly GraserBeamLayer graserBeams;
         private readonly HeatMarkLayer heatMarks;
+        private readonly OrbitalBeamLayer orbitalBeams;
 
         // Structural events that refresh the port table early. Doors go through the
         // per-cell path, everything else through the throttled full scan. Stored as
@@ -68,6 +69,7 @@ namespace VisualTweaks
             heatMarks = new HeatMarkLayer();
             beams = new BeamLayer(heatMarks);
             graserBeams = new GraserBeamLayer(heatMarks);
+            orbitalBeams = new OrbitalBeamLayer();
 
             structureChangedHandler = vacuumLeak.MarkStructureDirty;
             doorChangedHandler = OnDoorChanged;
@@ -336,6 +338,39 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the CompOrbitalBeam.PostDraw prefix once per frame while
+        /// a vanilla orbital strike beam is drawn. Handed the impact position,
+        /// beam axis, vanilla world length, def width/colour and the tick-derived
+        /// envelope; the layer tracks the strike and draws the procedural beam.
+        /// </summary>
+        internal void NotifyOrbitalBeam(
+            CompOrbitalBeam comp,
+            Vector3 impact,
+            Vector3 dir,
+            float length,
+            float width,
+            Color color,
+            float ageSec,
+            float alpha,
+            float head,
+            float flash,
+            float seed)
+        {
+            orbitalBeams.Track(
+                comp,
+                impact,
+                dir,
+                length,
+                width,
+                color,
+                ageSec,
+                alpha,
+                head,
+                flash,
+                seed);
+        }
+
+        /// <summary>
         /// Called by the VEF laser patch once per frame while a
         /// VEF.Weapons.LaserBeamGraphic is drawn. The graphic is a Thing with its
         /// own tick clock, so its age and alpha envelope are supplied by the
@@ -486,6 +521,7 @@ namespace VisualTweaks
             DrawLayer(heatMarks, in frame);
             DrawLayer(beams, in frame);
             DrawLayer(graserBeams, in frame);
+            DrawLayer(orbitalBeams, in frame);
         }
 
         /// <summary>
@@ -558,6 +594,7 @@ namespace VisualTweaks
             buildingImpacts.Dispose();
             beams.Dispose();
             graserBeams.Dispose();
+            orbitalBeams.Dispose();
             heatMarks.Dispose();
             wind?.Dispose();
             wind = null;

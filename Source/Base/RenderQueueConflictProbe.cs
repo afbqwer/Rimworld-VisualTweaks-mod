@@ -614,6 +614,7 @@ namespace VisualTweaks
                 case "VisualTweaksExplosionRipple":
                 case "VisualTweaksBeam":
                 case "VisualTweaksGraserBeam":
+                case "VisualTweaksOrbitalBeam":
                 case "VisualTweaksGraserHeat":
                 case "VisualTweaksShieldDome":
                     return true;

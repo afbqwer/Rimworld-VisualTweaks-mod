@@ -461,6 +461,21 @@ namespace VisualTweaks
         public const float MaxGraserArcGain = 3.0f;
         public static float graserArcGain = 1.20f;
 
+        // Procedural orbital-strike beam replacing the vanilla
+        // CompOrbitalBeam visual (PowerBeam / Bombardment strikes). Fully
+        // independent from the pulse beam and Graser sweep: own switch, own
+        // sliders, own shader. Defaults match Tools/OrbitalBeamPreview.html:
+        // intensity 1.0, flow speed 1.0.
+        public static bool orbitalBeamEnabled = true;
+
+        public const float MinOrbitalBeamIntensity = 0.2f;
+        public const float MaxOrbitalBeamIntensity = 2.5f;
+        public static float orbitalBeamIntensity = 1f;
+
+        public const float MinOrbitalBeamFlow = 0.1f;
+        public const float MaxOrbitalBeamFlow = 3.0f;
+        public static float orbitalBeamFlow = 1f;
+
         // Shared ground heat-mark appearance, used by both the sweep's trail of
         // marks and the pulse beam's single impact mark: visible radius in
         // cells, cooling time in seconds, and brightness. Heat marks are a
@@ -1564,6 +1579,9 @@ namespace VisualTweaks
             Scribe_Values.Look(ref graserImpactSize, "graserImpactSize", 0.40f);
             Scribe_Values.Look(ref graserArcSize, "graserArcSize", 0.50f);
             Scribe_Values.Look(ref graserArcGain, "graserArcGain", 1.20f);
+            Scribe_Values.Look(ref orbitalBeamEnabled, "orbitalBeamEnabled", true);
+            Scribe_Values.Look(ref orbitalBeamIntensity, "orbitalBeamIntensity", 1f);
+            Scribe_Values.Look(ref orbitalBeamFlow, "orbitalBeamFlow", 1f);
             Scribe_Values.Look(ref heatMarkSize, "heatMarkSize", 0.24f);
             Scribe_Values.Look(ref heatMarkCool, "heatMarkCool", 1.4f);
             Scribe_Values.Look(ref heatMarkGain, "heatMarkGain", 0.55f);
@@ -2085,6 +2103,14 @@ namespace VisualTweaks
                 graserArcGain,
                 MinGraserArcGain,
                 MaxGraserArcGain);
+            orbitalBeamIntensity = Mathf.Clamp(
+                orbitalBeamIntensity,
+                MinOrbitalBeamIntensity,
+                MaxOrbitalBeamIntensity);
+            orbitalBeamFlow = Mathf.Clamp(
+                orbitalBeamFlow,
+                MinOrbitalBeamFlow,
+                MaxOrbitalBeamFlow);
             heatMarkSize = Mathf.Clamp(
                 heatMarkSize,
                 MinHeatMarkSize,
