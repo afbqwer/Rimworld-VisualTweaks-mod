@@ -16,8 +16,7 @@
       sandwich     Enable the coloured sheath + dark same-hue rim cross-section
                    for this def (default false; vanilla pulse is never affected).
       hollowCore   Enable the hollow dark-core cross-section: unlit axis, two
-                   bright rails either side and a coloured outer halo, for
-                   edge-lit sprites such as Moyo2's laminar field colider
+                   bright rails either side and a coloured outer halo
                    (default false; takes precedence over sandwich).
       useDefClock  Use the Mote def's own lifespan and fade envelope (default true);
                    false uses the shared "pulse duration" slider instead.
@@ -51,7 +50,6 @@
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
-    <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
 
@@ -63,7 +61,6 @@
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
-    <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
   <VisualTweaks.PulseBeamCompatDef>
@@ -74,18 +71,9 @@
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
-    <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
-  <!-- Rimsenal - Augmented Vanilla Pack (849231601): its beam carbine, pistol,
-       jezail and scatter gun all fire Ray's vanilla Bullet_* beams whose
-       beamMoteDef is the vanilla Mote_BeamRepeaterLaser. The jezail is a
-       long-range precision rifle and the pistol a single heavy shot; both read
-       thin at the burst-tuned shared pulse width, and the pulse animation is
-       timed for the Beam Repeater's rapid 30-round burst — far too snappy for
-       two single-shot weapons. Each gets its own wider beam and a longer
-       pulse animation. Carbine / scatter gun and the stock Beam Repeater stay
-       untouched. -->
+  <!-- Rimsenal - Augmented Vanilla Pack -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamJezail</defName>
     <moteDef>Mote_BeamRepeaterLaser</moteDef>
@@ -118,18 +106,7 @@
     <animationTimeScale>1.5</animationTimeScale>
   </VisualTweaks.PulseBeamCompatDef>
 
-
-  <!-- Moyo 2.0 - Blood stained business (3756132017): laminar field colider
-       (Moyo2_LMRColider / Moyo2_LMRColiderOver). Its Beam projectile spawns
-       Moyo2_Mote_LMRColider_Beam: a MoteDualAttached MoteBeam sprite with a
-       short 0.1 s fade-in / 0.1 s solid / 0.5 s fade-out envelope. This is a
-       third-party beam (not the vanilla pulse Mote), so it is keyed on the
-       Mote def only; the weaponDef form does not apply. The ColiderBeam_3
-       sprite is an edge-lit tube — black centre with cyan-blue rails and a
-       blue halo — so it uses the hollowCore cross-section with the hue
-       sampled from that sprite. The def's clock keeps the native 0.7 s flash,
-       and ground marks stay off so the hitscan impact does not stack embers
-       on the target cell. -->
+  <!-- Moyo 2.0 - Blood stained business -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_Moyo2_LMRColider_Beam</defName>
     <moteDef>Moyo2_Mote_LMRColider_Beam</moteDef>
