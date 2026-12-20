@@ -16,15 +16,23 @@
 // tails.
 //
 // The baseline cross-section is a narrow white-hot core plus the soft coloured
-// halo and bloom. Configured third-party pulse defs can opt into a layered
-// "sandwich" per instance (vBeamE.w = 1): a saturated mid sheath and darker
-// same-hue outer rim are added around the core. This follows the core /
-// coloured band / dark rim structure of the Fray dvd_LaserFlareA /
-// dvd_SniperFlareA sprites, not FastBulletBeamA's wide desaturated smoke jacket
-// (which would turn muddy under additive light). Vanilla pulse beams, VGE and
-// VEF lasers leave the flag at 0 and keep the original two-layer look. Because
-// the ShaderDef is additive, the rim forms a relative dark band by carving the
-// halo under it, not by truly subtracting from the background.
+// halo and bloom. Configured third-party pulse defs can opt into one of two
+// alternate cross-sections via vBeamE.w (the cross-section style code):
+//   1 = "sandwich": a saturated mid sheath and darker same-hue outer rim are
+//       added around the core. This follows the core / coloured band / dark
+//       rim structure of the Fray dvd_LaserFlareA / dvd_SniperFlareA sprites,
+//       not FastBulletBeamA's wide desaturated smoke jacket (which would turn
+//       muddy under additive light).
+//   2 = "hollow": the beam axis stays dark (only a very faint inner filament)
+//       and the light is carried by two bright rails on either side plus a
+//       coloured outer halo, matching edge-lit sprites such as Moyo2's laminar
+//       field colider (black centre, cyan-blue edges). The additive shader
+//       cannot truly emit "black", so the dark centre is the unlit background
+//       with every cross-section term carved out around the axis.
+// Vanilla pulse beams, VGE and VEF lasers leave the code at 0 and keep the
+// original two-layer look. Because the ShaderDef is additive, the sandwich
+// rim forms a relative dark band by carving the halo under it, not by truly
+// subtracting from the background.
 //
 // The beam is a hitscan: there is no travel front. Every frame the whole path
 // from muzzle to target is lit; the temporal envelope is a sharp attack at
@@ -42,13 +50,14 @@
 //           third-party lasers); width scale widens every lateral / radial
 //           size for wide ship beams (1 for the pulse beam)
 //   vBeamE  virtual-edge fade length at the start anchor, at the end anchor,
-//           spike-clock flag (1 = normalised t), sandwich flag (1 = add the
-//           coloured sheath + dark same-hue rim for this instance). Edge fades
-//           are non-zero only for a VGE beam leaving or entering across the
-//           map border: the beam fades to zero at that anchor and the flare on
-//           that side (muzzle / impact cross) is suppressed — maps without an
-//           edge cover (space) see a soft dissolve past the border, clipped
-//           maps hide the faded tail under the edge cover.
+//           spike-clock flag (1 = normalised t), cross-section style code
+//           (0 = default two-layer pulse, 1 = sandwich sheath + dark rim,
+//           2 = hollow dark core with bright edge rails + coloured halo).
+//           Edge fades are non-zero only for a VGE beam leaving or entering
+//           across the map border: the beam fades to zero at that anchor and
+//           the flare on that side (muzzle / impact cross) is suppressed —
+//           maps without an edge cover (space) see a soft dissolve past the
+//           border, clipped maps hide the faded tail under the edge cover.
 //   vBeamF  per-instance beam hue (r, g, b) and its enable flag (w) — set
 //           only by third-party beams that carry their own hue (VEF/VWEL
 //           lasers, sampled from the saturated fringe of the def texture).
@@ -154,10 +163,13 @@ void main()
     float alpha = clamp(vBeamC.w, 0.0, 1.0);
     float sustain = vBeamD.z > 0.5 ? 1.0 : 0.0;
     float widthScale = vBeamD.w > 0.0 ? vBeamD.w : 1.0;
-    // Per-instance sandwich flag: only XML-configured third-party defs set it.
-    // Vanilla pulses / VGE / VEF lasers leave it 0, so their original two-layer
-    // look is untouched (sheath/outer terms and halo carve stay zero).
-    float sandwich = vBeamE.w > 0.5 ? 1.0 : 0.0;
+    // Per-instance cross-section style: only XML-configured third-party defs
+    // set it. Vanilla pulses / VGE / VEF lasers leave it 0, so their original
+    // two-layer look is untouched (sheath/outer/hollow terms stay zero).
+    // 1 = sandwich sheath + dark rim, 2 = hollow dark core with edge rails.
+    float crossStyle = vBeamE.w;
+    float sandwich = (crossStyle > 0.5 && crossStyle < 1.5) ? 1.0 : 0.0;
+    float hollow = crossStyle > 1.5 ? 1.0 : 0.0;
     float sheathW0 = max(u._Sheath.x * widthScale, 0.0);
     float sheathGain = max(u._Sheath.y, 0.0);
     float outerW0 = max(u._Sheath.z * widthScale, sheathW0 * 1.08);
@@ -183,6 +195,21 @@ void main()
         ? mix(beamHue * 0.24, vec3(0.10, 0.08, 0.07), 0.35)
         : u._OuterColor.rgb;
     vec3 haloColor = vBeamF.w > 0.5 ? beamHue : u._HaloColor.rgb;
+
+    // Hollow dark-core palette: normalise the (often dim) sampled hue to full
+    // brightness, then split it into a hot cyan-white rail colour and a
+    // blue-shifted outer halo colour — a black-centre beam still needs bright
+    // edges and a coloured glow to read against terrain.
+    vec3 baseHue = vBeamF.w > 0.5 ? beamHue : u._HaloColor.rgb;
+    float baseMax = max(max(baseHue.r, baseHue.g), max(baseHue.b, 1e-4));
+    vec3 hollowHue = baseHue / baseMax;
+    vec3 railColor = mix(hollowHue, vec3(1.0), 0.34);
+    vec3 hollowHaloColor = mix(hollowHue, vec3(0.16, 0.45, 1.0), 0.42);
+    if (hollow > 0.5)
+    {
+        coreColor = railColor;
+        haloColor = hollowHaloColor;
+    }
 
     float along = -pad + vUv.y * (lengthT + 2.0 * pad);
     float lateral = (vUv.x - 0.5) * quadW;
@@ -290,6 +317,25 @@ void main()
                     * smoothstep(0.78 * outerEdgeW, 1.10 * outerEdgeW, abs(lateral))
                     * sandwich;
 
+    // Hollow dark-core layers (style 2): the axis is carved out of every
+    // cross-section term, two bright rails sit just outside the core radius
+    // (scale with the core-width setting so they stay proportional), and a
+    // blue halo wraps around them. A very faint central filament keeps the
+    // beam readable as a solid tube without lighting up the centre.
+    float railOff = max(u._Shape.x * 1.45 * widthScale, 0.006)
+                  * (0.94 + 0.12 * nLow)
+                  * (1.0 + flareAmt * u._Ends.w * 0.55);
+    float railW = max(u._Shape.x * 0.34 * widthScale, 0.003)
+                * (0.94 + 0.12 * nHigh);
+    float railD = abs(lateral) - railOff;
+    float rail = exp(-(railD * railD) / max(railW * railW, 1e-8));
+    float railHot = exp(-(railD * railD) / max(railW * railW * 0.32, 1e-8));
+    float hollowCut = 1.0 - exp(-(lateral * lateral) / max(railOff * railOff * 0.52, 1e-7));
+    float hollowHaloW = haloW * 0.85;
+    float hollowHalo = exp(-(lateral * lateral) / max(hollowHaloW * hollowHaloW, 1e-7)) * hollowCut;
+    float hollowBloom = exp(-(lateral * lateral) / max(hollowHaloW * hollowHaloW * 2.8, 1e-7)) * hollowCut;
+    float centerThread = exp(-(lateral * lateral) / max(railW * railW * 0.9, 1e-8));
+
     // Core lives only between muzzle (along 0) and target (along length). The
     // wide halo / bloom wraps softly past both ends over ~1.9 haloW.
     // The core ends with a tiny rounded tip just past the target (~0.22
@@ -305,9 +351,10 @@ void main()
     float bodyCore = spanCore * env * emerge;
     float bodyWide = spanWide * env;
 
+    float solid = 1.0 - hollow;
     vec3 col = vec3(0.0);
     col += coreColor * (core * 0.85 + hot * 0.90) * u._Gain.x
-         * bodyEnergy * energy * bodyCore;
+         * bodyEnergy * energy * bodyCore * solid;
     col += sheathColor * sheathBand * sheathGain
          * (1.0 + pulse * u._Flow.w * 0.18) * bodyEnergy * energy * bodyCore;
     col += outerColor * outerBand * outerGain
@@ -316,7 +363,14 @@ void main()
     // the sandwich edge away.
     float haloCarve = 1.0 - 0.88 * outerBand;
     col += haloColor * (halo + bloom * 0.28) * haloCarve * u._Gain.y
-         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide;
+         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide * solid;
+    // Hollow dark-core body: bright edge rails + faint axis filament + blue halo.
+    col += railColor * (rail * 0.95 + railHot * 0.45) * u._Gain.x
+         * bodyEnergy * energy * bodyCore * hollow;
+    col += railColor * centerThread * 0.08 * u._Gain.x
+         * bodyEnergy * energy * bodyCore * hollow;
+    col += haloColor * (hollowHalo + hollowBloom * 0.22) * u._Gain.y
+         * (1.0 + pulse * u._Flow.w * 0.25) * bodyEnergy * energy * bodyWide * hollow;
 
     // ---- muzzle flash: brief radial bloom at the emitter --------------------
     float mR = max(u._Ends.x * widthScale, 0.02);

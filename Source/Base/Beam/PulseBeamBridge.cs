@@ -224,6 +224,7 @@ namespace VisualTweaks
                 Hue = Color.white,
                 UseHue = false,
                 Sandwich = false,
+                HollowCore = false,
                 UseDefClock = false,
                 GroundMarks = config.groundMarks,
                 AnimationTimeScale = Mathf.Clamp(
@@ -309,6 +310,7 @@ namespace VisualTweaks
                 Hue = hue,
                 UseHue = useHue,
                 Sandwich = config.sandwich,
+                HollowCore = config.hollowCore,
                 UseDefClock = config.useDefClock,
                 GroundMarks = config.groundMarks,
                 AnimationTimeScale = 1f,
@@ -324,6 +326,7 @@ namespace VisualTweaks
                         + hue.b.ToString("0.##") + ")"
                     : "material palette")
                 + ", sandwich " + (profile.Sandwich ? "on" : "off")
+                + ", hollow core " + (profile.HollowCore ? "on" : "off")
                 + ", clock " + (profile.UseDefClock ? "def" : "pulse")
                 + ").");
             return profile;
@@ -395,6 +398,7 @@ namespace VisualTweaks
         public Color Hue = Color.white;
         public bool UseHue;
         public bool Sandwich;
+        public bool HollowCore;
         public bool UseDefClock = true;
         public bool GroundMarks = true;
 

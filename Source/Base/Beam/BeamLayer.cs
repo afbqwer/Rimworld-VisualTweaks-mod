@@ -395,7 +395,8 @@ namespace VisualTweaks
                 CoreG = Mathf.Clamp01(profile.Hue.g),
                 CoreB = Mathf.Clamp01(profile.Hue.b),
                 UseCoreColor = profile.UseHue ? 1f : 0f,
-                Sandwich = profile.Sandwich ? 1f : 0f,
+                Sandwich = profile.HollowCore ? 0f : (profile.Sandwich ? 1f : 0f),
+                HollowCore = profile.HollowCore ? 1f : 0f,
                 StartTick = startTick,
                 StartRealtime = startRealtime,
                 UseTicks = useTicks,
@@ -974,10 +975,16 @@ namespace VisualTweaks
         public float SpikeByT;
 
         // When 1, the shader adds the optional sheath + dark same-hue rim
-        // cross-section for this instance (_BeamE.w). Only XML-configured
+        // cross-section for this instance (_BeamE.w = 1). Only XML-configured
         // external pulse defs opt in; vanilla / VGE / VEF beams stay 0 and keep
         // the original two-layer look.
         public float Sandwich;
+
+        // When 1, the shader uses the hollow dark-core cross-section instead of
+        // the white-core profile (_BeamE.w = 2): dark axis, two bright rails
+        // and a coloured outer halo. Only XML-configured external pulse defs
+        // with hollowCore set opt in.
+        public float HollowCore;
 
         public int StartTick;
         public float StartRealtime;

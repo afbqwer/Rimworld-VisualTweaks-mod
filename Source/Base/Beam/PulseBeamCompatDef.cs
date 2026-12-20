@@ -54,6 +54,15 @@ namespace VisualTweaks
         // Ignored for weapon overrides.
         public bool sandwich;
 
+        // Hollow dark-core cross-section: the beam axis stays dark and the
+        // light is carried by two bright rails on either side plus a coloured
+        // outer halo, mimicking edge-lit beam sprites (Moyo2's laminar field
+        // colider has a black centre with blue-cyan edges). The rail and halo
+        // colours come from the sampled hue (or the material halo colour when
+        // sampleHue is off). Takes precedence over sandwich when both are set.
+        // Ignored for weapon overrides.
+        public bool hollowCore;
+
         // Use the Mote def's own lifespan and fade envelope (Mote.Alpha) like
         // VGE, instead of the shared pulse duration setting. Ignored for weapon
         // overrides (they keep the vanilla pulse duration setting).

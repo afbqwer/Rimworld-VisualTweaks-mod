@@ -33,7 +33,7 @@ layout(location = 0) out vec2 vUv;
 layout(location = 1) out vec4 vBeamB;  // length (cells), seed, t (0..1), age (seconds)
 layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), alpha
 layout(location = 3) out vec4 vBeamD;  // world direction x, z (unit), sustain flag, width scale
-layout(location = 4) out vec4 vBeamE;  // virtual-edge fade start, end, spikeByT flag, sandwich flag
+layout(location = 4) out vec4 vBeamE;  // virtual-edge fade start, end, spikeByT flag, cross-section style code
 layout(location = 5) out vec4 vBeamF;  // per-instance beam hue r, g, b, useCore flag
 
 layout(set = 0, binding = 0) uniform VertexUniforms

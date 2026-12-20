@@ -113,8 +113,9 @@ namespace VisualTweaks
         //   instead of decaying), the lateral scale (1 for the pulse beam, 2 for
         //   VGE's 2-cell-wide ship beams), virtual map-edge fade lengths in xy,
         //   a spike-clock flag in z (1 = normalised t, VEF lasers / configurable
-        //   pulse defs) and the per-instance sandwich flag in w (1 = coloured
-        //   sheath + dark rim, only XML-configured third-party pulse defs), and
+        //   pulse defs) and the per-instance cross-section style code in w
+        //   (0 = default two-layer, 1 = sandwich sheath + dark rim, 2 = hollow
+        //   dark core with bright edge rails + halo), and
         //   a per-instance core colour with its enable flag (third-party lasers).
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
@@ -184,11 +185,17 @@ namespace VisualTweaks
                     beam.DirZ,
                     beam.Sustain,
                     beam.WidthScale);
+                // _BeamE.w is the cross-section style code: 0 = default two-layer
+                // pulse, 1 = sandwich sheath/rim, 2 = hollow dark core with edge
+                // rails and halo (hollow takes precedence over sandwich).
+                float crossStyle = beam.HollowCore > 0.5f
+                    ? 2f
+                    : (beam.Sandwich > 0.5f ? 1f : 0f);
                 instanceParams[p + 3] = new NVector4(
                     beam.StartEdgeFade,
                     beam.EndEdgeFade,
                     beam.SpikeByT,
-                    beam.Sandwich);
+                    crossStyle);
                 instanceParams[p + 4] = new NVector4(
                     beam.CoreR,
                     beam.CoreG,

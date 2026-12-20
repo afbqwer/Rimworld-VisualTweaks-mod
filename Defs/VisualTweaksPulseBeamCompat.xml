@@ -15,6 +15,10 @@
       sampleHue    Sample the beam sprite's colour once (default true).
       sandwich     Enable the coloured sheath + dark same-hue rim cross-section
                    for this def (default false; vanilla pulse is never affected).
+      hollowCore   Enable the hollow dark-core cross-section: unlit axis, two
+                   bright rails either side and a coloured outer halo, for
+                   edge-lit sprites such as Moyo2's laminar field colider
+                   (default false; takes precedence over sandwich).
       useDefClock  Use the Mote def's own lifespan and fade envelope (default true);
                    false uses the shared "pulse duration" slider instead.
       groundMarks  Let this beam leave impact heat/scorch marks (default true).
@@ -120,17 +124,19 @@
        Moyo2_Mote_LMRColider_Beam: a MoteDualAttached MoteBeam sprite with a
        short 0.1 s fade-in / 0.1 s solid / 0.5 s fade-out envelope. This is a
        third-party beam (not the vanilla pulse Mote), so it is keyed on the
-       Mote def only; the weaponDef form does not apply. The teal hue comes
-       from the ColiderBeam_3 sprite; the def's clock keeps the native 0.7 s
-       flash, and ground marks stay off so the hitscan impact does not stack
-       embers on the target cell. -->
+       Mote def only; the weaponDef form does not apply. The ColiderBeam_3
+       sprite is an edge-lit tube — black centre with cyan-blue rails and a
+       blue halo — so it uses the hollowCore cross-section with the hue
+       sampled from that sprite. The def's clock keeps the native 0.7 s flash,
+       and ground marks stay off so the hitscan impact does not stack embers
+       on the target cell. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_Moyo2_LMRColider_Beam</defName>
     <moteDef>Moyo2_Mote_LMRColider_Beam</moteDef>
     <widthScale>1.0</widthScale>
     <intensityScale>1.0</intensityScale>
     <sampleHue>true</sampleHue>
-    <sandwich>true</sandwich>
+    <hollowCore>true</hollowCore>
     <useDefClock>true</useDefClock>
     <groundMarks>false</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>

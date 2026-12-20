@@ -298,13 +298,15 @@
     Mote_BeamRepeaterLaser. Zero textures and no scene grab: the beam is an
     analytic distance field plus value noise in the fragment shader. Its
     baseline cross-section is a narrow white-hot core plus the soft coloured
-    halo/bloom. Configured third-party pulse defs can opt into an extra
-    per-instance sandwich layer (vBeamE.w = 1): a saturated mid sheath and a
-    darker same-hue outer rim, modelled on the Fray dvd_LaserFlareA /
-    dvd_SniperFlareA sprites. (The outer rim is additive, so it forms a
-    relative dark band by carving the halo underneath; it does not subtract
-    from the background.) Vanilla pulse beams, VGE and VEF lasers leave the
-    flag at 0 and keep the original two-layer look.
+    halo/bloom. Configured third-party pulse defs can opt into one of two
+    alternate per-instance cross-sections (vBeamE.w style code): 1 = sandwich,
+    a saturated mid sheath and a darker same-hue outer rim modelled on the Fray
+    dvd_LaserFlareA / dvd_SniperFlareA sprites; 2 = hollow dark core, where the
+    axis is carved out and two bright rails plus a blue-shifted halo carry the
+    beam (Moyo2's laminar field colider: black centre, cyan-blue edges). Both
+    are additive, so their dark parts work by carving the halo underneath
+    rather than subtracting from the background. Vanilla pulse beams, VGE and
+    VEF lasers leave the code at 0 and keep the original two-layer look.
 
     Queue 3179 sits above vanilla's sun shadows (SunShadow 3170) and object drop
     shadows (SunShadowFade 3175), so a shadow band never darkens the beam, and
