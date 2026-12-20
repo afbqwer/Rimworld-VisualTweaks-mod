@@ -62,5 +62,13 @@ namespace VisualTweaks
         // Whether this beam leaves ground heat / scorch marks at its impact.
         // Disable for many-round bursts to avoid stacking marks on one cell.
         public bool groundMarks = true;
+
+        // Animation time multiplier for a weapon override: 1 = the shared pulse
+        // timing (tuned for the vanilla Beam Repeater's rapid burst); 3 stretches
+        // the whole pulse animation over 3x the time — beam lifetime, attack,
+        // decay, ignition spike, muzzle / impact flash and the energy noise /
+        // travelling pulse drift all run 3x slower. Clamped to 0.25-8. Ignored
+        // for third-party beam entries (their clock comes from useDefClock).
+        public float animationTimeScale = 1f;
     }
 }

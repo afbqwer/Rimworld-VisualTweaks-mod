@@ -24,53 +24,52 @@
        share the one vanilla pulse Mote, so this form keys on the firing
        weapon's ThingDef instead. Missing weapons are skipped; duplicate weapons
        are ignored. Only widthScale (required; 1 = shared pulse width),
-       intensityScale and groundMarks apply. sampleHue / sandwich / useDefClock
-       are ignored here: the shot stays on the vanilla pulse path (same
-       beamEnabled switch, palette and duration) and keeps its two-layer look.
-       These entries are NOT controlled by the third-party pulse compat switch.
+       intensityScale, groundMarks and animationTimeScale apply. sampleHue /
+       sandwich / useDefClock are ignored here: the shot stays on the vanilla
+       pulse path (same beamEnabled switch, palette and duration) and keeps its
+       two-layer look. These entries are NOT controlled by the third-party pulse
+       compat switch.
+       animationTimeScale (default 1, range 0.25-8) stretches the whole pulse
+       animation — lifetime, attack/decay, ignition spike, muzzle/impact flash
+       and the energy noise / travelling pulse drift — by that factor (3 = three
+       times the normal pulse animation time).
 
     Entries only match their named def / weapon; the vanilla
     Mote_BeamRepeaterLaser and any unlisted beam or weapon always keep their
     original look.
   -->
 
-  <!-- Fray of the Fog: Nova Hail / Nova Squall red-pink pulse beam.
-       Native sprite is the narrowest of the three (~0.25 cell visible width),
-       with the lowest _Intensity (0.40); keep it a lean, slightly dimmer pulse. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FrayLaserFlareA</defName>
     <moteDef>dvd_MoteBeamPulseA</moteDef>
-    <widthScale>0.65</widthScale>
+    <widthScale>1.0</widthScale>
     <intensityScale>0.8</intensityScale>
+    <animationTimeScale>1.5</animationTimeScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
     <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
-  <!-- Fray of the Fog: Silentium golden sniper pulse beam.
-       Single-shot, higher native _Intensity (0.50) and a slightly wider,
-       stronger opaque band than LaserFlareA: heavier and brighter than A. -->
+
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FraySniperFlareA</defName>
     <moteDef>dvd_MoteBeamPulseC</moteDef>
-    <widthScale>0.75</widthScale>
+    <widthScale>1.25</widthScale>
     <intensityScale>1.0</intensityScale>
+    <animationTimeScale>4</animationTimeScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
     <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
-  <!-- Fray of the Fog: Chrysopoeia 16-round ultrafast burst. Its native quad is
-       0.65 wide but the sprite itself spreads wider (~0.34 cell visible), so it
-       gets the broadest glow; the 16 additive rounds stack on one line, so the
-       per-beam intensity is lowered. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FrayFastBulletBeamA</defName>
     <moteDef>dvd_MoteFastBulletBeamA</moteDef>
-    <widthScale>0.85</widthScale>
-    <intensityScale>0.35</intensityScale>
+    <widthScale>1.4</widthScale>
+    <intensityScale>0.75</intensityScale>
+    <animationTimeScale>1</animationTimeScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
@@ -81,13 +80,17 @@
        jezail and scatter gun all fire Ray's vanilla Bullet_* beams whose
        beamMoteDef is the vanilla Mote_BeamRepeaterLaser. The jezail is a
        long-range precision rifle and the pistol a single heavy shot; both read
-       thin at the burst-tuned shared pulse width, so each gets its own wider
-       beam. Carbine / scatter gun and the stock Beam Repeater stay untouched. -->
+       thin at the burst-tuned shared pulse width, and the pulse animation is
+       timed for the Beam Repeater's rapid 30-round burst — far too snappy for
+       two single-shot weapons. Each gets its own wider beam and a longer
+       pulse animation. Carbine / scatter gun and the stock Beam Repeater stay
+       untouched. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamJezail</defName>
     <moteDef>Mote_BeamRepeaterLaser</moteDef>
     <weaponDef>Gun_RSBeamSniper</weaponDef>
     <widthScale>1.5</widthScale>
+    <animationTimeScale>3.5</animationTimeScale>
   </VisualTweaks.PulseBeamCompatDef>
 
   <VisualTweaks.PulseBeamCompatDef>
@@ -95,5 +98,24 @@
     <moteDef>Mote_BeamRepeaterLaser</moteDef>
     <weaponDef>Gun_RSBeamPistol</weaponDef>
     <widthScale>1.35</widthScale>
+    <animationTimeScale>2.5</animationTimeScale>
   </VisualTweaks.PulseBeamCompatDef>
+
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamCarbine</defName>
+    <moteDef>Mote_BeamRepeaterLaser</moteDef>
+    <weaponDef>Gun_RSBeamCarbine</weaponDef>
+    <widthScale>1.0</widthScale>
+    <animationTimeScale>1.5</animationTimeScale>
+  </VisualTweaks.PulseBeamCompatDef>
+
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamShotgun</defName>
+    <moteDef>Mote_BeamRepeaterLaser</moteDef>
+    <weaponDef>Gun_RSBeamShotgun</weaponDef>
+    <widthScale>1.0</widthScale>
+    <animationTimeScale>1.5</animationTimeScale>
+  </VisualTweaks.PulseBeamCompatDef>
+
+
 </Defs>

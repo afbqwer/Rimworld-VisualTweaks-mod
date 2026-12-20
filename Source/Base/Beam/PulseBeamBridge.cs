@@ -29,6 +29,8 @@ namespace VisualTweaks
         private const float MaxWidthScale = 8f;
         private const float MinIntensityScale = 0.05f;
         private const float MaxIntensityScale = 5f;
+        private const float MinAnimationTimeScale = 0.25f;
+        private const float MaxAnimationTimeScale = 8f;
 
         private static bool initialized;
         private static bool runtimeDisabled;
@@ -223,12 +225,17 @@ namespace VisualTweaks
                 Sandwich = false,
                 UseDefClock = false,
                 GroundMarks = config.groundMarks,
+                AnimationTimeScale = Mathf.Clamp(
+                    config.animationTimeScale > 0f ? config.animationTimeScale : 1f,
+                    MinAnimationTimeScale,
+                    MaxAnimationTimeScale),
             };
 
             VisualTweaksLog.Info("Pulse beam compat resolved weapon '" + weapon.defName
                 + "' via '" + config.defName
                 + "' (vanilla pulse width x" + profile.WidthScale.ToString("0.###")
                 + ", intensity x" + profile.IntensityScale.ToString("0.###")
+                + ", animation time x" + profile.AnimationTimeScale.ToString("0.###")
                 + ", ground marks " + (profile.GroundMarks ? "on" : "off") + ").");
             return profile;
         }
@@ -303,6 +310,7 @@ namespace VisualTweaks
                 Sandwich = config.sandwich,
                 UseDefClock = config.useDefClock,
                 GroundMarks = config.groundMarks,
+                AnimationTimeScale = 1f,
             };
 
             VisualTweaksLog.Info("Pulse beam compatibility resolved '" + def.defName
@@ -388,5 +396,9 @@ namespace VisualTweaks
         public bool Sandwich;
         public bool UseDefClock = true;
         public bool GroundMarks = true;
+
+        // Weapon override: animation time multiplier (1 = shared pulse timing).
+        // Ignored by third-party beam entries, whose clock comes from the Mote.
+        public float AnimationTimeScale = 1f;
     }
 }

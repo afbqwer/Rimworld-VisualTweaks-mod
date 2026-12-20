@@ -67,8 +67,10 @@ namespace VisualTweaks
         /// same shape as the per-def width scaling of TrackPulseCompat /
         /// TrackVge — and rides the shader as WidthScale so the core, halo and
         /// endpoint flares widen with the quad instead of being clipped or left
-        /// thin; intensityScale dims/brightens just this weapon's shots and
-        /// groundMarks gates its impact marks.
+        /// thin; intensityScale dims/brightens just this weapon's shots, groundMarks
+        /// gates its impact marks, and animationTimeScale stretches the whole
+        /// pulse animation (lifetime, decay, flashes, noise / pulse drift) by that
+        /// factor — 3 turns the burst-tuned 0.16 s pulse into a 0.48 s pulse.
         /// </summary>
         internal void Track(
             Mote mote,
@@ -86,9 +88,17 @@ namespace VisualTweaks
             float widthScale = weaponOverride != null ? weaponOverride.WidthScale : 1f;
             float intensityScale = weaponOverride != null ? weaponOverride.IntensityScale : 1f;
             bool groundMarks = weaponOverride == null || weaponOverride.GroundMarks;
+            float animationTimeScale = weaponOverride != null
+                ? weaponOverride.AnimationTimeScale
+                : 1f;
             if (!(widthScale > 0f) || float.IsInfinity(widthScale))
             {
                 widthScale = 1f;
+            }
+
+            if (!(animationTimeScale > 0f) || float.IsInfinity(animationTimeScale))
+            {
+                animationTimeScale = 1f;
             }
 
             // Auto-fit is cheap arithmetic and follows the current settings, so a
@@ -166,7 +176,8 @@ namespace VisualTweaks
             float life = Mathf.Clamp(
                 VisualTweaksSettings.beamDuration,
                 VisualTweaksSettings.MinBeamDuration,
-                VisualTweaksSettings.MaxBeamDuration);
+                VisualTweaksSettings.MaxBeamDuration)
+                * animationTimeScale;
 
             // One heat mark at the impact point per pulse shot (default on). It
             // is dropped only on the first frame this Mote is tracked, so the
@@ -218,6 +229,7 @@ namespace VisualTweaks
                 Matrix = matrix,
                 Source = BeamSource.Pulse,
                 WidthScale = widthScale,
+                TimeScale = animationTimeScale,
                 Alpha = 1f,
                 Sustain = 0f,
                 StartTick = startTick,
@@ -915,9 +927,15 @@ namespace VisualTweaks
         public BeamSource Source;
 
         // Lateral width multiplier (1 for the stock pulse, the firing weapon's
-        // PulseBeamWidthDef factor for an overridden pulse shot, def drawSize
-        // factor for VGE / configured external pulse defs).
+        // PulseBeamCompatDef weapon override factor for an overridden pulse shot,
+        // def drawSize factor for VGE / configured external pulse defs).
         public float WidthScale;
+
+        // Animation clock multiplier: the fragment shader receives age / TimeScale
+        // (while t stays normalised over Life = base duration * TimeScale), so a
+        // value of 3 plays the entire pulse animation over 3x the time. 1 for
+        // every source except a weapon override with animationTimeScale set.
+        public float TimeScale;
 
         // Per-instance fade envelope passed to the shader (_BeamC.w). 1 for the
         // pulse beam; Mote.Alpha for VGE so its def fade times are respected.

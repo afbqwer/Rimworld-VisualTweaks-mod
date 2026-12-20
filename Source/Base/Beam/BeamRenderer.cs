@@ -159,6 +159,13 @@ namespace VisualTweaks
 
                 float t = Mathf.Clamp01(age * beam.InvLife);
 
+                // Animation clock passed to the shader. Normally the real age;
+                // a weapon override's TimeScale slows it (3 = the whole pulse
+                // animation plays over 3x the wall time) while t stays the
+                // normalised lifetime progress driving the decay envelope.
+                float timeScale = beam.TimeScale > 0f ? beam.TimeScale : 1f;
+                float animAge = age / timeScale;
+
                 instanceMatrices.Add(beam.Matrix);
                 int p = count * 5;
                 EnsureParamsCapacity(p + 5);
@@ -166,7 +173,7 @@ namespace VisualTweaks
                     beam.Length,
                     beam.Seed,
                     t,
-                    age);
+                    animAge);
                 instanceParams[p + 1] = new NVector4(
                     beam.Intensity,
                     beam.QuadWidth,
