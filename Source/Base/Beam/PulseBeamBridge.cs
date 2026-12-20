@@ -192,7 +192,8 @@ namespace VisualTweaks
                     Log.Warning("[Visual Tweaks] Pulse beam compat '" + config.defName
                         + "' sets weaponDef but points moteDef at '" + namedMote.defName
                         + "', not the vanilla pulse beam; ignored (weaponDef only"
-                        + " works for shots through Mote_BeamRepeaterLaser).");
+                        + " works for shots through Mote_BeamRepeaterLaser; third-party"
+                        + " beams need a moteDef-only entry).");
                     return null;
                 }
             }

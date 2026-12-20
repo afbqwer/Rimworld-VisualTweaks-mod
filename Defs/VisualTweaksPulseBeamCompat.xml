@@ -44,7 +44,6 @@
     <moteDef>dvd_MoteBeamPulseA</moteDef>
     <widthScale>1.0</widthScale>
     <intensityScale>0.8</intensityScale>
-    <animationTimeScale>1.5</animationTimeScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
@@ -57,7 +56,6 @@
     <moteDef>dvd_MoteBeamPulseC</moteDef>
     <widthScale>1.25</widthScale>
     <intensityScale>1.0</intensityScale>
-    <animationTimeScale>4</animationTimeScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
@@ -67,9 +65,8 @@
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FrayFastBulletBeamA</defName>
     <moteDef>dvd_MoteFastBulletBeamA</moteDef>
-    <widthScale>1.4</widthScale>
-    <intensityScale>0.75</intensityScale>
-    <animationTimeScale>1</animationTimeScale>
+    <widthScale>1.3</widthScale>
+    <intensityScale>0.5</intensityScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
@@ -117,5 +114,25 @@
     <animationTimeScale>1.5</animationTimeScale>
   </VisualTweaks.PulseBeamCompatDef>
 
+
+  <!-- Moyo 2.0 - Blood stained business (3756132017): laminar field colider
+       (Moyo2_LMRColider / Moyo2_LMRColiderOver). Its Beam projectile spawns
+       Moyo2_Mote_LMRColider_Beam: a MoteDualAttached MoteBeam sprite with a
+       short 0.1 s fade-in / 0.1 s solid / 0.5 s fade-out envelope. This is a
+       third-party beam (not the vanilla pulse Mote), so it is keyed on the
+       Mote def only; the weaponDef form does not apply. The teal hue comes
+       from the ColiderBeam_3 sprite; the def's clock keeps the native 0.7 s
+       flash, and ground marks stay off so the hitscan impact does not stack
+       embers on the target cell. -->
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_Moyo2_LMRColider_Beam</defName>
+    <moteDef>Moyo2_Mote_LMRColider_Beam</moteDef>
+    <widthScale>1.0</widthScale>
+    <intensityScale>1.0</intensityScale>
+    <sampleHue>true</sampleHue>
+    <sandwich>true</sandwich>
+    <useDefClock>true</useDefClock>
+    <groundMarks>false</groundMarks>
+  </VisualTweaks.PulseBeamCompatDef>
 
 </Defs>
