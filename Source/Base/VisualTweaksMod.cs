@@ -835,6 +835,8 @@ namespace VisualTweaks
         {
             DoBeamSection(listing);
 
+            DoPulseCompatBeamSection(listing);
+
             DoVgeBeamSection(listing);
 
             DoVwelBeamSection(listing);
@@ -846,6 +848,32 @@ namespace VisualTweaks
             DoHeatMarkSection(listing);
 
             SettingsLayout.Finish(listing);
+        }
+
+        /// <summary>
+        /// XML-configured third-party pulse beam defs (PulseBeamCompatDef,
+        /// currently Fray of the Fog's three active beam defs). Hidden when none
+        /// of the configured defs resolve. Only the on/off switch is exposed:
+        /// width, hue, timing, sandwich opt-in and ground marks live in each
+        /// def's XML config entry.
+        /// </summary>
+        private static void DoPulseCompatBeamSection(Listing_Standard listing)
+        {
+            if (!PulseBeamBridge.Available)
+            {
+                return;
+            }
+
+            SettingsLayout.Header(listing, "VisualTweaks_PulseCompatBeam_Group".Translate());
+            listing.CheckboxLabeled(
+                "VisualTweaks_PulseCompatBeam_Enable".Translate(),
+                ref VisualTweaksSettings.pulseCompatBeamEnabled,
+                "VisualTweaks_PulseCompatBeam_EnableTip".Translate());
+
+            if (!BeamBridge.ShaderReady)
+            {
+                SettingsLayout.Warning(listing, "VisualTweaks_Beam_ShaderMissing".Translate());
+            }
         }
 
         /// <summary>

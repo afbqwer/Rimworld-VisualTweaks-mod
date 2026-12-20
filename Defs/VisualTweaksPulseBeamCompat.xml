@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!--
+    Third-party pulse beam compatibility entries. Each entry points at a
+    ThingDef (a MoteDualAttached being driven like Beam's beamMoteDef) and lets
+    the procedural pulse layer replace its native MoteBeam draw. Adding a new
+    mod only needs another entry here:
+
+      moteDef      ThingDef.defName of the beam Mote. Missing mods are skipped.
+      widthScale   Optional absolute lateral width scale; omit/0 = use the
+                   def's own drawSize.x * drawSize.y (native width).
+      intensityScale  Multiplier on the player's beam intensity (default 1).
+      sampleHue    Sample the beam sprite's colour once (default true).
+      sandwich     Enable the coloured sheath + dark same-hue rim cross-section
+                   for this def (default false; vanilla pulse is never affected).
+      useDefClock  Use the Mote def's own lifespan and fade envelope (default true);
+                   false uses the shared "pulse duration" slider instead.
+      groundMarks  Let this beam leave impact heat/scorch marks (default true).
+
+    Entries only match their named def; the vanilla Mote_BeamRepeaterLaser and
+    any unlisted beam always keep their original look.
+  -->
+
+  <!-- Fray of the Fog: Nova Hail / Nova Squall red-pink pulse beam -->
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_FrayLaserFlareA</defName>
+    <moteDef>dvd_MoteBeamPulseA</moteDef>
+    <intensityScale>0.9</intensityScale>
+    <sampleHue>true</sampleHue>
+    <sandwich>true</sandwich>
+    <useDefClock>true</useDefClock>
+    <groundMarks>true</groundMarks>
+  </VisualTweaks.PulseBeamCompatDef>
+
+  <!-- Fray of the Fog: Silentium golden sniper pulse beam -->
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_FraySniperFlareA</defName>
+    <moteDef>dvd_MoteBeamPulseC</moteDef>
+    <intensityScale>1.0</intensityScale>
+    <sampleHue>true</sampleHue>
+    <sandwich>true</sandwich>
+    <useDefClock>true</useDefClock>
+    <groundMarks>true</groundMarks>
+  </VisualTweaks.PulseBeamCompatDef>
+
+  <!-- Fray of the Fog: Chrysopoeia 16-round ultrafast burst. The burst stacks
+       many additive beams on one line, so its per-beam intensity is lowered
+       and ground marks are disabled to avoid piling up on the impact cell. -->
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_FrayFastBulletBeamA</defName>
+    <moteDef>dvd_MoteFastBulletBeamA</moteDef>
+    <intensityScale>0.35</intensityScale>
+    <sampleHue>true</sampleHue>
+    <sandwich>true</sandwich>
+    <useDefClock>true</useDefClock>
+    <groundMarks>false</groundMarks>
+  </VisualTweaks.PulseBeamCompatDef>
+</Defs>

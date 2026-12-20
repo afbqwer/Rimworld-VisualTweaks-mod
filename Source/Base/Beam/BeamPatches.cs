@@ -51,6 +51,11 @@ namespace VisualTweaks
     /// decaying like a pulse. Both VGE paths read the resolved links directly
     /// so cross-map outbound and inbound beams can be told apart and their
     /// virtual map-edge ends extended.
+    ///
+    /// XML-configured third-party pulse defs (PulseBeamCompatDef, e.g. Fray of
+    /// the Fog) use the same two-link transform as the vanilla pulse path, with
+    /// per-def width / hue / timing / sandwich opt-in. Unlisted defs return true
+    /// and draw natively; the vanilla pulse beam itself never takes this path.
     /// </summary>
     internal static class BeamPatches
     {
@@ -191,7 +196,14 @@ namespace VisualTweaks
                 }
             }
 
-            if (!isPulse && !isGraser && !isVge)
+            PulseBeamProfile? pulseCompatProfile = null;
+            bool isPulseCompat = !isPulse
+                && !isGraser
+                && !isVge
+                && PulseBeamBridge.Active
+                && PulseBeamBridge.TryMatch(__instance.def, out pulseCompatProfile);
+
+            if (!isPulse && !isGraser && !isVge && !isPulseCompat)
             {
                 return true;
             }
@@ -256,7 +268,7 @@ namespace VisualTweaks
                     __instance.instanceColor * graserCoreHue,
                     graserCloud);
             }
-            else
+            else if (isVge)
             {
                 // VGE beams: take the resolved link positions directly (true
                 // length, independent of drawSize.y), plus the Mote's own
@@ -307,6 +319,21 @@ namespace VisualTweaks
                         vgeIntensityScale,
                         vgeMoteProps!.solidTime >= 0.5f);
                 }
+            }
+            else
+            {
+                // XML-configured third-party pulse beam: same live transform as
+                // the vanilla pulse path, plus the Mote's own clock and the
+                // def's resolved profile (width / hue / sandwich / marks).
+                component.NotifyPulseCompatMote(
+                    __instance,
+                    __instance.exactPosition,
+                    __instance.exactRotation,
+                    __instance.ExactScale.z,
+                    __instance.Alpha,
+                    __instance.AgeSecs,
+                    pulseCompatProfile!.Def.mote!.Lifespan,
+                    pulseCompatProfile);
             }
 
             // Suppress the native Graphic_MoteWithAgeSecs draw (the MoteBeam quad).

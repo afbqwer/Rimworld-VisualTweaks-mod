@@ -232,6 +232,36 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Called by the same Mote.DrawMote prefix once per frame while an
+        /// XML-configured third-party pulse beam Mote is drawn. Receives the
+        /// live transform plus the Mote's own envelope / age / lifespan and the
+        /// resolved profile (width, brightness, sampled hue, sandwich flag,
+        /// clock choice and ground-mark policy). The vanilla pulse path above
+        /// is untouched and keeps its no-sandwich look.
+        /// </summary>
+        internal void NotifyPulseCompatMote(
+            Mote mote,
+            Vector3 center,
+            float rotation,
+            float length,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            PulseBeamProfile profile)
+        {
+            beams.TrackPulseCompat(
+                map,
+                mote,
+                center,
+                rotation,
+                length,
+                alpha,
+                ageSecs,
+                lifespan,
+                profile);
+        }
+
+        /// <summary>
         /// Called by the same Mote.DrawMote prefix once per frame while one of
         /// VGE's beam Motes (VGE_Mote_BeamRepeaterLaser, VGE_Mote_AnticraftBeam)
         /// is drawn. Unlike the pulse beam the layer receives the two resolved

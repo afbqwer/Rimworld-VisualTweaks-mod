@@ -63,6 +63,12 @@ namespace VisualTweaks
         private const float FlashBoost = 0.9f;
         private const float CoreGain = 1.6f;
         private const float HaloGain = 1f;
+        // Sandwich cross-section shared with Tools/BeamPreview.html: the
+        // coloured sheath and low-luminance outer rim around the white core.
+        private const float SheathWidth = 0.105f;
+        private const float SheathGain = 1f;
+        private const float OuterWidth = 0.20f;
+        private const float OuterGain = 1f;
         private const float MuzzleGain = 1f;
         private const float ImpactGain = 1f;
         private const float FlareLen = 0.65f;
@@ -88,7 +94,10 @@ namespace VisualTweaks
         private static readonly int EndsId = Shader.PropertyToID("_Ends");
         private static readonly int ArcId = Shader.PropertyToID("_Arc");
         private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
+        private static readonly int SheathColorId = Shader.PropertyToID("_SheathColor");
+        private static readonly int OuterColorId = Shader.PropertyToID("_OuterColor");
         private static readonly int HaloColorId = Shader.PropertyToID("_HaloColor");
+        private static readonly int SheathId = Shader.PropertyToID("_Sheath");
         private static readonly int BeamParamsId = Shader.PropertyToID("_BeamParams");
 
         // Reused every frame. No fixed cap: the draw count is bounded by the live
@@ -99,12 +108,14 @@ namespace VisualTweaks
         // Five vec4 per beam, matching _BeamParams in the shaders:
         //   (length, seed, t, age), (intensity, quadW, pad, alpha),
         //   (dir.x, dir.z, sustain, widthScale), (startEdgeFade, endEdgeFade,
-        //   0, 0), (core.r, core.g, core.b, useCore) -- world direction for the
-        //   world-axis cross, the sustained flag (1 holds instead of decaying),
-        //   the lateral scale (1 for the pulse beam, 2 for VGE's 2-cell-wide ship
-        //   beams), the virtual map-edge fade lengths in xy plus a spike-clock
-        //   flag in z (1 = normalised t, VEF lasers) and a free w, and a
-        //   per-instance core colour with its enable flag (third-party lasers).
+        //   spikeByT, sandwich), (core.r, core.g, core.b, useCore) -- world
+        //   direction for the world-axis cross, the sustained flag (1 holds
+        //   instead of decaying), the lateral scale (1 for the pulse beam, 2 for
+        //   VGE's 2-cell-wide ship beams), virtual map-edge fade lengths in xy,
+        //   a spike-clock flag in z (1 = normalised t, VEF lasers / configurable
+        //   pulse defs) and the per-instance sandwich flag in w (1 = coloured
+        //   sheath + dark rim, only XML-configured third-party pulse defs), and
+        //   a per-instance core colour with its enable flag (third-party lasers).
         private NVector4[] instanceParams = Array.Empty<NVector4>();
 
         private readonly MaterialPropertyBlock instancedProperties =
@@ -170,7 +181,7 @@ namespace VisualTweaks
                     beam.StartEdgeFade,
                     beam.EndEdgeFade,
                     beam.SpikeByT,
-                    0f);
+                    beam.Sandwich);
                 instanceParams[p + 4] = new NVector4(
                     beam.CoreR,
                     beam.CoreG,
@@ -311,35 +322,54 @@ namespace VisualTweaks
             material.SetVector(GainId, new Vector4(CoreGain, HaloGain, MuzzleGain, ImpactGain));
             material.SetVector(EndsId, new Vector4(muzzle, impact, FlareLen, FlareWidth));
             material.SetVector(ArcId, new Vector4(ArcSize, ArcWidth, ArcFlicker, ArcGain));
+            material.SetVector(SheathId, new Vector4(SheathWidth, SheathGain, OuterWidth, OuterGain));
 
-            Palette(VisualTweaksSettings.beamPalette, out Color core, out Color halo);
+            Palette(VisualTweaksSettings.beamPalette, out Color core, out Color sheath, out Color outer, out Color halo);
             material.SetVector(CoreColorId, new Vector4(core.r, core.g, core.b, 1f));
+            material.SetVector(SheathColorId, new Vector4(sheath.r, sheath.g, sheath.b, 1f));
+            material.SetVector(OuterColorId, new Vector4(outer.r, outer.g, outer.b, 1f));
             material.SetVector(HaloColorId, new Vector4(halo.r, halo.g, halo.b, 1f));
         }
 
         /// <summary>
-        /// Palette table from Tools/BeamPreview.html. Cyan is the default: a
-        /// white core with a cool blue halo. Gamma (yellow-white core with a
-        /// green halo) matches the gamma-ray laser setting and remains available.
+        /// Palette table from Tools/BeamPreview.html: core, coloured sheath,
+        /// darker same-hue outer rim and halo. Cyan is the default: a white core
+        /// with a cool blue sheath/halo. Gold reproduces the warm cream / amber
+        /// / deep ember rim seen in the Fray dvd_LaserFlareA / dvd_SniperFlareA
+        /// sprites (the grey-black FastBulletBeamA casing is intentionally not
+        /// used, since additive light turns it muddy).
         /// </summary>
-        internal static void Palette(BeamPalette palette, out Color core, out Color halo)
+        internal static void Palette(
+            BeamPalette palette,
+            out Color core,
+            out Color sheath,
+            out Color outer,
+            out Color halo)
         {
             switch (palette)
             {
                 case BeamPalette.Gamma:
                     core = new Color(0.98f, 1.00f, 0.86f, 1f);
+                    sheath = new Color(0.46f, 0.95f, 0.42f, 1f);
+                    outer = new Color(0.09f, 0.25f, 0.08f, 1f);
                     halo = new Color(0.30f, 0.90f, 0.36f, 1f);
                     break;
                 case BeamPalette.Violet:
                     core = new Color(0.96f, 0.88f, 1.00f, 1f);
+                    sheath = new Color(0.68f, 0.38f, 1.00f, 1f);
+                    outer = new Color(0.20f, 0.08f, 0.36f, 1f);
                     halo = new Color(0.52f, 0.24f, 1.00f, 1f);
                     break;
                 case BeamPalette.Gold:
-                    core = new Color(1.00f, 0.97f, 0.86f, 1f);
-                    halo = new Color(1.00f, 0.56f, 0.14f, 1f);
+                    core = new Color(1.00f, 0.97f, 0.88f, 1f);
+                    sheath = new Color(0.985f, 0.69f, 0.46f, 1f);
+                    outer = new Color(0.34f, 0.13f, 0.08f, 1f);
+                    halo = new Color(1.00f, 0.55f, 0.28f, 1f);
                     break;
                 default:
                     core = new Color(0.90f, 0.98f, 1.00f, 1f);
+                    sheath = new Color(0.20f, 0.72f, 1.00f, 1f);
+                    outer = new Color(0.035f, 0.14f, 0.34f, 1f);
                     halo = new Color(0.14f, 0.55f, 1.00f, 1f);
                     break;
             }

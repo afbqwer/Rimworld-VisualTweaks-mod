@@ -342,6 +342,16 @@ namespace VisualTweaks
         // when the VEF laser type is not loaded.
         public static bool vwelBeamEnabled = true;
 
+        // Dedicated switch for XML-configured third-party pulse beam defs
+        // (Defs/VisualTweaksPulseBeamCompat.xml; currently Fray of the Fog's
+        // dvd_MoteBeamPulseA / dvd_MoteBeamPulseC / dvd_MoteFastBulletBeamA).
+        // Each configured def keeps its own width, sampled hue, def lifespan /
+        // fade envelope and optional sandwich cross-section. Independent from
+        // beamEnabled / vgeBeamEnabled / vwelBeamEnabled: unlisted defs and the
+        // vanilla Beam Repeater are never touched. Hidden in the UI when no
+        // configured def resolves.
+        public static bool pulseCompatBeamEnabled = true;
+
         // Whether the procedural beam keeps following its two attach links every
         // frame like vanilla's MoteDualAttached, or stays frozen at the muzzle /
         // target positions it had when fired. Tracking is what vanilla does, but
@@ -1573,6 +1583,10 @@ namespace VisualTweaks
             Scribe_Values.Look(ref beamEnabled, "beamEnabled", true);
             Scribe_Values.Look(ref vgeBeamEnabled, "vgeBeamEnabled", true);
             Scribe_Values.Look(ref vwelBeamEnabled, "vwelBeamEnabled", true);
+            Scribe_Values.Look(
+                ref pulseCompatBeamEnabled,
+                "pulseCompatBeamEnabled",
+                true);
             Scribe_Values.Look(ref beamTrackTargets, "beamTrackTargets", false);
             Scribe_Values.Look(ref beamRandomLanding, "beamRandomLanding", true);
             Scribe_Values.Look(ref beamHeatMarkEnabled, "beamHeatMarkEnabled", true);

@@ -11,7 +11,8 @@ namespace VisualTweaks
     {
         Pulse = 0,
         Vge = 1,
-        Vwel = 2
+        Vwel = 2,
+        PulseCompat = 3
     }
 
     /// <summary>
@@ -191,6 +192,170 @@ namespace VisualTweaks
                 Sustain = 0f,
                 StartTick = startTick,
                 StartRealtime = Time.realtimeSinceStartup,
+                UseTicks = useTicks,
+            });
+        }
+
+        /// <summary>
+        /// XML-configured third-party pulse beam (PulseBeamCompatDef): same
+        /// dual-link transform and auto-fit as the vanilla pulse beam, but with
+        /// the def's own width / colour / timing and an optional per-def
+        /// sandwich cross-section. The vanilla pulse path is untouched and stays
+        /// no-sandwich. When the def's clock is enabled, the lifetime and fade
+        /// envelope come from the Mote (lifespan + Mote.Alpha) and the shader
+        /// holds its body, letting the def's fade-in / solid / fade-out drive
+        /// the pulse; otherwise it uses the shared pulse duration setting.
+        /// Ground marks are per-def configurable (off for stacked bursts).
+        /// </summary>
+        internal void TrackPulseCompat(
+            Map map,
+            Mote mote,
+            Vector3 center,
+            float rotation,
+            float length,
+            float alpha,
+            float ageSecs,
+            float lifespan,
+            PulseBeamProfile profile)
+        {
+            if (!(length >= 1e-3f) || float.IsInfinity(length))
+            {
+                return;
+            }
+
+            bool useDefClock = profile.UseDefClock;
+            float life = useDefClock
+                ? Mathf.Max(lifespan, 0.05f)
+                : Mathf.Clamp(
+                    VisualTweaksSettings.beamDuration,
+                    VisualTweaksSettings.MinBeamDuration,
+                    VisualTweaksSettings.MaxBeamDuration);
+            if (useDefClock && ageSecs >= life)
+            {
+                return;
+            }
+
+            float widthScale = profile.WidthScale;
+
+            // Same lateral scaling as TrackVge: the def's width multiplies every
+            // visible radius AND the auto-fitted quad, not just the shader's
+            // widthScale, so wider native beams are not clipped.
+            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
+            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
+            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
+            float arc = BeamRenderer.ArcSize * widthScale;
+            ComputeGeometry(
+                haloW,
+                BeamRenderer.FlareWidth,
+                muzzle,
+                impact,
+                arc,
+                out float quadW,
+                out float pad);
+
+            // The Mote's already-resolved transform: midpoint, rotation with
+            // local +Z toward the target, and true length in ExactScale.z.
+            Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
+            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+            Vector3 forward = rotationQuat * Vector3.forward;
+            float dirX = forward.x;
+            float dirZ = forward.z;
+            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
+            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+
+            float halfLength = (length + pad * 2f) * 0.5f;
+            float halfWidth = quadW * 0.5f;
+            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
+
+            if (beams.TryGetValue(mote, out BeamInstance existing))
+            {
+                // The def clock's fade envelope can change even when the
+                // transform is frozen; always carry the live alpha.
+                existing.Alpha = useDefClock ? Mathf.Clamp01(alpha) : 1f;
+                if (VisualTweaksSettings.beamTrackTargets)
+                {
+                    existing.CenterX = center.x;
+                    existing.CenterZ = center.z;
+                    existing.Radius = radius;
+                    existing.Length = length;
+                    existing.QuadWidth = quadW;
+                    existing.Pad = pad;
+                    existing.Intensity = VisualTweaksSettings.beamIntensity
+                        * profile.IntensityScale;
+                    existing.DirX = dirX;
+                    existing.DirZ = dirZ;
+                    existing.Matrix = matrix;
+                }
+                beams[mote] = existing;
+                return;
+            }
+
+            float impactX = center.x + dirX * length * 0.5f;
+            float impactZ = center.z + dirZ * length * 0.5f;
+            if (profile.GroundMarks)
+            {
+                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                {
+                    heatMarks.AddMark(impactX, impactZ, widthScale);
+                }
+
+                if (VisualTweaksSettings.beamScorchMarkEnabled)
+                {
+                    FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
+                    if (burnDef != null && map != null)
+                    {
+                        FleckMaker.Static(
+                            new Vector3(impactX, 0f, impactZ),
+                            map,
+                            burnDef,
+                            widthScale);
+                    }
+                }
+            }
+
+            TickManager? tickManager = Find.TickManager;
+            bool useTicks = tickManager != null;
+            int nowTick = tickManager?.TicksGame ?? 0;
+            float realtime = Time.realtimeSinceStartup;
+            // With the def clock, align the instance clock with the Mote's own
+            // age so a beam first seen slightly late never replays its envelope.
+            int startTick = useDefClock
+                ? nowTick - Mathf.RoundToInt(ageSecs * 60f)
+                : nowTick;
+            float startRealtime = useDefClock
+                ? realtime - ageSecs
+                : realtime;
+
+            beams.Add(mote, new BeamInstance
+            {
+                CenterX = center.x,
+                CenterZ = center.z,
+                Radius = radius,
+                Length = length,
+                QuadWidth = quadW,
+                Pad = pad,
+                Life = life,
+                InvLife = 1f / life,
+                Intensity = VisualTweaksSettings.beamIntensity * profile.IntensityScale,
+                Seed = Rand.Value,
+                DirX = dirX,
+                DirZ = dirZ,
+                Matrix = matrix,
+                Source = BeamSource.PulseCompat,
+                WidthScale = widthScale,
+                Alpha = useDefClock ? Mathf.Clamp01(alpha) : 1f,
+                // Def-clock beams hold their body and let Mote.Alpha supply the
+                // def's fade-in / solid / fade-out (same approach as VEF lasers);
+                // SpikeByT keeps the ignition spike a short normalised-t pop.
+                Sustain = useDefClock ? 1f : 0f,
+                SpikeByT = useDefClock ? 1f : 0f,
+                CoreR = Mathf.Clamp01(profile.Hue.r),
+                CoreG = Mathf.Clamp01(profile.Hue.g),
+                CoreB = Mathf.Clamp01(profile.Hue.b),
+                UseCoreColor = profile.UseHue ? 1f : 0f,
+                Sandwich = profile.Sandwich ? 1f : 0f,
+                StartTick = startTick,
+                StartRealtime = startRealtime,
                 UseTicks = useTicks,
             });
         }
@@ -564,9 +729,10 @@ namespace VisualTweaks
         public void Draw(Map map, in OverlayFrame frame)
         {
             bool pulseActive = BeamBridge.Active;
+            bool pulseCompatActive = PulseBeamBridge.Active;
             bool vgeActive = VgeBeamBridge.Active;
             bool vwelActive = VwelBeamBridge.Active;
-            if (!pulseActive && !vgeActive && !vwelActive)
+            if (!pulseActive && !pulseCompatActive && !vgeActive && !vwelActive)
             {
                 // Every source switched off: drop everything
                 // so no stale beam reappears when one is switched back on. The
@@ -594,6 +760,7 @@ namespace VisualTweaks
                 {
                     BeamSource.Vge => vgeActive,
                     BeamSource.Vwel => vwelActive,
+                    BeamSource.PulseCompat => pulseCompatActive,
                     _ => pulseActive
                 };
                 if (!sourceActive)
@@ -660,6 +827,10 @@ namespace VisualTweaks
                 if (pulseActive)
                 {
                     BeamBridge.DisableRuntime(ex.Message);
+                }
+                if (pulseCompatActive)
+                {
+                    PulseBeamBridge.DisableRuntime(ex.Message);
                 }
                 if (vgeActive)
                 {
@@ -748,9 +919,15 @@ namespace VisualTweaks
 
         // When 1, the shader clocks the ignition spike on the normalised t
         // (like a short pulse) instead of on absolute seconds. Set by VEF
-        // lasers so their long lifetime does not stretch the core swell into
-        // a fat, permanently-lit beam. _BeamE.z.
+        // lasers and def-clock external pulse beams so their long lifetime does
+        // not stretch the core swell into a fat, permanently-lit beam. _BeamE.z.
         public float SpikeByT;
+
+        // When 1, the shader adds the optional sheath + dark same-hue rim
+        // cross-section for this instance (_BeamE.w). Only XML-configured
+        // external pulse defs opt in; vanilla / VGE / VEF beams stay 0 and keep
+        // the original two-layer look.
+        public float Sandwich;
 
         public int StartTick;
         public float StartRealtime;

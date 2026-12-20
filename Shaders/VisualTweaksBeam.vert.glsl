@@ -33,7 +33,7 @@ layout(location = 0) out vec2 vUv;
 layout(location = 1) out vec4 vBeamB;  // length (cells), seed, t (0..1), age (seconds)
 layout(location = 2) out vec4 vBeamC;  // intensity, quad width (cells), pad (cells), alpha
 layout(location = 3) out vec4 vBeamD;  // world direction x, z (unit), sustain flag, width scale
-layout(location = 4) out vec4 vBeamE;  // virtual-edge fade length at start, at end, unused, unused
+layout(location = 4) out vec4 vBeamE;  // virtual-edge fade start, end, spikeByT flag, sandwich flag
 layout(location = 5) out vec4 vBeamF;  // per-instance beam hue r, g, b, useCore flag
 
 layout(set = 0, binding = 0) uniform VertexUniforms
@@ -57,7 +57,10 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _Ends;      // @default = vec4(0.24, 0.34, 0.65, 1.1)
     vec4 _Arc;       // @default = vec4(0.42, 0.032, 0.25, 1.2)
     vec4 _CoreColor; // @default = vec4(0.90, 0.98, 1.0, 1.0)
+    vec4 _SheathColor; // @default = vec4(0.985, 0.69, 0.46, 1.0)
+    vec4 _OuterColor;  // @default = vec4(0.34, 0.13, 0.08, 1.0)
     vec4 _HaloColor; // @default = vec4(0.14, 0.55, 1.0, 1.0)
+    vec4 _Sheath;    // @default = vec4(0.105, 1.0, 0.20, 1.0)
 } u;
 
 void main()

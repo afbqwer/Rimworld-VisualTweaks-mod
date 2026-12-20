@@ -24,6 +24,7 @@ namespace VisualTweaks
             Run("OrbitalBeamBridge.Initialize", OrbitalBeamBridge.Initialize);
             Run("VgeBeamBridge.Initialize", VgeBeamBridge.Initialize);
             Run("VwelBeamBridge.Initialize", VwelBeamBridge.Initialize);
+            Run("PulseBeamBridge.Initialize", PulseBeamBridge.Initialize);
 
             int culledDefsFixed = 0;
             Run("ShieldCullFix.Apply", () => culledDefsFixed = ShieldCullFix.Apply());
@@ -95,6 +96,10 @@ namespace VisualTweaks
                 + ", VEF laser compat "
                 + (VwelBeamBridge.Available
                     ? (VwelBeamBridge.Active ? "ready" : "present, disabled")
+                    : "n/a")
+                + ", configured pulse compat "
+                + (PulseBeamBridge.Available
+                    ? (PulseBeamBridge.Active ? "ready" : "present, disabled")
                     : "n/a")
                 + ", off-screen shield culling fixed on "
                 + culledDefsFixed + " def(s))."));

@@ -184,6 +184,10 @@
   <VisualTweaks_Beam_Palette_VioletTip>White-violet core → violet halo.</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>Gold-white</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>White core → amber-gold halo.</VisualTweaks_Beam_Palette_GoldTip>
+  <!-- Beam enhancement: XML-configured third-party pulse beam compatibility -->
+  <VisualTweaks_PulseCompatBeam_Group>Third-party pulse beams</VisualTweaks_PulseCompatBeam_Group>
+  <VisualTweaks_PulseCompatBeam_Enable>Replace configured third-party pulse beams</VisualTweaks_PulseCompatBeam_Enable>
+  <VisualTweaks_PulseCompatBeam_EnableTip>Replaces third-party pulse beams registered in Defs/VisualTweaksPulseBeamCompat.xml (such as Fray of the Fog) with procedural beams. Each beam keeps its own colour (sampled from its sprite once), width, fade timing and duration, and can opt into the layered sandwich cross-section (white-hot core → coloured sheath → dark same-hue rim → halo). Only listed defs are replaced: the vanilla pulse beam, VGE, VEF lasers and unlisted beams keep their original look, and the vanilla pulse beam stays its original no-sandwich style. Hidden when none of the configured defs resolve.</VisualTweaks_PulseCompatBeam_EnableTip>
   <!-- Beam enhancement: Vanilla Gravship Expanded ship artillery compatibility -->
   <VisualTweaks_VgeBeam_Group>VGE beams</VisualTweaks_VgeBeam_Group>
   <VisualTweaks_VgeBeam_Enable>Replace VGE beam visuals</VisualTweaks_VgeBeam_Enable>

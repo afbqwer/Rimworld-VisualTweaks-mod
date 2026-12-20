@@ -184,6 +184,10 @@
   <VisualTweaks_Beam_Palette_VioletTip>白紫核心 → 紫色光晕。</VisualTweaks_Beam_Palette_VioletTip>
   <VisualTweaks_Beam_Palette_Gold>金白</VisualTweaks_Beam_Palette_Gold>
   <VisualTweaks_Beam_Palette_GoldTip>白核 → 琥珀金光晕。</VisualTweaks_Beam_Palette_GoldTip>
+  <!-- 光束美化：XML 配置的第三方脉冲光束兼容 -->
+  <VisualTweaks_PulseCompatBeam_Group>第三方脉冲光束</VisualTweaks_PulseCompatBeam_Group>
+  <VisualTweaks_PulseCompatBeam_Enable>替换已配置的第三方脉冲光束</VisualTweaks_PulseCompatBeam_Enable>
+  <VisualTweaks_PulseCompatBeam_EnableTip>把在 Defs/VisualTweaksPulseBeamCompat.xml 中登记的第三方脉冲光束（如 Fray of the Fog）替换为程序化光束。每条光束保留自身的颜色（从原贴图采样一次）、宽度、淡入淡出与持续时间，并可单独开启夹心式截面（白热核心 → 中色鞘层 → 同色暗边 → 光晕）。只有登记在配置里的 def 会被替换；原版脉冲光束、VGE、VEF 激光与未登记的光束保持原样，原版脉冲光束仍是无夹心的原始外观。未检测到任何已配置的 def 时隐藏。</VisualTweaks_PulseCompatBeam_EnableTip>
   <!-- 光束美化：VGE 舰载光束专属兼容 -->
   <VisualTweaks_VgeBeam_Group>VGE 光束</VisualTweaks_VgeBeam_Group>
   <VisualTweaks_VgeBeam_Enable>替换 VGE 光束的视觉</VisualTweaks_VgeBeam_Enable>
