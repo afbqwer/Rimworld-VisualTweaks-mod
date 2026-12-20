@@ -21,21 +21,27 @@
     any unlisted beam always keep their original look.
   -->
 
-  <!-- Fray of the Fog: Nova Hail / Nova Squall red-pink pulse beam -->
+  <!-- Fray of the Fog: Nova Hail / Nova Squall red-pink pulse beam.
+       Native sprite is the narrowest of the three (~0.25 cell visible width),
+       with the lowest _Intensity (0.40); keep it a lean, slightly dimmer pulse. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FrayLaserFlareA</defName>
     <moteDef>dvd_MoteBeamPulseA</moteDef>
-    <intensityScale>0.9</intensityScale>
+    <widthScale>0.65</widthScale>
+    <intensityScale>0.8</intensityScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
     <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
-  <!-- Fray of the Fog: Silentium golden sniper pulse beam -->
+  <!-- Fray of the Fog: Silentium golden sniper pulse beam.
+       Single-shot, higher native _Intensity (0.50) and a slightly wider,
+       stronger opaque band than LaserFlareA: heavier and brighter than A. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FraySniperFlareA</defName>
     <moteDef>dvd_MoteBeamPulseC</moteDef>
+    <widthScale>0.75</widthScale>
     <intensityScale>1.0</intensityScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
@@ -43,16 +49,18 @@
     <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 
-  <!-- Fray of the Fog: Chrysopoeia 16-round ultrafast burst. The burst stacks
-       many additive beams on one line, so its per-beam intensity is lowered
-       and ground marks are disabled to avoid piling up on the impact cell. -->
+  <!-- Fray of the Fog: Chrysopoeia 16-round ultrafast burst. Its native quad is
+       0.65 wide but the sprite itself spreads wider (~0.34 cell visible), so it
+       gets the broadest glow; the 16 additive rounds stack on one line, so the
+       per-beam intensity is lowered. -->
   <VisualTweaks.PulseBeamCompatDef>
     <defName>VisualTweaks_PulseBeamCompat_FrayFastBulletBeamA</defName>
     <moteDef>dvd_MoteFastBulletBeamA</moteDef>
+    <widthScale>0.85</widthScale>
     <intensityScale>0.35</intensityScale>
     <sampleHue>true</sampleHue>
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
-    <groundMarks>false</groundMarks>
+    <groundMarks>true</groundMarks>
   </VisualTweaks.PulseBeamCompatDef>
 </Defs>
