@@ -244,11 +244,20 @@ namespace VisualTweaks
 
             if (isPulse)
             {
+                // Per-weapon override (PulseBeamCompatDef with weaponDef): the
+                // vanilla pulse Mote is shared by the stock Beam Repeater and
+                // modded beam guns, so the firing weapon decides whether this
+                // shot uses a modified width / intensity / ground marks. Null =
+                // the shared vanilla pulse look.
+                PulseBeamBridge.TryMatchWeapon(
+                    dual.link1.Target.Thing,
+                    out PulseBeamProfile? pulseWeaponOverride);
                 component.NotifyBeamMote(
                     __instance,
                     __instance.exactPosition,
                     __instance.exactRotation,
-                    __instance.ExactScale.z);
+                    __instance.ExactScale.z,
+                    pulseWeaponOverride);
             }
             else if (isGraser)
             {

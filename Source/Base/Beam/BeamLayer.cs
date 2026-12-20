@@ -61,22 +61,50 @@ namespace VisualTweaks
         /// has resolved both links. <paramref name="rotation"/> is the Mote's
         /// exactRotation (Unity yaw, local +Z pointing at the second link) and
         /// <paramref name="length"/> its ExactScale.z (distance in cells).
+        /// <paramref name="weaponOverride"/> is the firing weapon's PulseBeamCompatDef
+        /// weapon override (null for the shared pulse look). Its widthScale
+        /// multiplies every lateral / radial radius and the auto-fitted quad —
+        /// same shape as the per-def width scaling of TrackPulseCompat /
+        /// TrackVge — and rides the shader as WidthScale so the core, halo and
+        /// endpoint flares widen with the quad instead of being clipped or left
+        /// thin; intensityScale dims/brightens just this weapon's shots and
+        /// groundMarks gates its impact marks.
         /// </summary>
-        internal void Track(Mote mote, Map map, Vector3 center, float rotation, float length)
+        internal void Track(
+            Mote mote,
+            Map map,
+            Vector3 center,
+            float rotation,
+            float length,
+            PulseBeamProfile? weaponOverride)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
                 return;
             }
 
+            float widthScale = weaponOverride != null ? weaponOverride.WidthScale : 1f;
+            float intensityScale = weaponOverride != null ? weaponOverride.IntensityScale : 1f;
+            bool groundMarks = weaponOverride == null || weaponOverride.GroundMarks;
+            if (!(widthScale > 0f) || float.IsInfinity(widthScale))
+            {
+                widthScale = 1f;
+            }
+
             // Auto-fit is cheap arithmetic and follows the current settings, so a
-            // live slider change widens the quad together with the glow.
+            // live slider change widens the quad together with the glow. The
+            // weapon width override scales every visible radius AND the quad, so
+            // a wider shot is not clipped by its own auto-fit rectangle.
+            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
+            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
+            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
+            float arc = BeamRenderer.ArcSize * widthScale;
             ComputeGeometry(
-                VisualTweaksSettings.beamHaloWidth,
+                haloW,
                 BeamRenderer.FlareWidth,
-                VisualTweaksSettings.beamMuzzleSize,
-                VisualTweaksSettings.beamImpactSize,
-                BeamRenderer.ArcSize,
+                muzzle,
+                impact,
+                arc,
                 out float quadW,
                 out float pad);
 
@@ -114,7 +142,8 @@ namespace VisualTweaks
                 beam.Length = length;
                 beam.QuadWidth = quadW;
                 beam.Pad = pad;
-                beam.Intensity = VisualTweaksSettings.beamIntensity;
+                beam.Intensity = VisualTweaksSettings.beamIntensity * intensityScale;
+                beam.WidthScale = widthScale;
                 beam.DirX = dirX;
                 beam.DirZ = dirZ;
                 beam.Matrix = matrix;
@@ -145,9 +174,9 @@ namespace VisualTweaks
             // moving target afterwards.
             float impactX = center.x + dirX * length * 0.5f;
             float impactZ = center.z + dirZ * length * 0.5f;
-            if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+            if (groundMarks && VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
             {
-                heatMarks.AddMark(impactX, impactZ);
+                heatMarks.AddMark(impactX, impactZ, widthScale);
             }
 
             // Optional vanilla scorch mark at the impact point (default on): the
@@ -157,7 +186,7 @@ namespace VisualTweaks
             // is a short-lived glowing ember, this one is the vanilla dark burn
             // texture that lingers for about 10 seconds. No-op without Biotech
             // (the def is null).
-            if (VisualTweaksSettings.beamScorchMarkEnabled)
+            if (groundMarks && VisualTweaksSettings.beamScorchMarkEnabled)
             {
                 FleckDef? burnDef = BeamBridge.BeamBurnFleckDef;
                 if (burnDef != null && map != null)
@@ -167,7 +196,8 @@ namespace VisualTweaks
                     FleckMaker.Static(
                         new Vector3(impactX, 0f, impactZ),
                         map,
-                        burnDef);
+                        burnDef,
+                        widthScale);
                 }
             }
 
@@ -181,13 +211,13 @@ namespace VisualTweaks
                 Pad = pad,
                 Life = life,
                 InvLife = 1f / life,
-                Intensity = VisualTweaksSettings.beamIntensity,
+                Intensity = VisualTweaksSettings.beamIntensity * intensityScale,
                 Seed = Rand.Value,
                 DirX = dirX,
                 DirZ = dirZ,
                 Matrix = matrix,
                 Source = BeamSource.Pulse,
-                WidthScale = 1f,
+                WidthScale = widthScale,
                 Alpha = 1f,
                 Sustain = 0f,
                 StartTick = startTick,
@@ -884,7 +914,9 @@ namespace VisualTweaks
         // Which def / switch family this entry belongs to (pulse vs VGE).
         public BeamSource Source;
 
-        // Lateral width multiplier (1 for pulse, def drawSize factor for VGE).
+        // Lateral width multiplier (1 for the stock pulse, the firing weapon's
+        // PulseBeamWidthDef factor for an overridden pulse shot, def drawSize
+        // factor for VGE / configured external pulse defs).
         public float WidthScale;
 
         // Per-instance fade envelope passed to the shader (_BeamC.w). 1 for the

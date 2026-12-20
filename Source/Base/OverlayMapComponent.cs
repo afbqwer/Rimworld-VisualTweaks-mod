@@ -220,15 +220,17 @@ namespace VisualTweaks
         /// resolved both links for that frame. center/rotation/length are the
         /// live transform the native quad would have used; the layer rebuilds
         /// the auto-fitted procedural quad from them and the native Mote graphic
-        /// is skipped.
+        /// is skipped. weaponOverride is the firing weapon's PulseBeamCompatDef
+        /// override (null = the shared vanilla pulse look).
         /// </summary>
         internal void NotifyBeamMote(
             Mote mote,
             Vector3 center,
             float rotation,
-            float length)
+            float length,
+            PulseBeamProfile? weaponOverride)
         {
-            beams.Track(mote, map, center, rotation, length);
+            beams.Track(mote, map, center, rotation, length, weaponOverride);
         }
 
         /// <summary>

@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Defs>
   <!--
-    Third-party pulse beam compatibility entries. Each entry points at a
-    ThingDef (a MoteDualAttached being driven like Beam's beamMoteDef) and lets
-    the procedural pulse layer replace its native MoteBeam draw. Adding a new
-    mod only needs another entry here:
+    Pulse beam compatibility entries. Two forms share this def:
+
+    1) Third-party beam (moteDef only): points at a ThingDef (a MoteDualAttached
+       being driven like Beam's beamMoteDef) and lets the procedural pulse layer
+       replace its native MoteBeam draw. Adding a new mod only needs another
+       entry here:
 
       moteDef      ThingDef.defName of the beam Mote. Missing mods are skipped.
       widthScale   Optional absolute lateral width scale; omit/0 = use the
@@ -17,8 +19,19 @@
                    false uses the shared "pulse duration" slider instead.
       groundMarks  Let this beam leave impact heat/scorch marks (default true).
 
-    Entries only match their named def; the vanilla Mote_BeamRepeaterLaser and
-    any unlisted beam always keep their original look.
+    2) Per-weapon vanilla-pulse override (weaponDef set; moteDef empty or
+       Mote_BeamRepeaterLaser): the stock Beam Repeater and modded beam guns
+       share the one vanilla pulse Mote, so this form keys on the firing
+       weapon's ThingDef instead. Missing weapons are skipped; duplicate weapons
+       are ignored. Only widthScale (required; 1 = shared pulse width),
+       intensityScale and groundMarks apply. sampleHue / sandwich / useDefClock
+       are ignored here: the shot stays on the vanilla pulse path (same
+       beamEnabled switch, palette and duration) and keeps its two-layer look.
+       These entries are NOT controlled by the third-party pulse compat switch.
+
+    Entries only match their named def / weapon; the vanilla
+    Mote_BeamRepeaterLaser and any unlisted beam or weapon always keep their
+    original look.
   -->
 
   <!-- Fray of the Fog: Nova Hail / Nova Squall red-pink pulse beam.
@@ -62,5 +75,25 @@
     <sandwich>true</sandwich>
     <useDefClock>true</useDefClock>
     <groundMarks>true</groundMarks>
+  </VisualTweaks.PulseBeamCompatDef>
+
+  <!-- Rimsenal - Augmented Vanilla Pack (849231601): its beam carbine, pistol,
+       jezail and scatter gun all fire Ray's vanilla Bullet_* beams whose
+       beamMoteDef is the vanilla Mote_BeamRepeaterLaser. The jezail is a
+       long-range precision rifle and the pistol a single heavy shot; both read
+       thin at the burst-tuned shared pulse width, so each gets its own wider
+       beam. Carbine / scatter gun and the stock Beam Repeater stay untouched. -->
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamJezail</defName>
+    <moteDef>Mote_BeamRepeaterLaser</moteDef>
+    <weaponDef>Gun_RSBeamSniper</weaponDef>
+    <widthScale>1.5</widthScale>
+  </VisualTweaks.PulseBeamCompatDef>
+
+  <VisualTweaks.PulseBeamCompatDef>
+    <defName>VisualTweaks_PulseBeamCompat_RimsenalBeamPistol</defName>
+    <moteDef>Mote_BeamRepeaterLaser</moteDef>
+    <weaponDef>Gun_RSBeamPistol</weaponDef>
+    <widthScale>1.35</widthScale>
   </VisualTweaks.PulseBeamCompatDef>
 </Defs>

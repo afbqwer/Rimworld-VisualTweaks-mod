@@ -6,13 +6,22 @@ using Verse;
 namespace VisualTweaks
 {
     /// <summary>
-    /// Generic compatibility for third-party pulse beam defs configured through
-    /// <see cref="PulseBeamCompatDef"/> entries in XML. Each entry names a
-    /// MoteDualAttached beam ThingDef; this bridge validates the same transform
-    /// contract the vanilla/VGE pulse paths rely on, derives width / hue / timing
-    /// from the def, and lets BeamPatches route that Mote into the procedural
-    /// pulse layer. Unlisted defs (including the vanilla Beam Repeater) are
-    /// never affected and keep their original drawing / two-layer look.
+    /// Generic compatibility for pulse beam defs configured through
+    /// <see cref="PulseBeamCompatDef"/> entries in XML. Two kinds of entry:
+    ///
+    ///   Third-party beam (moteDef only): names a MoteDualAttached beam ThingDef;
+    ///   this bridge validates the same transform contract the vanilla/VGE pulse
+    ///   paths rely on, derives width / hue / timing from the def, and lets
+    ///   BeamPatches route that Mote into the procedural pulse layer. Unlisted
+    ///   defs (including the vanilla Beam Repeater) are never affected and keep
+    ///   their original drawing / two-layer look.
+    ///
+    ///   Per-weapon vanilla override (weaponDef, moteDef empty or the vanilla
+    ///   pulse Mote): several weapons share Mote_BeamRepeaterLaser, so the entry
+    ///   is keyed on the launcher's equipped weapon instead of the Mote. Its
+    ///   width / intensity / ground-mark settings only apply to shots fired by
+    ///   that weapon; the shot stays on the vanilla pulse path and its switch,
+    ///   palette and timing (the entry is not part of pulseCompatBeamEnabled).
     /// </summary>
     internal static class PulseBeamBridge
     {
@@ -25,7 +34,17 @@ namespace VisualTweaks
         private static bool runtimeDisabled;
         private static PulseBeamProfile[] profiles = Array.Empty<PulseBeamProfile>();
 
-        /// <summary>True when at least one configured pulse beam def resolved.</summary>
+        // Per-weapon overrides for the vanilla pulse beam, keyed by the firing
+        // weapon's ThingDef. Not part of 'profiles': TryMatch(def) must never
+        // claim Mote_BeamRepeaterLaser for the pulseCompatBeamEnabled switch.
+        private static readonly Dictionary<ThingDef, PulseBeamProfile> weaponOverrides =
+            new Dictionary<ThingDef, PulseBeamProfile>();
+
+        /// <summary>
+        /// True when at least one configured third-party pulse beam def resolved.
+        /// Weapon overrides (which belong to the vanilla pulse switch) do not
+        /// count, so the pulse compat settings section stays hidden for them.
+        /// </summary>
         internal static bool Available => initialized && profiles.Length > 0;
 
         /// <summary>
@@ -58,6 +77,26 @@ namespace VisualTweaks
                     continue;
                 }
 
+                if (!config.weaponDef.NullOrEmpty())
+                {
+                    PulseBeamProfile? weaponProfile = ResolveWeaponOverride(config);
+                    if (weaponProfile == null)
+                    {
+                        continue;
+                    }
+
+                    if (weaponOverrides.ContainsKey(weaponProfile.Def))
+                    {
+                        Log.Warning("[Visual Tweaks] Pulse beam compat '" + config.defName
+                            + "' duplicates weapon '" + weaponProfile.Def.defName
+                            + "' (already configured); ignored.");
+                        continue;
+                    }
+
+                    weaponOverrides.Add(weaponProfile.Def, weaponProfile);
+                    continue;
+                }
+
                 PulseBeamProfile? profile = Resolve(config);
                 if (profile == null)
                 {
@@ -76,6 +115,28 @@ namespace VisualTweaks
             }
 
             profiles = resolved.ToArray();
+        }
+
+        /// <summary>
+        /// Looks up the per-weapon override for a shot fired by
+        /// <paramref name="launcher"/> through the VANILLA pulse beam. Matches on
+        /// the launcher's equipped weapon; returns false when the shot should
+        /// keep the shared vanilla pulse look (no entry, no equipment, or a
+        /// non-pawn launcher such as a turret).
+        /// </summary>
+        internal static bool TryMatchWeapon(Thing? launcher, out PulseBeamProfile? profile)
+        {
+            if (weaponOverrides.Count > 0 && launcher is Pawn pawn)
+            {
+                Thing? weapon = pawn.equipment?.Primary;
+                if (weapon != null && weaponOverrides.TryGetValue(weapon.def, out profile))
+                {
+                    return true;
+                }
+            }
+
+            profile = null;
+            return false;
         }
 
         /// <summary>
@@ -98,6 +159,78 @@ namespace VisualTweaks
 
             profile = null;
             return false;
+        }
+
+        /// <summary>
+        /// Resolves a weapon override entry (weaponDef set): a weapon-keyed
+        /// styling tweak for shots through the vanilla pulse Mote. Missing
+        /// weapons / Odyssey or the shader are dormant; an entry naming a
+        /// different Mote, or lacking widthScale, is warned about and dropped.
+        /// </summary>
+        private static PulseBeamProfile? ResolveWeaponOverride(PulseBeamCompatDef config)
+        {
+            if (BeamBridge.BeamRepeaterMoteDef == null)
+            {
+                // No vanilla pulse beam (Odyssey / shader unavailable): nothing
+                // for this entry to restyle.
+                return null;
+            }
+
+            if (!config.moteDef.NullOrEmpty())
+            {
+                ThingDef? namedMote = DefDatabase<ThingDef>.GetNamedSilentFail(config.moteDef);
+                if (namedMote == null)
+                {
+                    // Source mod not loaded: dormant.
+                    return null;
+                }
+
+                if (namedMote != BeamBridge.BeamRepeaterMoteDef)
+                {
+                    Log.Warning("[Visual Tweaks] Pulse beam compat '" + config.defName
+                        + "' sets weaponDef but points moteDef at '" + namedMote.defName
+                        + "', not the vanilla pulse beam; ignored (weaponDef only"
+                        + " works for shots through Mote_BeamRepeaterLaser).");
+                    return null;
+                }
+            }
+
+            ThingDef? weapon = DefDatabase<ThingDef>.GetNamedSilentFail(config.weaponDef);
+            if (weapon == null)
+            {
+                // Source mod not loaded: the entry is simply dormant.
+                return null;
+            }
+
+            if (!(config.widthScale > 0f) || float.IsNaN(config.widthScale))
+            {
+                Log.Warning("[Visual Tweaks] Pulse beam compat '" + config.defName
+                    + "' sets weaponDef but no valid widthScale; ignored.");
+                return null;
+            }
+
+            PulseBeamProfile profile = new PulseBeamProfile
+            {
+                // For a weapon override Def is the weapon ThingDef, not a Mote.
+                Def = weapon,
+                WidthScale = Mathf.Clamp(config.widthScale, MinWidthScale, MaxWidthScale),
+                IntensityScale = Mathf.Clamp(
+                    config.intensityScale > 0f ? config.intensityScale : 1f,
+                    MinIntensityScale,
+                    MaxIntensityScale),
+                Hue = Color.white,
+                UseHue = false,
+                Sandwich = false,
+                UseDefClock = false,
+                GroundMarks = config.groundMarks,
+            };
+
+            VisualTweaksLog.Info("Pulse beam compat resolved weapon '" + weapon.defName
+                + "' via '" + config.defName
+                + "' (vanilla pulse width x" + profile.WidthScale.ToString("0.###")
+                + ", intensity x" + profile.IntensityScale.ToString("0.###")
+                + ", ground marks " + (profile.GroundMarks ? "on" : "off") + ").");
+            return profile;
         }
 
         private static PulseBeamProfile? Resolve(PulseBeamCompatDef config)
@@ -242,9 +375,11 @@ namespace VisualTweaks
         }
     }
 
-    /// <summary>One validated XML-configured pulse beam def.</summary>
+    /// <summary>One validated XML-configured pulse beam def or weapon override.</summary>
     internal sealed class PulseBeamProfile
     {
+        // Third-party beam entry: the Mote ThingDef it replaces.
+        // Weapon override entry: the weapon ThingDef whose pulse shots it styles.
         public ThingDef Def = null!;
         public float WidthScale = 1f;
         public float IntensityScale = 1f;
