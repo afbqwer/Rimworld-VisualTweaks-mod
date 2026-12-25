@@ -468,9 +468,9 @@
   <VisualTweaks_ShieldDome_PersonalDisableHitFlash>关闭受击闪光</VisualTweaks_ShieldDome_PersonalDisableHitFlash>
   <VisualTweaks_ShieldDome_PersonalDisableHitFlashTip>开启后，个人护盾吸收伤害时不再闪那次白光（含护盾腰带、VEF 气泡、VEF 战衣盾与状态护盾）；音效与护盾自身的受击反馈保留。</VisualTweaks_ShieldDome_PersonalDisableHitFlashTip>
   <VisualTweaks_ShieldDome_PersonalHitJitter>抖动</VisualTweaks_ShieldDome_PersonalHitJitter>
-  <VisualTweaks_ShieldDome_PersonalHitJitterTip>挡下攻击时气泡轻推并收缩，与原版一致。</VisualTweaks_ShieldDome_PersonalHitJitterTip>
+  <VisualTweaks_ShieldDome_PersonalHitJitterTip>挡下攻击时气泡轻推并收缩，与原版一致，同时有一圈逐渐淡出的脉冲从受击点沿盾面扩散。</VisualTweaks_ShieldDome_PersonalHitJitterTip>
   <VisualTweaks_ShieldDome_PersonalHitBrighten>变亮</VisualTweaks_ShieldDome_PersonalHitBrighten>
-  <VisualTweaks_ShieldDome_PersonalHitBrightenTip>受击方向的外壳扇区变亮。</VisualTweaks_ShieldDome_PersonalHitBrightenTip>
+  <VisualTweaks_ShieldDome_PersonalHitBrightenTip>受击方向的外壳扇区变亮，同时有一圈逐渐淡出的脉冲从受击点沿盾面扩散。</VisualTweaks_ShieldDome_PersonalHitBrightenTip>
   <VisualTweaks_ShieldDome_PersonalHitHexWave>六边扩散</VisualTweaks_ShieldDome_PersonalHitHexWave>
   <VisualTweaks_ShieldDome_PersonalHitHexWaveTip>受击点附近的面板亮起并向外扩散。</VisualTweaks_ShieldDome_PersonalHitHexWaveTip>
   <VisualTweaks_ShieldDome_PersonalJitterDistance>抖动幅度</VisualTweaks_ShieldDome_PersonalJitterDistance>
@@ -479,6 +479,8 @@
   <VisualTweaks_ShieldDome_PersonalBrightenTip>扇区变亮的强度。</VisualTweaks_ShieldDome_PersonalBrightenTip>
   <VisualTweaks_ShieldDome_PersonalBrightenAngle>增亮角度 (°)</VisualTweaks_ShieldDome_PersonalBrightenAngle>
   <VisualTweaks_ShieldDome_PersonalBrightenAngleTip>扇区的总角度。原版为 30°。</VisualTweaks_ShieldDome_PersonalBrightenAngleTip>
+  <VisualTweaks_ShieldDome_PersonalPulseStrength>盾面脉冲强度</VisualTweaks_ShieldDome_PersonalPulseStrength>
+  <VisualTweaks_ShieldDome_PersonalPulseStrengthTip>Jitter 与变亮共用的表面脉冲：一圈逐渐淡出的亮环从受击点沿盾面扩散，设为 0 可单独关闭。脉冲画在盾面上，会随移动中的 pawn 一起走；六边扩散本身已经是面板脉冲，不受此项影响。</VisualTweaks_ShieldDome_PersonalPulseStrengthTip>
   <VisualTweaks_ShieldDome_PersonalHexImpact>闪光强度</VisualTweaks_ShieldDome_PersonalHexImpact>
   <VisualTweaks_ShieldDome_PersonalHexImpactTip>点亮面板的亮度。</VisualTweaks_ShieldDome_PersonalHexImpactTip>
   <VisualTweaks_ShieldDome_PersonalHexImpactReach>扩散范围</VisualTweaks_ShieldDome_PersonalHexImpactReach>

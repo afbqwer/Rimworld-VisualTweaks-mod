@@ -1970,6 +1970,21 @@ namespace VisualTweaks
                         "VisualTweaks_ShieldDome_PersonalHexImpactReachTip".Translate());
             }
 
+            // Jitter and Brighten share the surface pulse; HexWave already is a
+            // pulse of its own and keeps its lattice sliders instead.
+            if (hitStyle == PersonalShieldHitStyle.Jitter
+                || hitStyle == PersonalShieldHitStyle.Brighten)
+            {
+                VisualTweaksSettings.personalShieldPulseStrength =
+                    SettingsLayout.Slider(
+                        listing,
+                        "VisualTweaks_ShieldDome_PersonalPulseStrength".Translate(),
+                        VisualTweaksSettings.personalShieldPulseStrength,
+                        VisualTweaksSettings.MinPersonalShieldPulseStrength,
+                        VisualTweaksSettings.MaxPersonalShieldPulseStrength,
+                        "VisualTweaks_ShieldDome_PersonalPulseStrengthTip".Translate());
+            }
+
             VisualTweaksSettings.personalShieldJitterTicks =
                 SettingsLayout.Slider(
                     listing,

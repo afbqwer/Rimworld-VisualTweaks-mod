@@ -1257,6 +1257,15 @@ namespace VisualTweaks
         public const float MaxPersonalShieldBrightenAngle = 180f;
         public static float personalShieldBrightenAngle = 90f;
 
+        // Surface pulse shared by Jitter and Brighten. A ring travels from the
+        // contact point across the shield's own surface in normalised disc
+        // coordinates, so it stays attached to a moving pawn and to the jitter
+        // recoil. Zero turns just the pulse off (the other feedback stays).
+        // HexSpread already is a pulse across the lattice and does not use this.
+        public const float MinPersonalShieldPulseStrength = 0f;
+        public const float MaxPersonalShieldPulseStrength = 1.5f;
+        public static float personalShieldPulseStrength = 0.75f;
+
         // HexSpread: peak brightness of the lit panels and how far the wave travels,
         // as a share of the run to the far rim. The belt's lattice is sparser than
         // the dome's, so both defaults sit above the dome's values.
@@ -1907,6 +1916,10 @@ namespace VisualTweaks
                 "personalShieldBrightenAngle",
                 90f);
             Scribe_Values.Look(
+                ref personalShieldPulseStrength,
+                "personalShieldPulseStrength",
+                0.75f);
+            Scribe_Values.Look(
                 ref personalShieldHexImpactStrength,
                 "personalShieldHexImpactStrength",
                 0.25f);
@@ -2289,6 +2302,14 @@ namespace VisualTweaks
                 personalShieldBrightenAngle,
                 MinPersonalShieldBrightenAngle,
                 MaxPersonalShieldBrightenAngle));
+            if (!float.IsFinite(personalShieldPulseStrength))
+            {
+                personalShieldPulseStrength = 0.75f;
+            }
+            personalShieldPulseStrength = Mathf.Clamp(
+                personalShieldPulseStrength,
+                MinPersonalShieldPulseStrength,
+                MaxPersonalShieldPulseStrength);
             personalShieldHexImpactStrength = Mathf.Clamp(
                 personalShieldHexImpactStrength,
                 MinPersonalShieldHexImpactStrength,

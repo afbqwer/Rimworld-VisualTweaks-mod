@@ -25,6 +25,8 @@
 //   mode 1  painted flare (ends inside the visual rim)
 //   mode 3  panels around the hit light up, the light walks outward (hex only)
 //   mode 4  a sector of the surface itself brightens (any surface)
+//   mode 6  a fading ring travels across the surface from the contact point;
+//           shared by the personal shield's Jitter and Brighten reactions
 //
 // Breaks — modes 2 and 5 carry their own progress and brightness, supplied by
 // ShieldDissolveLog from the four places the comp shuts down; GetCurrentAlpha()
@@ -59,6 +61,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
                    //                                          // stock hit: dir x/z, cos(half angle), unused
                    //                                          // dissolve: break origin x/z, progress, seed
                    //                                          // hex hit: dir x/z, progress, reach share
+                   //                                          // surface pulse: dir x/z, progress, reach in radii
     vec4 _Params4; // @default = vec4(0.0, 0.0, 0.0, 0.0)      // centre x/z in world cells, HexBubble net hold, hex color flags
     vec4 _Params5; // @default = vec4(2.8, 1.2, 5.0, 0.3)      // ridge half px, core sigma px, glow exponent, drift
     vec4 _Params6; // @default = vec4(0.0, 0.22, 0.75, 9.0)    // style (0 crisp, 1 hex, 2 stock dome, 3 stock belt, 4 hex bubble), hex face, hex line, SDF gradient (1/eRef)
@@ -85,6 +88,12 @@ float HexFacesFollowColor()
 {
     return step(1.5, u._Params4.w);
 }
+
+// Surface pulse shape, tuned in Tools/ShieldPulsePreview.html. Width is in
+// shield radii; the fade exponent lets the ring die out smoothly before the
+// end of the animation instead of hard-cutting at the last frame.
+const float PulseWidth = 0.16;
+const float PulseFadePow = 1.8;
 
 // Disc position -> lattice uv. p.y must be flipped: the bake writes row 0 at
 // p.y == -1, but sampling puts v == 0 at the top of the stored rows. Only
@@ -697,7 +706,7 @@ void main()
             dome.rgb,
             dome.a * sector * innerFade * u._Params.y * brightenEdge);
     }
-    else
+    else if (mode < 5.5)
     {
         // ---- hex break: lose panels ---------------------------------------
         //
@@ -773,5 +782,30 @@ void main()
         float hotA = frontA * u._Params.y * breakEdge * surge * endFade;
 
         outColor = vec4(tint, bodyA + hotA);
+    }
+    else if (mode < 6.5)
+    {
+        // ---- surface pulse: Jitter and Brighten ----------------------------
+        //
+        // A ring travels from the contact point across the shield's own
+        // surface in normalised disc coordinates. It shares the surface's
+        // matrix, so it stays attached both to the moving pawn and to the
+        // jitter recoil; no world-space ring or scene grab is involved.
+        vec2 originDir = u._Params3.xy / max(length(u._Params3.xy), 1e-4);
+        float progress = clamp(u._Params3.z, 0.0, 1.0);
+        float reach = clamp(u._Params3.w, 0.5, 2.4);
+
+        float dHit = length(p - originDir);
+        float front = progress * reach;
+        float env = pow(max(1.0 - progress, 0.0), PulseFadePow);
+        float ring = exp(-pow((dHit - front) / PulseWidth, 2.0));
+        float wake = exp(-max(front - dHit, 0.0) * 2.6)
+            * smoothstep(0.0, 0.12, front - dHit);
+        float spot = exp(-pow(dHit / 0.26, 2.0)) * pow(1.0 - progress, 3.0);
+
+        vec3 hot = mix(u._Color.rgb, vec3(1.0), 0.72);
+        float a = ((ring * 0.95 + wake * 0.28) * env + spot * 0.70)
+            * u._Params.y * BreakEdge(r, edge);
+        outColor = vec4(hot, a);
     }
 }

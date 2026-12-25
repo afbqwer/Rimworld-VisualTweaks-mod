@@ -26,9 +26,11 @@ namespace VisualTweaks
     /// The hit reaction is a personal-specific choice: vanilla's jitter, the surface
     /// brightening in the struck sector, or the lattice wave. The flare is not offered
     /// — a painted wedge needs a readable direction, and at one character wide it is a
-    /// few pixels pointed at nothing. Brightening and the wave reuse the dome shader's
-    /// modes 4 and 3 unchanged; only the slider values differ, because the same
-    /// numbers do not read the same way at this size.
+    /// few pixels pointed at nothing. Jitter and brightening both carry a surface
+    /// pulse (shader mode 6) that travels from the contact point in normalised disc
+    /// coordinates; hexagonal spread (mode 3) already is a lattice pulse of its own.
+    /// The pulse lives on the shield's own surface instead of the world-space ripple
+    /// layer, so it stays attached to a moving pawn and to the jitter recoil.
     ///
     /// What has to differ is geometry and visibility, because a personal shield is not
     /// a projector:
@@ -599,15 +601,27 @@ namespace VisualTweaks
             // surface suppresses the reaction for the same reason as the dome.
             if (dissolve == null && vanish == null && !restoring)
             {
-                DrawImpact(
-                    comp,
-                    mat,
-                    matrix,
-                    tint,
-                    centerParam,
-                    drawnRadius,
-                    time,
-                    hitStyle);
+                // Impact quads are decoration, not the shield surface. Catch
+                // locally so a failure here cannot reach PersonalShieldPatches'
+                // fatal latch and drop the whole custom dome back to vanilla.
+                try
+                {
+                    DrawImpact(
+                        comp,
+                        mat,
+                        matrix,
+                        tint,
+                        centerParam,
+                        drawnRadius,
+                        time,
+                        hitStyle);
+                }
+                catch (Exception ex)
+                {
+                    Log.ErrorOnce(
+                        "[Visual Tweaks] Personal shield impact draw failed: " + ex,
+                        typeof(PersonalShieldRenderer).GetHashCode() ^ 0x49);
+                }
             }
 
             // The same role GetCurrentAlpha() plays for an interceptor dome. It is
@@ -652,16 +666,26 @@ namespace VisualTweaks
         }
 
         /// <summary>
-        /// Draws the selected hit reaction as one additive quad, in mode 4 (the
-        /// surface brightens in the struck sector) or mode 3 (the lattice wave). Both
-        /// modes already exist in the dome shader unchanged; this only supplies the
-        /// hit's bearing, its progress through the configured duration, and the
-        /// belt's own strength values.
+        /// Distance in shield radii the Jitter/Brighten surface pulse travels
+        /// before fading out. 1.85 crosses from the contact point on one rim to
+        /// the far rim and a little past it; tuned in ShieldPulsePreview.html.
+        /// </summary>
+        private const float PulseReach = 1.85f;
+
+        /// <summary>
+        /// Draws the selected hit reaction as additive quad(s) on the shield's
+        /// own surface:
         ///
-        /// Hex wave falls back to brightening when the belt's lattice could not be
-        /// baked: mode 3 would sample a black texture and draw nothing, which is
-        /// worse than a reaction that does not need an asset. The two effects share
-        /// one clock so the player tunes a single duration.
+        ///   Jitter   — mode 6 surface pulse (the recoil itself is in DrawCore)
+        ///   Brighten — mode 4 struck sector plus the mode 6 surface pulse
+        ///   HexWave  — mode 3 lattice wave, which is already a pulse of its own
+        ///
+        /// The pulse travels in normalised disc coordinates from the contact
+        /// point and shares the surface's matrix, so it stays attached to a
+        /// moving pawn and to the jitter recoil. No world-space ring or scene
+        /// grab is involved. Hex wave falls back to sector brightening when the
+        /// belt's lattice could not be baked: mode 3 would sample a black
+        /// texture and draw nothing. All three share one duration clock.
         /// </summary>
         private static bool DrawImpact(
             object comp,
@@ -673,9 +697,8 @@ namespace VisualTweaks
             float time,
             PersonalShieldHitStyle hitStyle)
         {
-            // Jitter moves the surface instead of drawing a quad, and an unknown
-            // style is safer as no extra draw than as a wrong one.
-            if (hitStyle != PersonalShieldHitStyle.Brighten
+            if (hitStyle != PersonalShieldHitStyle.Jitter
+                && hitStyle != PersonalShieldHitStyle.Brighten
                 && hitStyle != PersonalShieldHitStyle.HexWave)
             {
                 return false;
@@ -710,55 +733,112 @@ namespace VisualTweaks
             float dx = -toward.x;
             float dz = -toward.z;
 
-            bool hexSpread = hitStyle == PersonalShieldHitStyle.HexWave
-                && ShieldHexMap.Available(ShieldHexTarget.Personal);
+            bool drew = false;
 
-            if (hexSpread)
+            if (hitStyle == PersonalShieldHitStyle.Brighten)
             {
-                float strength = Mathf.Clamp(
-                    VisualTweaksSettings.personalShieldHexImpactStrength,
-                    VisualTweaksSettings.MinPersonalShieldHexImpactStrength,
-                    VisualTweaksSettings.MaxPersonalShieldHexImpactStrength);
-                if (strength < 0.004f)
+                drew |= DrawBrighten(
+                    material, matrix, tint, centerParam, radius, time,
+                    dx, dz, life);
+            }
+            else if (hitStyle == PersonalShieldHitStyle.HexWave)
+            {
+                if (ShieldHexMap.Available(ShieldHexTarget.Personal))
                 {
-                    return false;
+                    float strength = Mathf.Clamp(
+                        VisualTweaksSettings.personalShieldHexImpactStrength,
+                        VisualTweaksSettings.MinPersonalShieldHexImpactStrength,
+                        VisualTweaksSettings.MaxPersonalShieldHexImpactStrength);
+                    float share = Mathf.Clamp(
+                        VisualTweaksSettings.personalShieldHexImpactShare,
+                        VisualTweaksSettings.MinPersonalShieldHexImpactShare,
+                        VisualTweaksSettings.MaxPersonalShieldHexImpactShare);
+                    if (strength >= 0.004f)
+                    {
+                        SubmitImpact(
+                            material, matrix, tint, centerParam,
+                            new NVector4(3f, strength, time, radius),
+                            new NVector4(dx, dz, progress, share));
+                        drew = true;
+                    }
+                }
+                else
+                {
+                    drew = DrawBrighten(
+                        material, matrix, tint, centerParam, radius, time,
+                        dx, dz, life);
                 }
 
-                float share = Mathf.Clamp(
-                    VisualTweaksSettings.personalShieldHexImpactShare,
-                    VisualTweaksSettings.MinPersonalShieldHexImpactShare,
-                    VisualTweaksSettings.MaxPersonalShieldHexImpactShare);
-
-                properties[0] = DrawProperty.Vector(
-                    ParamsId, new NVector4(3f, strength, time, radius));
-                properties[1] = DrawProperty.Vector(
-                    Params3Id, new NVector4(dx, dz, progress, share));
+                // Hex spread is already a pulse across the lattice.
+                return drew;
             }
-            else
+
+            // Mathf.Clamp lets NaN through, which would reach the shader as a
+            // uniform; a corrupted saved value simply disables the decoration.
+            float pulseStrength = VisualTweaksSettings.personalShieldPulseStrength;
+            pulseStrength = float.IsFinite(pulseStrength)
+                ? Mathf.Clamp(
+                    pulseStrength,
+                    VisualTweaksSettings.MinPersonalShieldPulseStrength,
+                    VisualTweaksSettings.MaxPersonalShieldPulseStrength)
+                : 0f;
+            if (pulseStrength >= 0.004f)
             {
-                float alpha = Mathf.Clamp(
-                    VisualTweaksSettings.personalShieldBrightenStrength,
-                    VisualTweaksSettings.MinPersonalShieldBrightenStrength,
-                    VisualTweaksSettings.MaxPersonalShieldBrightenStrength)
-                    * life * life;
-                if (alpha < 0.004f)
-                {
-                    return false;
-                }
-
-                float cosHalf = Mathf.Cos(
-                    0.5f * Mathf.Clamp(
-                        VisualTweaksSettings.personalShieldBrightenAngle,
-                        VisualTweaksSettings.MinPersonalShieldBrightenAngle,
-                        VisualTweaksSettings.MaxPersonalShieldBrightenAngle)
-                    * Mathf.Deg2Rad);
-
-                properties[0] = DrawProperty.Vector(
-                    ParamsId, new NVector4(4f, alpha, time, radius));
-                properties[1] = DrawProperty.Vector(
-                    Params3Id, new NVector4(dx, dz, cosHalf, 0f));
+                SubmitImpact(
+                    material, matrix, tint, centerParam,
+                    new NVector4(6f, pulseStrength, time, radius),
+                    new NVector4(dx, dz, progress, PulseReach));
+                drew = true;
             }
 
+            return drew;
+        }
+
+        private static bool DrawBrighten(
+            Material material,
+            Matrix4x4 matrix,
+            NVector4 tint,
+            NVector4 centerParam,
+            float radius,
+            float time,
+            float dx,
+            float dz,
+            float life)
+        {
+            float alpha = Mathf.Clamp(
+                VisualTweaksSettings.personalShieldBrightenStrength,
+                VisualTweaksSettings.MinPersonalShieldBrightenStrength,
+                VisualTweaksSettings.MaxPersonalShieldBrightenStrength)
+                * life * life;
+            if (alpha < 0.004f)
+            {
+                return false;
+            }
+
+            float cosHalf = Mathf.Cos(
+                0.5f * Mathf.Clamp(
+                    VisualTweaksSettings.personalShieldBrightenAngle,
+                    VisualTweaksSettings.MinPersonalShieldBrightenAngle,
+                    VisualTweaksSettings.MaxPersonalShieldBrightenAngle)
+                * Mathf.Deg2Rad);
+
+            SubmitImpact(
+                material, matrix, tint, centerParam,
+                new NVector4(4f, alpha, time, radius),
+                new NVector4(dx, dz, cosHalf, 0f));
+            return true;
+        }
+
+        private static void SubmitImpact(
+            Material material,
+            Matrix4x4 matrix,
+            NVector4 tint,
+            NVector4 centerParam,
+            NVector4 p,
+            NVector4 p3)
+        {
+            properties[0] = DrawProperty.Vector(ParamsId, p);
+            properties[1] = DrawProperty.Vector(Params3Id, p3);
             properties[2] = DrawProperty.Vector(Params4Id, centerParam);
             properties[3] = DrawProperty.Color(ColorId, tint);
 
@@ -770,7 +850,6 @@ namespace VisualTweaks
                 null,
                 0,
                 new DrawPropertyBlock(properties));
-            return true;
         }
 
         /// <summary>

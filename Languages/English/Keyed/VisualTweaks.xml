@@ -468,9 +468,9 @@
   <VisualTweaks_ShieldDome_PersonalDisableHitFlash>Disable hit flash</VisualTweaks_ShieldDome_PersonalDisableHitFlash>
   <VisualTweaks_ShieldDome_PersonalDisableHitFlashTip>On removes the white flash when a personal shield absorbs a hit — belts, VEF bubbles, VEF worn suits and hediff shields alike. The sound and the shield's own hit reaction remain.</VisualTweaks_ShieldDome_PersonalDisableHitFlashTip>
   <VisualTweaks_ShieldDome_PersonalHitJitter>Jitter</VisualTweaks_ShieldDome_PersonalHitJitter>
-  <VisualTweaks_ShieldDome_PersonalHitJitterTip>The bubble is pushed and shrinks when a hit is blocked, like vanilla.</VisualTweaks_ShieldDome_PersonalHitJitterTip>
+  <VisualTweaks_ShieldDome_PersonalHitJitterTip>The bubble is pushed and shrinks when a hit is blocked, like vanilla, and a fading pulse spreads across the surface from the contact point.</VisualTweaks_ShieldDome_PersonalHitJitterTip>
   <VisualTweaks_ShieldDome_PersonalHitBrighten>Brighten</VisualTweaks_ShieldDome_PersonalHitBrighten>
-  <VisualTweaks_ShieldDome_PersonalHitBrightenTip>The struck sector of the surface lights up.</VisualTweaks_ShieldDome_PersonalHitBrightenTip>
+  <VisualTweaks_ShieldDome_PersonalHitBrightenTip>The struck sector of the surface lights up, and a fading pulse spreads across the surface from the contact point.</VisualTweaks_ShieldDome_PersonalHitBrightenTip>
   <VisualTweaks_ShieldDome_PersonalHitHexWave>Hex spread</VisualTweaks_ShieldDome_PersonalHitHexWave>
   <VisualTweaks_ShieldDome_PersonalHitHexWaveTip>Panels near the impact light up and spread outward.</VisualTweaks_ShieldDome_PersonalHitHexWaveTip>
   <VisualTweaks_ShieldDome_PersonalJitterDistance>Jitter strength</VisualTweaks_ShieldDome_PersonalJitterDistance>
@@ -479,6 +479,8 @@
   <VisualTweaks_ShieldDome_PersonalBrightenTip>Brightness of the struck sector.</VisualTweaks_ShieldDome_PersonalBrightenTip>
   <VisualTweaks_ShieldDome_PersonalBrightenAngle>Brighten angle (°)</VisualTweaks_ShieldDome_PersonalBrightenAngle>
   <VisualTweaks_ShieldDome_PersonalBrightenAngleTip>Full width of the sector. Vanilla uses 30°.</VisualTweaks_ShieldDome_PersonalBrightenAngleTip>
+  <VisualTweaks_ShieldDome_PersonalPulseStrength>Surface pulse strength</VisualTweaks_ShieldDome_PersonalPulseStrength>
+  <VisualTweaks_ShieldDome_PersonalPulseStrengthTip>A fading ring travels across the shield from the struck point, shared by Jitter and Brighten. Set to 0 to turn off just the pulse. Drawn on the shield itself, so it follows a moving pawn; Hex spread already has its own lattice pulse.</VisualTweaks_ShieldDome_PersonalPulseStrengthTip>
   <VisualTweaks_ShieldDome_PersonalHexImpact>Flash strength</VisualTweaks_ShieldDome_PersonalHexImpact>
   <VisualTweaks_ShieldDome_PersonalHexImpactTip>Brightness of the lit panels.</VisualTweaks_ShieldDome_PersonalHexImpactTip>
   <VisualTweaks_ShieldDome_PersonalHexImpactReach>Flash reach</VisualTweaks_ShieldDome_PersonalHexImpactReach>
