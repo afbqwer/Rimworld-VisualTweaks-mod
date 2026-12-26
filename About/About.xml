@@ -18,6 +18,7 @@
   <loadAfter>
     <li>brrainz.harmony</li>
     <li>acutus.AtmosphereOverhaul.release</li>
+    <li>Peren.IsoRim17</li>
   </loadAfter>
   <description>[b]More Shader Visuals[/b]
 Adds extra light and atmosphere effects to the game: flowing gas clouds, explosion shockwaves, heat haze, cold mist, shield ripples, and several beam effects. Each effect can be toggled and fine-tuned individually in the settings.

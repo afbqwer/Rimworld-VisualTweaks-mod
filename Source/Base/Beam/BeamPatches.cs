@@ -102,7 +102,18 @@ namespace VisualTweaks
 
             try
             {
-                harmony.Patch(drawMote, prefix: new HarmonyMethod(prefix));
+                harmony.Patch(drawMote, prefix: new HarmonyMethod(prefix)
+                {
+                    // M1 hook audit (IsoRim): IsoRim patches the same Mote.DrawMote
+                    // (FloorSprays.DrawMote_Prefix) and its prefix returns false for
+                    // beam-like motes listed in its beamMotes config, which would
+                    // skip every later prefix and starve our EffectModel driver.
+                    // Running at High priority makes this prefix the first one: when
+                    // it claims a def (returns false) IsoRim's prefix is skipped and
+                    // we captured the transform ourselves; for every other mote we
+                    // return true and IsoRim's prefix still runs normally.
+                    priority = Priority.High,
+                });
                 VisualTweaksLog.Info(
                     "Patched Mote.DrawMote for procedural Mote_BeamRepeaterLaser beams.");
             }

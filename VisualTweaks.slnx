@@ -2,5 +2,6 @@
   <Folder Name="/Source/">
     <Project Path="Source/Base/VisualTweaks.csproj" />
     <Project Path="Source/AO/VisualTweaksAO.csproj" />
+    <Project Path="Source/IsoRim/VisualTweaksIsoRim.csproj" />
   </Folder>
 </Solution>

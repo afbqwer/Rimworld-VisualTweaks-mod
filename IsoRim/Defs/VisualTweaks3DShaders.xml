@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!--
+    M1 IsoRim 3D presenter for the Beam Repeater pulse beam.
+
+    Additive, depth-tested, no depth write, no culling (the camera-facing ribbon
+    can be seen from either side). Queue 3151 is IsoRim's own additive glow
+    bucket (IsoRimAdd / IsoRimAddTex, "glowing motes"): it sits above solid 3D
+    geometry (IsoRimSolid 2000), above the lit-mark light overlay (3099) so the
+    night/indoor grading does not darken emitted light, and below IsoRimFog
+    (3175) and the depth-far plane (3179) so fog of war still hides it. It is
+    NOT the 2D queue 3179: in the 3D view that slot is IsoRimDepthFar, which
+    would put the beam over the fog. In-game visual check is still pending
+    (M1 is built without launching the game); if the beam shows through fog or
+    is darkened indoors, this single number is the knob.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DBeam</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DBeam.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DBeam.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+  <!--
+    Impact flare billboard: same vertex stage and parameter layout as
+    VisualTweaks3DBeam, drawn as a second vertical camera-facing quad centred on
+    the TRUE-space impact point (beam end). It carries the round impact burst
+    and the compact 4-point cross star (world-vertical arm + horizontal arm)
+    that a single ribbon plane cannot represent in 3D. Same additive, depth
+    tested, no depth write, queue 3151 rules as the beam body.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DImpact</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DBeam.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DImpact.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+</Defs>

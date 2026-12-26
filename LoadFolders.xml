@@ -5,5 +5,7 @@
     <li>/</li>
     <!-- AO 兼容层：只有 Atmosphere Overhaul 激活时才挂载，其程序集才会被加载 -->
     <li IfModActive="acutus.AtmosphereOverhaul.release">AO</li>
+    <!-- IsoRim 兼容层：只有 IsoRim (Peren.IsoRim17) 激活时才挂载；提供脉冲光束 3D presenter -->
+    <li IfModActive="Peren.IsoRim17">IsoRim</li>
   </v1.7>
 </loadFolders>
