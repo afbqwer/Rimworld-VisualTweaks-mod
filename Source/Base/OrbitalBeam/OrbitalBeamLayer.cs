@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Beam3D;
 
 namespace VisualTweaks
 {
@@ -22,23 +23,34 @@ namespace VisualTweaks
     /// (<see cref="BeamEdgeFade"/>) and the existing heat-haze layer (fed with
     /// a transient hot spot covering the area the orbital energy beam heats)
     /// are reused.
+    ///
+    /// M2: the driver outputs a pure <see cref="OrbitalBeamModel"/> per tracked
+    /// comp. The 2D presenter (no IsoRim / 3D off) rebuilds the exact original
+    /// quad; the IsoRim 3D presenter raises a vertical 16-sided energy column
+    /// from the sky onto the impact plus a ground impact decal (furnace glow,
+    /// expanding rings, rotating spokes).
     /// </summary>
     internal sealed class OrbitalBeamLayer : IOverlayLayer
     {
         private const float HeatHazeSustain = 0.70f;
         private const float HeatHazeFlashBoost = 0.45f;
 
-        private readonly Dictionary<CompOrbitalBeam, OrbitalBeamInstance> beams =
-            new Dictionary<CompOrbitalBeam, OrbitalBeamInstance>();
+        private readonly Dictionary<CompOrbitalBeam, OrbitalBeamModel> beams =
+            new Dictionary<CompOrbitalBeam, OrbitalBeamModel>();
 
-        private readonly List<OrbitalBeamInstance> drawBeams = new List<OrbitalBeamInstance>();
+        private readonly List<OrbitalBeamModel> drawBeams = new List<OrbitalBeamModel>();
         private readonly List<CompOrbitalBeam> removeList = new List<CompOrbitalBeam>();
         private readonly List<HeatHazeHotspot> hotspotBuffer = new List<HeatHazeHotspot>();
 
         // Owned by the same map's OverlayMapComponent; may be null in tests.
         private readonly HeatHazeLayer? heatHaze;
 
-        private OrbitalBeamRenderer? beamRenderer;
+        private OrbitalBeamPresenter2D? presenter2D;
+        private IBeam3DPresenter? presenter3D;
+        private bool presenter3DFactoryTried;
+        private bool presenter3DFailed;
+        private bool presenter3DErrorLogged;
+        private bool loggedOrbital3D;
         private bool errorLogged;
 
         internal OrbitalBeamLayer(HeatHazeLayer? heatHaze)
@@ -78,7 +90,7 @@ namespace VisualTweaks
             float intensity = VisualTweaksSettings.orbitalBeamIntensity;
             float heatRadius = ResolveHeatRadius(comp.parent);
 
-            ComputeGeometry(w, out float quadW, out float pad);
+            OrbitalBeamMath.ComputeGeometry(w, out float quadW, out float pad);
 
             // Map-edge extension + fade: on space maps with no edge cover the
             // sky-side tail dissolves past the border instead of hard-cutting
@@ -99,14 +111,7 @@ namespace VisualTweaks
             // same convention as the Graser beam: along 0 at the entry end,
             // along drawLength at the impact end.
             float rotation = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
             Vector3 center = impact - dir * drawLength * 0.5f;
-            Vector3 position = new Vector3(
-                center.x,
-                OrbitalBeamRenderer.Altitude,
-                center.z);
-            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
 
             float halfLength = (drawLength + pad * 2f) * 0.5f;
             float halfWidth = quadW * 0.5f;
@@ -115,7 +120,7 @@ namespace VisualTweaks
             Color core = ResolveCoreColor(color);
             Color halo = ResolveHaloColor(core);
 
-            if (beams.TryGetValue(comp, out OrbitalBeamInstance beam))
+            if (beams.TryGetValue(comp, out OrbitalBeamModel? beam))
             {
                 beam.CenterX = center.x;
                 beam.CenterZ = center.z;
@@ -129,6 +134,9 @@ namespace VisualTweaks
                 beam.Width = w;
                 beam.QuadWidth = quadW;
                 beam.Pad = pad;
+                beam.RotationDeg = rotation;
+                beam.DirX = dir.x;
+                beam.DirZ = dir.z;
                 beam.AgeSec = ageSec;
                 beam.Alpha = alpha;
                 beam.Head = head;
@@ -143,12 +151,10 @@ namespace VisualTweaks
                 beam.HaloR = halo.r;
                 beam.HaloG = halo.g;
                 beam.HaloB = halo.b;
-                beam.Matrix = matrix;
-                beams[comp] = beam;
                 return;
             }
 
-            beams.Add(comp, new OrbitalBeamInstance
+            beams.Add(comp, new OrbitalBeamModel
             {
                 CenterX = center.x,
                 CenterZ = center.z,
@@ -162,6 +168,9 @@ namespace VisualTweaks
                 Width = w,
                 QuadWidth = quadW,
                 Pad = pad,
+                RotationDeg = rotation,
+                DirX = dir.x,
+                DirZ = dir.z,
                 AgeSec = ageSec,
                 Alpha = alpha,
                 Head = head,
@@ -176,7 +185,6 @@ namespace VisualTweaks
                 HaloR = halo.r,
                 HaloG = halo.g,
                 HaloB = halo.b,
-                Matrix = matrix,
             });
         }
 
@@ -192,27 +200,6 @@ namespace VisualTweaks
         private static float ResolveHeatRadius(ThingWithComps? parent)
         {
             return parent is PowerBeam ? PowerBeam.Radius : 0f;
-        }
-
-        /// <summary>
-        /// Auto-fit of the beam quad from the impact radii, identical to
-        /// orbGeometry() in Tools/OrbitalBeamPreview.html: the impact bloom's
-        /// tail, the spokes and the expanding rings bound the quad; too small a
-        /// quad hard-cuts the glow on its edge.
-        /// </summary>
-        private static void ComputeGeometry(float w, out float quadW, out float pad)
-        {
-            float haloW = Math.Max(w * 0.130f, 0.22f);
-            float iR = Math.Max(w * 0.30f, 0.65f);
-            float ringMax = Math.Max(w * 0.62f, 2.6f);
-            float spokeExt = iR * 2.5f;
-            float halfW = Math.Max(
-                Math.Max(haloW * 4.6f, iR * 2.6f),
-                Math.Max(spokeExt, ringMax * 1.05f)) + 0.15f;
-            pad = Math.Max(
-                Math.Max(iR * 2.4f, haloW * 3.5f),
-                ringMax * 0.85f) + 0.15f;
-            quadW = halfW * 2f;
         }
 
         /// <summary>
@@ -276,7 +263,7 @@ namespace VisualTweaks
             drawBeams.Clear();
             removeList.Clear();
 
-            foreach (KeyValuePair<CompOrbitalBeam, OrbitalBeamInstance> pair in beams)
+            foreach (KeyValuePair<CompOrbitalBeam, OrbitalBeamModel> pair in beams)
             {
                 CompOrbitalBeam comp = pair.Key;
                 ThingWithComps? parent = comp.parent;
@@ -311,14 +298,56 @@ namespace VisualTweaks
             // clear them through the paths below.
             PushHeatHazeHotspots();
 
-            if (beamRenderer == null)
+            // Presenter selection: IsoRim 3D presenter when available, otherwise
+            // the original 2D renderer. One failing frame degrades to 2D for the
+            // rest of the session instead of losing the effect.
+            IBeam3DPresenter? presenter = GetPresenter3D();
+            if (presenter != null)
             {
-                beamRenderer = new OrbitalBeamRenderer();
+                bool available;
+                try
+                {
+                    available = presenter.Available;
+                }
+                catch (Exception)
+                {
+                    available = false;
+                    DisablePresenter3D();
+                }
+
+                if (presenter != null && available)
+                {
+                    try
+                    {
+                        for (int i = 0; i < drawBeams.Count; i++)
+                        {
+                            presenter.DrawOrbital(map, in frame, drawBeams[i]);
+                        }
+
+                        VisualTweaksLog.TraceOnce(ref loggedOrbital3D, "Orbital beam 3D presenter drawing.");
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!presenter3DErrorLogged)
+                        {
+                            presenter3DErrorLogged = true;
+                            Log.Error("[Visual Tweaks] Orbital beam 3D presenter failed, falling back to 2D: " + ex);
+                        }
+
+                        DisablePresenter3D();
+                    }
+                }
+            }
+
+            if (presenter2D == null)
+            {
+                presenter2D = new OrbitalBeamPresenter2D();
             }
 
             try
             {
-                beamRenderer.Draw(frame.View, drawBeams);
+                presenter2D.Draw(frame.View, drawBeams);
             }
             catch (Exception ex)
             {
@@ -329,12 +358,57 @@ namespace VisualTweaks
                 }
 
                 OrbitalBeamBridge.DisableRuntime(ex.Message);
-                beamRenderer?.Dispose();
-                beamRenderer = null;
+                presenter2D?.Dispose();
+                presenter2D = null;
                 beams.Clear();
                 drawBeams.Clear();
                 ClearHeatHazeHotspots();
             }
+        }
+
+        private IBeam3DPresenter? GetPresenter3D()
+        {
+            if (presenter3DFailed)
+            {
+                return null;
+            }
+
+            if (!presenter3DFactoryTried)
+            {
+                presenter3DFactoryTried = true;
+                Func<IBeam3DPresenter?>? factory = Beam3DSeam.CreatePresenter;
+                if (factory == null)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    presenter3D = factory();
+                }
+                catch (Exception ex)
+                {
+                    presenter3DFailed = true;
+                    Log.Error("[Visual Tweaks] Orbital beam 3D presenter creation failed, keeping 2D: " + ex);
+                    return null;
+                }
+            }
+
+            return presenter3D;
+        }
+
+        private void DisablePresenter3D()
+        {
+            presenter3DFailed = true;
+            try
+            {
+                presenter3D?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Already in a failure path: disposing must not throw further.
+            }
+            presenter3D = null;
         }
 
         /// <summary>
@@ -367,7 +441,7 @@ namespace VisualTweaks
             hotspotBuffer.Clear();
             for (int i = 0; i < drawBeams.Count; i++)
             {
-                OrbitalBeamInstance beam = drawBeams[i];
+                OrbitalBeamModel beam = drawBeams[i];
                 float landed = beam.OrigLength > 1e-3f
                     ? Mathf.Clamp01(beam.Head / beam.OrigLength)
                     : 1f;
@@ -403,8 +477,9 @@ namespace VisualTweaks
 
         public void Dispose()
         {
-            beamRenderer?.Dispose();
-            beamRenderer = null;
+            presenter2D?.Dispose();
+            presenter2D = null;
+            DisablePresenter3D();
             beams.Clear();
             drawBeams.Clear();
             removeList.Clear();

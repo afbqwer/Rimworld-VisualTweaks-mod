@@ -10,6 +10,15 @@ using System;
 
 namespace VisualTweaks.Beam3D
 {
+    /// <summary>Driver-family codes stored in PulseBeamModel.Owner.</summary>
+    public static class BeamOwners
+    {
+        public const int Pulse = 0;
+        public const int Vge = 1;
+        public const int Vwel = 2;
+        public const int PulseCompat = 3;
+    }
+
     /// <summary>
     /// EffectModel for one pulse beam (Beam Repeater shot). Pure value snapshot of
     /// the driver state: every field is a float/int/bool so the whole model can
@@ -18,6 +27,8 @@ namespace VisualTweaks.Beam3D
     public sealed class PulseBeamModel
     {
         // ---- driver / clock -------------------------------------------------
+        /// <summary>Which driver family produced this entry (BeamOwners constant).</summary>
+        public int Owner;
         public int StartTick;
         public float StartRealtime;
         public bool UseTicks;
@@ -313,8 +324,48 @@ namespace VisualTweaks.Beam3D
             float sz = model.CenterZ - model.DirZ * half;
             float ex = model.CenterX + model.DirX * half;
             float ez = model.CenterZ + model.DirZ * half;
-            float sy = model.MuzzleHeight;
-            float ey = model.ImpactHeight;
+            return BuildRibbonBetween(
+                sx,
+                model.MuzzleHeight,
+                sz,
+                ex,
+                model.ImpactHeight,
+                ez,
+                quadW,
+                pad,
+                camForwardX,
+                camForwardY,
+                camForwardZ,
+                squash,
+                out ribbon);
+        }
+
+        /// <summary>
+        /// Builds a camera-facing 3D ribbon between two arbitrary TRUE-space
+        /// endpoints (muzzle and impact/head), sharing the exact matrix
+        /// construction of the pulse beam so every beam family that draws a 3D
+        /// ribbon (pulse variants and the Graser sweep) uses one math path.
+        /// </summary>
+        public static bool BuildRibbonBetween(
+            float sx,
+            float sy,
+            float sz,
+            float ex,
+            float ey,
+            float ez,
+            float quadW,
+            float pad,
+            float camForwardX,
+            float camForwardY,
+            float camForwardZ,
+            float squash,
+            out BeamRibbon ribbon)
+        {
+            ribbon = default;
+            if (!(quadW > 1e-4f) || !(squash > 1e-6f))
+            {
+                return false;
+            }
 
             float ax = ex - sx;
             float ay = ey - sy;

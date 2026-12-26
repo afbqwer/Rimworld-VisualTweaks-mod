@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Beam3D;
 using IsoRimApi = global::IsoRim.Api;
 
 namespace VisualTweaks.IsoRim3D
@@ -10,10 +11,12 @@ namespace VisualTweaks.IsoRim3D
     /// when IsoRim (Peren.IsoRim17) is active (LoadFolders.xml), so the base
     /// assembly never references IsoRim.dll directly.
     ///
-    /// M1 scope: the pulse beam (Beam Repeater, Mote_BeamRepeaterLaser) gets a
-    /// 3D presenter. Registration is a delegate handshake on PulseBeam3D:
-    /// without IsoRim, or after a failed version check, nothing is injected and
-    /// the base keeps its original 2D path.
+    /// M2 scope: the whole beam family (pulse / pulse-compat / VGE / VWEL through
+    /// DrawPulse, the Graser sweep and VGE sustained anticraft beam through
+    /// DrawGraser, orbital strikes through DrawOrbital) shares one 3D presenter
+    /// and one registration seam (<see cref="Beam3DSeam"/>): without IsoRim, or after
+    /// a failed version check, nothing is injected and the base keeps its
+    /// original 2D paths.
     /// </summary>
     [StaticConstructorOnStartup]
     internal static class IsoRim3DBootstrap
@@ -23,7 +26,7 @@ namespace VisualTweaks.IsoRim3D
         /// (Api.Version 82 while building). The fields used are all older than
         /// v20: ViewReady / ViewPitch / ViewYaw (v1), HeightSquash (v1),
         /// DrawnMatrix (v20), MuzzleHeight (v1). If IsoRim's API reports less,
-        /// the 3D presenter is not registered and the 2D path stays active.
+        /// the 3D presenter is not registered and the 2D paths stay active.
         /// </summary>
         internal const int MinApiVersion = 20;
 
@@ -36,29 +39,29 @@ namespace VisualTweaks.IsoRim3D
                 {
                     Log.Warning("[Visual Tweaks] IsoRim API version " + version
                         + " is older than the required " + MinApiVersion
-                        + "; pulse beam 3D presenter disabled, keeping 2D.");
+                        + "; beam 3D presenters disabled, keeping 2D.");
                     return;
                 }
 
-                PulseBeam3D.CreatePresenter = CreatePresenter;
-                PulseBeam3D.ResolveMuzzleHeight = ResolveMuzzleHeight;
+                Beam3DSeam.CreatePresenter = CreatePresenter;
+                Beam3DSeam.ResolveMuzzleHeight = ResolveMuzzleHeight;
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
-                    + ", pulse beam 3D presenter registered).");
+                    + ", beam family 3D presenter registered: pulse / graser / orbital).");
             }
             catch (Exception ex)
             {
                 // A failure here must leave the base mod working: no presenter
-                // registered means the original 2D path is used untouched.
+                // registered means the original 2D paths are used untouched.
                 Log.Error("[Visual Tweaks] IsoRim compatibility initialization failed: " + ex);
-                PulseBeam3D.CreatePresenter = null;
-                PulseBeam3D.ResolveMuzzleHeight = null;
+                Beam3DSeam.CreatePresenter = null;
+                Beam3DSeam.ResolveMuzzleHeight = null;
             }
         }
 
-        private static IPulseBeamPresenter3D CreatePresenter()
+        private static IBeam3DPresenter? CreatePresenter()
         {
-            return new PulseBeamPresenter3D();
+            return new BeamPresenter3D();
         }
 
         /// <summary>
@@ -70,13 +73,13 @@ namespace VisualTweaks.IsoRim3D
         {
             if (launcher == null)
             {
-                return PulseBeam3D.DefaultMuzzleHeight;
+                return Beam3DSeam.DefaultMuzzleHeight;
             }
 
             float height = IsoRimApi.MuzzleHeight(launcher);
             if (!(height > 0.05f) || float.IsNaN(height) || float.IsInfinity(height))
             {
-                return PulseBeam3D.DefaultMuzzleHeight;
+                return Beam3DSeam.DefaultMuzzleHeight;
             }
 
             return Mathf.Clamp(height, 0.25f, 3f);

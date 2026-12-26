@@ -82,7 +82,10 @@ namespace VisualTweaks
                 DirX = model.DirX,
                 DirZ = model.DirZ,
                 Matrix = matrix,
-                Source = BeamSource.Pulse,
+                // Owner codes match the BeamSource enum order (Pulse=0, Vge=1,
+                // Vwel=2, PulseCompat=3), so every source routed through the
+                // unified model keeps its original switch gating / semantics.
+                Source = (BeamSource)model.Owner,
                 WidthScale = model.WidthScale,
                 TimeScale = model.TimeScale,
                 Alpha = model.Alpha,

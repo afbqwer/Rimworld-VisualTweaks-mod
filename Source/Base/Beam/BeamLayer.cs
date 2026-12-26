@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
@@ -34,36 +34,24 @@ namespace VisualTweaks
         // impact point when the pulse beam's "heat mark" option is on.
         private readonly HeatMarkLayer heatMarks;
 
-        // Keyed by the driving Mote so every frame updates the same entry. Entries
-        // deliberately outlive the visual while the Mote lives (an expired beam
-        // must not be registered again by the next DrawMote call) and survive the
-        // Mote for the rest of the configured life, holding the last transform.
-        // Keyed by the driving Thing so the VEF laser graphic (a Thing, not a
-        // Mote) can share the layer with the vanilla beam Motes. Every frame
-        // updates the same entry; an expired visual keeps its entry while the
-        // driver is alive so it is never registered twice.
-        private readonly Dictionary<Thing, BeamInstance> beams =
-            new Dictionary<Thing, BeamInstance>();
-
-        // M1: pulse beam driver output. One EffectModel per tracked
-        // Mote_BeamRepeaterLaser; the model is pure data and is drawn either by
-        // the 2D presenter (default / no IsoRim) or the IsoRim 3D presenter.
+        // M1/M2: every pulse-family beam driver outputs one pure PulseBeamModel
+        // per tracked driving Thing (pulse, pulse-compat XML beams, VGE pulse
+        // beams, VWEL/VEF lasers). Owner tags which switch gates the entry; the
+        // model is drawn either by the 2D presenter (default / no IsoRim) or
+        // the unified IsoRim 3D presenter.
         private readonly Dictionary<Thing, PulseBeamModel> pulseBeams =
             new Dictionary<Thing, PulseBeamModel>();
 
         private readonly List<PulseBeamModel> pulseDrawList = new List<PulseBeamModel>();
 
-        // Reused every frame: entries to draw and expired keys to drop.
-        private readonly List<BeamInstance> drawList = new List<BeamInstance>();
-        private readonly List<Thing> removeList = new List<Thing>();
+        // Reused every frame: expired keys to drop.
         private readonly List<Thing> pulseRemoveList = new List<Thing>();
 
-        private BeamRenderer? renderer;
         private PulseBeamPresenter2D? pulsePresenter2D;
-        private IPulseBeamPresenter3D? pulsePresenter3D;
-        private bool pulse3DFactoryTried;
-        private bool pulse3DFailed;
-        private bool pulse3DErrorLogged;
+        private IBeam3DPresenter? presenter3D;
+        private bool presenter3DFactoryTried;
+        private bool presenter3DFailed;
+        private bool presenter3DErrorLogged;
         private bool loggedPulseCapture;
         private bool loggedPulse3D;
         private bool errorLogged;
@@ -216,6 +204,7 @@ namespace VisualTweaks
             // unchanged: the same per-shot seed draw order, lifetime, clock and marks.
             PulseBeamModel created = new PulseBeamModel
             {
+                Owner = BeamOwners.Pulse,
                 CenterX = center.x,
                 CenterZ = center.z,
                 RotationDeg = rotation,
@@ -235,7 +224,7 @@ namespace VisualTweaks
                 UseTicks = useTicks,
             };
             BeamRibbonMath.ApplyGeometry(created, look);
-            PulseBeam3D.FillHeights(
+            Beam3DSeam.FillPulseHeights(
                 created,
                 mote is MoteDualAttached dual && dual.link1.Linked
                     ? dual.link1.Target.Thing
@@ -244,7 +233,7 @@ namespace VisualTweaks
 
             VisualTweaksLog.TraceOnce(
                 ref loggedPulseCapture,
-                PulseBeam3D.Registered
+                Beam3DSeam.Registered
                     ? "Pulse beam capture point fired (Mote.DrawMote) - 3D presenter registered."
                     : "Pulse beam capture point fired (Mote.DrawMote) - 2D presenter.");
         }
@@ -302,38 +291,16 @@ namespace VisualTweaks
             }
 
             float widthScale = profile.WidthScale;
-
-            // Same lateral scaling as TrackVge: the def's width multiplies every
-            // visible radius AND the auto-fitted quad, not just the shader's
-            // widthScale, so wider native beams are not clipped.
-            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
-            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
-            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
-            float arc = BeamRenderer.ArcSize * widthScale;
-            ComputeGeometry(
-                haloW,
-                BeamRenderer.FlareWidth,
-                muzzle,
-                impact,
-                arc,
-                out float quadW,
-                out float pad);
+            PulseBeamLook look = PulseBeamLooks.Read();
 
             // The Mote's already-resolved transform: midpoint, rotation with
             // local +Z toward the target, and true length in ExactScale.z.
-            Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
             Vector3 forward = rotationQuat * Vector3.forward;
             float dirX = forward.x;
             float dirZ = forward.z;
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
 
-            float halfLength = (length + pad * 2f) * 0.5f;
-            float halfWidth = quadW * 0.5f;
-            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
-
-            if (beams.TryGetValue(mote, out BeamInstance existing))
+            if (pulseBeams.TryGetValue(mote, out PulseBeamModel? existing))
             {
                 // The def clock's fade envelope can change even when the
                 // transform is frozen; always carry the live alpha.
@@ -342,17 +309,15 @@ namespace VisualTweaks
                 {
                     existing.CenterX = center.x;
                     existing.CenterZ = center.z;
-                    existing.Radius = radius;
+                    existing.RotationDeg = rotation;
                     existing.Length = length;
-                    existing.QuadWidth = quadW;
-                    existing.Pad = pad;
                     existing.Intensity = VisualTweaksSettings.beamIntensity
                         * profile.IntensityScale;
                     existing.DirX = dirX;
                     existing.DirZ = dirZ;
-                    existing.Matrix = matrix;
+                    existing.WidthScale = widthScale;
+                    BeamRibbonMath.ApplyGeometry(existing, look);
                 }
-                beams[mote] = existing;
                 return;
             }
 
@@ -392,22 +357,19 @@ namespace VisualTweaks
                 ? realtime - ageSecs
                 : realtime;
 
-            beams.Add(mote, new BeamInstance
+            PulseBeamModel created = new PulseBeamModel
             {
+                Owner = BeamOwners.PulseCompat,
                 CenterX = center.x,
                 CenterZ = center.z,
-                Radius = radius,
+                RotationDeg = rotation,
                 Length = length,
-                QuadWidth = quadW,
-                Pad = pad,
+                DirX = dirX,
+                DirZ = dirZ,
                 Life = life,
                 InvLife = 1f / life,
                 Intensity = VisualTweaksSettings.beamIntensity * profile.IntensityScale,
                 Seed = Rand.Value,
-                DirX = dirX,
-                DirZ = dirZ,
-                Matrix = matrix,
-                Source = BeamSource.PulseCompat,
                 WidthScale = widthScale,
                 Alpha = useDefClock ? Mathf.Clamp01(alpha) : 1f,
                 // Def-clock beams hold their body and let Mote.Alpha supply the
@@ -424,7 +386,14 @@ namespace VisualTweaks
                 StartTick = startTick,
                 StartRealtime = startRealtime,
                 UseTicks = useTicks,
-            });
+            };
+            BeamRibbonMath.ApplyGeometry(created, look);
+            Beam3DSeam.FillPulseHeights(
+                created,
+                mote is MoteDualAttached dual && dual.link1.Linked
+                    ? dual.link1.Target.Thing
+                    : null);
+            pulseBeams.Add(mote, created);
         }
 
         /// <summary>
@@ -498,17 +467,14 @@ namespace VisualTweaks
             float dirX = dx / length;
             float dirZ = dz / length;
 
-            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
-            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
-            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
-            float arc = BeamRenderer.ArcSize * widthScale;
-            ComputeGeometry(
-                haloW,
-                BeamRenderer.FlareWidth,
-                muzzle,
-                impact,
-                arc,
-                out float quadW,
+            PulseBeamLook look = PulseBeamLooks.Read();
+            BeamRibbonMath.ComputeGeometry(
+                look.HaloWidth * widthScale,
+                look.FlareWidth,
+                look.MuzzleSize * widthScale,
+                look.ImpactSize * widthScale,
+                look.ArcSize * widthScale,
+                out _,
                 out float pad);
 
             // A virtual map-edge endpoint is extended past the map border and
@@ -537,21 +503,11 @@ namespace VisualTweaks
             float centerZ = (start.z + endZ) * 0.5f + dirZ * (extendEnd - extendStart) * 0.5f;
             float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
 
-            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
-            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
-
-            float halfLength = (drawLength + pad * 2f) * 0.5f;
-            float halfWidth = quadW * 0.5f;
-            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
-
-            if (beams.TryGetValue(mote, out BeamInstance existing))
+            if (pulseBeams.TryGetValue(mote, out PulseBeamModel? existing))
             {
                 // VGE links are static, so only the fade envelope needs to follow
                 // the Mote every frame.
                 existing.Alpha = alpha;
-                beams[mote] = existing;
                 return;
             }
 
@@ -588,22 +544,19 @@ namespace VisualTweaks
             int startTick = nowTick - Mathf.RoundToInt(ageSecs * 60f);
             float startRealtime = realtime - ageSecs;
 
-            beams.Add(mote, new BeamInstance
+            PulseBeamModel created = new PulseBeamModel
             {
+                Owner = BeamOwners.Vge,
                 CenterX = centerX,
                 CenterZ = centerZ,
-                Radius = radius,
+                RotationDeg = rotation,
                 Length = drawLength,
-                QuadWidth = quadW,
-                Pad = pad,
+                DirX = dirX,
+                DirZ = dirZ,
                 Life = life,
                 InvLife = 1f / life,
                 Intensity = VisualTweaksSettings.beamIntensity * intensityScale,
                 Seed = Rand.Value,
-                DirX = dirX,
-                DirZ = dirZ,
-                Matrix = matrix,
-                Source = BeamSource.Vge,
                 WidthScale = widthScale,
                 Alpha = alpha,
                 Sustain = sustained ? 1f : 0f,
@@ -612,7 +565,14 @@ namespace VisualTweaks
                 StartTick = startTick,
                 StartRealtime = startRealtime,
                 UseTicks = useTicks,
-            });
+            };
+            BeamRibbonMath.ApplyGeometry(created, look);
+            Beam3DSeam.FillPulseHeights(
+                created,
+                mote is MoteDualAttached dual && dual.link1.Linked
+                    ? dual.link1.Target.Thing
+                    : null);
+            pulseBeams.Add(mote, created);
         }
 
         /// <summary>
@@ -664,37 +624,13 @@ namespace VisualTweaks
             float centerZ = (start.z + end.z) * 0.5f;
             float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
 
-            // Same lateral scaling as TrackVge: the def's beamWidth multiplies
-            // every visible radius AND the auto-fitted quad, not just the
-            // shader's widthScale, so wide native beams are not clipped.
-            float haloW = VisualTweaksSettings.beamHaloWidth * widthScale;
-            float muzzle = VisualTweaksSettings.beamMuzzleSize * widthScale;
-            float impact = VisualTweaksSettings.beamImpactSize * widthScale;
-            float arc = BeamRenderer.ArcSize * widthScale;
-            ComputeGeometry(
-                haloW,
-                BeamRenderer.FlareWidth,
-                muzzle,
-                impact,
-                arc,
-                out float quadW,
-                out float pad);
+            PulseBeamLook look = PulseBeamLooks.Read();
 
-            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
-            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
-
-            float halfLength = (length + pad * 2f) * 0.5f;
-            float halfWidth = quadW * 0.5f;
-            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
-
-            if (beams.TryGetValue(graphic, out BeamInstance existing))
+            if (pulseBeams.TryGetValue(graphic, out PulseBeamModel? existing))
             {
                 // Endpoints are resolved once for the short flash; only the
                 // VEF envelope changes frame to frame.
                 existing.Alpha = alpha;
-                beams[graphic] = existing;
                 return;
             }
 
@@ -717,24 +653,21 @@ namespace VisualTweaks
                 }
             }
 
-            beams.Add(graphic, new BeamInstance
+            PulseBeamModel created = new PulseBeamModel
             {
+                Owner = BeamOwners.Vwel,
                 CenterX = centerX,
                 CenterZ = centerZ,
-                Radius = radius,
+                RotationDeg = rotation,
                 Length = length,
-                QuadWidth = quadW,
-                Pad = pad,
+                DirX = dirX,
+                DirZ = dirZ,
                 Life = life,
                 InvLife = 1f / life,
                 // Additive glow overreads a VEF laser; dim just this source.
                 Intensity = VisualTweaksSettings.beamIntensity
                             * VwelBeamBridge.VisualIntensityFactor,
                 Seed = Rand.Value,
-                DirX = dirX,
-                DirZ = dirZ,
-                Matrix = matrix,
-                Source = BeamSource.Vwel,
                 WidthScale = widthScale,
                 Alpha = alpha,
                 Sustain = 1f,
@@ -754,7 +687,10 @@ namespace VisualTweaks
                             - Mathf.RoundToInt(ageSeconds * 60f),
                 StartRealtime = Time.realtimeSinceStartup - ageSeconds,
                 UseTicks = Find.TickManager != null,
-            });
+            };
+            BeamRibbonMath.ApplyGeometry(created, look);
+            Beam3DSeam.FillPulseHeights(created, null);
+            pulseBeams.Add(graphic, created);
         }
 
         /// <summary>
@@ -793,7 +729,7 @@ namespace VisualTweaks
             quadW = halfW * 2f;
         }
 
-        public void Draw(Map map, in OverlayFrame frame)
+public void Draw(Map map, in OverlayFrame frame)
         {
             bool pulseActive = BeamBridge.Active;
             bool pulseCompatActive = PulseBeamBridge.Active;
@@ -801,13 +737,9 @@ namespace VisualTweaks
             bool vwelActive = VwelBeamBridge.Active;
             if (!pulseActive && !pulseCompatActive && !vgeActive && !vwelActive)
             {
-                // Every source switched off: drop everything
-                // so no stale beam reappears when one is switched back on. The
-                // driving Things are drawing vanilla again.
-                if (beams.Count > 0)
-                {
-                    beams.Clear();
-                }
+                // Every source switched off: drop everything so no stale beam
+                // reappears when one is switched back on. The driving Things
+                // are drawing vanilla again.
                 if (pulseBeams.Count > 0)
                 {
                     pulseBeams.Clear();
@@ -815,169 +747,11 @@ namespace VisualTweaks
                 return;
             }
 
-            // M1: the pulse beam runs through its EffectModel + presenter pair.
-            // Its 2D presenter is pixel-identical to the original shared renderer.
-            if (pulseActive && pulseBeams.Count > 0)
-            {
-                DrawPulseBeams(map, in frame, pulseCompatActive, vgeActive, vwelActive);
-            }
-            else if (!pulseActive && pulseBeams.Count > 0)
-            {
-                // Pulse switched off while other sources stay on: drop the pulse
-                // entries so their Motes fall back to native drawing.
-                pulseBeams.Clear();
-            }
-
-            if (beams.Count == 0)
+            if (pulseBeams.Count == 0)
             {
                 return;
             }
 
-            drawList.Clear();
-            removeList.Clear();
-
-            foreach (KeyValuePair<Thing, BeamInstance> pair in beams)
-            {
-                Thing mote = pair.Key;
-                BeamInstance beam = pair.Value;
-                bool sourceActive = beam.Source switch
-                {
-                    BeamSource.Vge => vgeActive,
-                    BeamSource.Vwel => vwelActive,
-                    BeamSource.PulseCompat => pulseCompatActive,
-                    _ => pulseActive
-                };
-                if (!sourceActive)
-                {
-                    // This source was switched off while the other stays on. Drop
-                    // the entry so the Mote falls back to native drawing.
-                    removeList.Add(mote);
-                    continue;
-                }
-
-                float age = beam.AgeSeconds(frame.Tick);
-                if (age >= beam.Life)
-                {
-                    // Expired. Keep the entry while the driving Mote is alive so
-                    // its next DrawMote call does not start a fresh beam; drop it
-                    // once the Mote is gone and the visual has finished.
-                    if (mote.Destroyed || !mote.Spawned)
-                    {
-                        removeList.Add(mote);
-                    }
-                    continue;
-                }
-
-                drawList.Add(beam);
-            }
-
-            for (int i = 0; i < removeList.Count; i++)
-            {
-                beams.Remove(removeList[i]);
-            }
-
-            if (beams.Count == 0)
-            {
-                // Drop the high-water bucket capacity after a spike so an
-                // exceptional burst does not pin memory for the session.
-                beams.TrimExcess();
-                return;
-            }
-
-            if (drawList.Count == 0)
-            {
-                return;
-            }
-
-            if (renderer == null)
-            {
-                renderer = new BeamRenderer();
-            }
-
-            try
-            {
-                renderer.Draw(frame.View, drawList, frame.Tick);
-            }
-            catch (Exception ex)
-            {
-                // A persistent draw failure must not spam the log or leave a broken
-                // renderer alive. Disable the active sources for this session instead.
-                if (!errorLogged)
-                {
-                    errorLogged = true;
-                    Log.Error("[Visual Tweaks] Beam draw failed: " + ex);
-                }
-
-                if (pulseActive)
-                {
-                    BeamBridge.DisableRuntime(ex.Message);
-                }
-                if (pulseCompatActive)
-                {
-                    PulseBeamBridge.DisableRuntime(ex.Message);
-                }
-                if (vgeActive)
-                {
-                    VgeBeamBridge.DisableRuntime(ex.Message);
-                }
-                if (vwelActive)
-                {
-                    VwelBeamBridge.DisableRuntime(ex.Message);
-                }
-                renderer?.Dispose();
-                renderer = null;
-                beams.Clear();
-            }
-        }
-
-        /// <summary>The layer owns expiry; expired entries stay while their Mote lives.</summary>
-        private static bool PulseOutsideView(CellRect view, PulseBeamModel beam)
-        {
-            float radius = beam.Radius;
-            return beam.CenterX + radius < view.minX
-                || beam.CenterX - radius > view.maxX
-                || beam.CenterZ + radius < view.minZ
-                || beam.CenterZ - radius > view.maxZ;
-        }
-
-        private IPulseBeamPresenter3D? GetPulsePresenter3D()
-        {
-            if (pulse3DFailed)
-            {
-                return null;
-            }
-
-            if (!pulse3DFactoryTried)
-            {
-                pulse3DFactoryTried = true;
-                Func<IPulseBeamPresenter3D?>? factory = PulseBeam3D.CreatePresenter;
-                if (factory == null)
-                {
-                    return null;
-                }
-
-                try
-                {
-                    pulsePresenter3D = factory();
-                }
-                catch (Exception ex)
-                {
-                    pulse3DFailed = true;
-                    Log.Error("[Visual Tweaks] Pulse beam 3D presenter creation failed, keeping 2D: " + ex);
-                    return null;
-                }
-            }
-
-            return pulsePresenter3D;
-        }
-
-        private void DrawPulseBeams(
-            Map map,
-            in OverlayFrame frame,
-            bool pulseCompatActive,
-            bool vgeActive,
-            bool vwelActive)
-        {
             pulseDrawList.Clear();
             pulseRemoveList.Clear();
 
@@ -986,17 +760,32 @@ namespace VisualTweaks
 
             foreach (KeyValuePair<Thing, PulseBeamModel> pair in pulseBeams)
             {
-                Thing mote = pair.Key;
+                Thing driver = pair.Key;
                 PulseBeamModel beam = pair.Value;
+                bool sourceActive = beam.Owner switch
+                {
+                    BeamOwners.Vge => vgeActive,
+                    BeamOwners.Vwel => vwelActive,
+                    BeamOwners.PulseCompat => pulseCompatActive,
+                    _ => pulseActive
+                };
+                if (!sourceActive)
+                {
+                    // This source was switched off while the others stay on. Drop
+                    // the entry so the driving Thing falls back to native drawing.
+                    pulseRemoveList.Add(driver);
+                    continue;
+                }
+
                 float age = beam.AgeSeconds(nowTick, realtimeNow);
                 if (age >= beam.Life)
                 {
-                    // Expired. Keep the entry while the driving Mote is alive so
+                    // Expired. Keep the entry while the driving Thing is alive so
                     // its next DrawMote call does not start a fresh beam; drop it
-                    // once the Mote is gone and the visual has finished.
-                    if (mote.Destroyed || !mote.Spawned)
+                    // once it is gone and the visual has finished.
+                    if (driver.Destroyed || !driver.Spawned)
                     {
-                        pulseRemoveList.Add(mote);
+                        pulseRemoveList.Add(driver);
                     }
                     continue;
                 }
@@ -1017,6 +806,8 @@ namespace VisualTweaks
 
             if (pulseBeams.Count == 0)
             {
+                // Drop the high-water bucket capacity after a spike so an
+                // exceptional burst does not pin memory for the session.
                 pulseBeams.TrimExcess();
             }
 
@@ -1029,41 +820,41 @@ namespace VisualTweaks
             // assembly registered one and its 3D view is actually drawing;
             // otherwise the original 2D presenter. One failing frame degrades to
             // 2D for the rest of the session instead of losing the effect.
-            IPulseBeamPresenter3D? presenter3D = GetPulsePresenter3D();
-            if (presenter3D != null)
+            IBeam3DPresenter? presenter = GetPresenter3D();
+            if (presenter != null)
             {
                 bool available;
                 try
                 {
-                    available = presenter3D.Available;
+                    available = presenter.Available;
                 }
                 catch (Exception)
                 {
                     available = false;
-                    DisablePulse3D();
+                    DisablePresenter3D();
                 }
 
-                if (presenter3D != null && available)
+                if (presenter != null && available)
                 {
                     try
                     {
                         for (int i = 0; i < pulseDrawList.Count; i++)
                         {
-                            presenter3D.Draw(map, in frame, pulseDrawList[i]);
+                            presenter.DrawPulse(map, in frame, pulseDrawList[i]);
                         }
 
-                        VisualTweaksLog.TraceOnce(ref loggedPulse3D, "Pulse beam 3D presenter drawing.");
+                        VisualTweaksLog.TraceOnce(ref loggedPulse3D, "Pulse-family beam 3D presenter drawing.");
                         return;
                     }
                     catch (Exception ex)
                     {
-                        if (!pulse3DErrorLogged)
+                        if (!presenter3DErrorLogged)
                         {
-                            pulse3DErrorLogged = true;
-                            Log.Error("[Visual Tweaks] Pulse beam 3D presenter failed, falling back to 2D: " + ex);
+                            presenter3DErrorLogged = true;
+                            Log.Error("[Visual Tweaks] Beam 3D presenter failed, falling back to 2D: " + ex);
                         }
 
-                        DisablePulse3D();
+                        DisablePresenter3D();
                     }
                 }
             }
@@ -1079,22 +870,63 @@ namespace VisualTweaks
             }
             catch (Exception ex)
             {
-                HandleDrawFailure(ex, pulseActive: true, pulseCompatActive, vgeActive, vwelActive);
+                HandleDrawFailure(ex, pulseActive, pulseCompatActive, vgeActive, vwelActive);
             }
         }
 
-        private void DisablePulse3D()
+        /// <summary>The layer owns expiry; expired entries stay while their driver lives.</summary>
+        private static bool PulseOutsideView(CellRect view, PulseBeamModel beam)
         {
-            pulse3DFailed = true;
+            float radius = beam.Radius;
+            return beam.CenterX + radius < view.minX
+                || beam.CenterX - radius > view.maxX
+                || beam.CenterZ + radius < view.minZ
+                || beam.CenterZ - radius > view.maxZ;
+        }
+
+        private IBeam3DPresenter? GetPresenter3D()
+        {
+            if (presenter3DFailed)
+            {
+                return null;
+            }
+
+            if (!presenter3DFactoryTried)
+            {
+                presenter3DFactoryTried = true;
+                Func<IBeam3DPresenter?>? factory = Beam3DSeam.CreatePresenter;
+                if (factory == null)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    presenter3D = factory();
+                }
+                catch (Exception ex)
+                {
+                    presenter3DFailed = true;
+                    Log.Error("[Visual Tweaks] Beam 3D presenter creation failed, keeping 2D: " + ex);
+                    return null;
+                }
+            }
+
+            return presenter3D;
+        }
+
+        private void DisablePresenter3D()
+        {
+            presenter3DFailed = true;
             try
             {
-                pulsePresenter3D?.Dispose();
+                presenter3D?.Dispose();
             }
             catch (Exception)
             {
                 // Already in a failure path: disposing must not throw further.
             }
-            pulsePresenter3D = null;
+            presenter3D = null;
         }
 
         private void HandleDrawFailure(
@@ -1128,27 +960,19 @@ namespace VisualTweaks
             {
                 VwelBeamBridge.DisableRuntime(ex.Message);
             }
-            renderer?.Dispose();
-            renderer = null;
             pulsePresenter2D?.Dispose();
             pulsePresenter2D = null;
-            beams.Clear();
             pulseBeams.Clear();
             pulseDrawList.Clear();
         }
 
         public void Dispose()
         {
-            renderer?.Dispose();
-            renderer = null;
             pulsePresenter2D?.Dispose();
             pulsePresenter2D = null;
-            DisablePulse3D();
-            beams.Clear();
+            DisablePresenter3D();
             pulseBeams.Clear();
             pulseDrawList.Clear();
-            drawList.Clear();
-            removeList.Clear();
             pulseRemoveList.Clear();
             errorLogged = false;
         }

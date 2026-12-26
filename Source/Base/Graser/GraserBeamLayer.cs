@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Beam3D;
 
 namespace VisualTweaks
 {
@@ -34,6 +35,11 @@ namespace VisualTweaks
     /// Alpha Mechs' graser cannon is rendered by Track too: wider lateral scale,
     /// red core hue sampled from its beam sprite, and a per-instance cloud flag
     /// that enables the secondary-noise white mist layer in the shader.
+    ///
+    /// M2: the driver outputs a pure <see cref="GraserBeamModel"/> per tracked
+    /// Mote; the 2D presenter (no IsoRim / 3D off) rebuilds the exact original
+    /// quad and the IsoRim 3D presenter draws a volumetric ribbon plus a
+    /// camera-facing welding-arc billboard from the same snapshot.
     /// </summary>
     internal sealed class GraserBeamLayer : IOverlayLayer
     {
@@ -57,14 +63,19 @@ namespace VisualTweaks
 
         private readonly HeatMarkLayer heatMarks;
 
-        private readonly Dictionary<Mote, GraserBeamInstance> beams =
-            new Dictionary<Mote, GraserBeamInstance>();
+        private readonly Dictionary<Mote, GraserBeamModel> beams =
+            new Dictionary<Mote, GraserBeamModel>();
 
         // Reused every frame.
-        private readonly List<GraserBeamInstance> drawBeams = new List<GraserBeamInstance>();
+        private readonly List<GraserBeamModel> drawBeams = new List<GraserBeamModel>();
         private readonly List<Mote> removeList = new List<Mote>();
 
-        private GraserBeamRenderer? beamRenderer;
+        private GraserBeamPresenter2D? presenter2D;
+        private IBeam3DPresenter? presenter3D;
+        private bool presenter3DFactoryTried;
+        private bool presenter3DFailed;
+        private bool presenter3DErrorLogged;
+        private bool loggedGraser3D;
         private bool errorLogged;
 
         internal GraserBeamLayer(HeatMarkLayer heatMarks)
@@ -98,30 +109,12 @@ namespace VisualTweaks
 
             float ws = widthScale > 0f ? widthScale : 1f;
             float iscale = intensityScale > 0f ? intensityScale : 1f;
+            GraserBeamLook look = GraserBeamLooks.Read();
 
-            // Scale every lateral dimension by the def's width factor so a
-            // third-party wide graser (VFES's 2-cell beam) matches its native
-            // footprint, exactly like TrackVge does for the VGE beams.
-            ComputeGeometry(
-                VisualTweaksSettings.graserHaloWidth * ws,
-                GraserBeamRenderer.FlareWidth,
-                VisualTweaksSettings.graserMuzzleSize * ws,
-                VisualTweaksSettings.graserImpactSize * ws,
-                VisualTweaksSettings.graserArcSize * ws,
-                out float quadW,
-                out float pad);
-
-            Vector3 position = new Vector3(center.x, GraserBeamRenderer.Altitude, center.z);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
             Vector3 forward = rotationQuat * Vector3.forward;
             float dirX = forward.x;
             float dirZ = forward.z;
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
-
-            float halfLength = (length + pad * 2f) * 0.5f;
-            float halfWidth = quadW * 0.5f;
-            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
 
             // Sweep head = the second attach link, half a beam length ahead of
             // the exact midpoint along local +Z.
@@ -135,7 +128,7 @@ namespace VisualTweaks
             int nowTick = tickManager?.TicksGame ?? 0;
             float realtime = Time.realtimeSinceStartup;
 
-            if (beams.TryGetValue(mote, out GraserBeamInstance beam))
+            if (beams.TryGetValue(mote, out GraserBeamModel? beam))
             {
                 if (alpha > 0f && GraserBeamBridge.HeatActive)
                 {
@@ -153,10 +146,8 @@ namespace VisualTweaks
 
                 beam.CenterX = center.x;
                 beam.CenterZ = center.z;
-                beam.Radius = radius;
+                beam.RotationDeg = rotation;
                 beam.Length = length;
-                beam.QuadWidth = quadW;
-                beam.Pad = pad;
                 beam.AgeSecs = ageSecs;
                 beam.Alpha = alpha;
                 beam.Intensity = VisualTweaksSettings.graserIntensity * iscale;
@@ -167,8 +158,7 @@ namespace VisualTweaks
                 beam.CoreB = core.b;
                 beam.WidthScale = ws;
                 beam.Cloud = cloudAmount;
-                beam.Matrix = matrix;
-                beams[mote] = beam;
+                GraserBeamMath.ApplyGeometry(beam, look);
                 return;
             }
 
@@ -180,14 +170,12 @@ namespace VisualTweaks
             // line of marks across the beam width before the sweep begins —
             // very visible on VFES's 8-wide beam. HeatPrimed=false makes the
             // first DepositHeat resync the baseline to the real head instead.
-            beams.Add(mote, new GraserBeamInstance
+            GraserBeamModel created = new GraserBeamModel
             {
                 CenterX = center.x,
                 CenterZ = center.z,
-                Radius = radius,
+                RotationDeg = rotation,
                 Length = length,
-                QuadWidth = quadW,
-                Pad = pad,
                 AgeSecs = ageSecs,
                 Alpha = alpha,
                 Intensity = VisualTweaksSettings.graserIntensity * iscale,
@@ -202,11 +190,17 @@ namespace VisualTweaks
                 IsVge = false,
                 StartEdgeFade = 0f,
                 EndEdgeFade = 0f,
-                Matrix = matrix,
                 MarkX = headX,
                 MarkZ = headZ,
                 HeatPrimed = false,
-            });
+            };
+            GraserBeamMath.ApplyGeometry(created, look);
+            Beam3DSeam.FillGraserHeights(
+                created,
+                mote is MoteDualAttached dual && dual.link1.Linked
+                    ? dual.link1.Target.Thing
+                    : null);
+            beams.Add(mote, created);
         }
 
         /// <summary>
@@ -244,6 +238,7 @@ namespace VisualTweaks
 
             float ws = widthScale > 0f ? widthScale : 1f;
             float iscale = intensityScale > 0f ? intensityScale : 1f;
+            GraserBeamLook look = GraserBeamLooks.Read();
 
             float endX = end.x;
             float endZ = end.z;
@@ -264,16 +259,14 @@ namespace VisualTweaks
             float dirX = dx / length;
             float dirZ = dz / length;
 
-            // The def's drawSize width factor scales every lateral dimension
-            // and the auto-fit, exactly like the pulse VGE path. The Graser
-            // look sliders stay the base values (also tint the anticraft beam).
-            ComputeGeometry(
-                VisualTweaksSettings.graserHaloWidth * ws,
-                GraserBeamRenderer.FlareWidth,
-                VisualTweaksSettings.graserMuzzleSize * ws,
-                VisualTweaksSettings.graserImpactSize * ws,
-                VisualTweaksSettings.graserArcSize * ws,
-                out float quadW,
+            // Pad first: the map-edge fade length is derived from the auto-fit.
+            GraserBeamMath.ComputeGeometry(
+                look.HaloWidth * ws,
+                look.FlareWidth,
+                look.MuzzleSize * ws,
+                look.ImpactSize * ws,
+                look.ArcSize * ws,
+                out _,
                 out float pad);
 
             // Virtual map-edge endpoint: extend past the border and fade out
@@ -302,26 +295,15 @@ namespace VisualTweaks
             float centerZ = (start.z + endZ) * 0.5f + dirZ * (extendEnd - extendStart) * 0.5f;
             float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
 
-            Vector3 position = new Vector3(centerX, GraserBeamRenderer.Altitude, centerZ);
-            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
-
-            float halfLength = (drawLength + pad * 2f) * 0.5f;
-            float halfWidth = quadW * 0.5f;
-            float radius = Mathf.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
-
             Color core = ResolveCoreColor(instanceColor, mote.def);
 
-            if (beams.TryGetValue(mote, out GraserBeamInstance existing))
+            if (beams.TryGetValue(mote, out GraserBeamModel? existing))
             {
                 // Static links: only follow live settings / the Mote envelope.
                 existing.CenterX = centerX;
                 existing.CenterZ = centerZ;
-                existing.Radius = radius;
+                existing.RotationDeg = rotation;
                 existing.Length = drawLength;
-                existing.QuadWidth = quadW;
-                existing.Pad = pad;
                 existing.AgeSecs = ageSecs;
                 existing.Alpha = alpha;
                 existing.Intensity = VisualTweaksSettings.graserIntensity * iscale;
@@ -333,8 +315,7 @@ namespace VisualTweaks
                 existing.WidthScale = ws;
                 existing.StartEdgeFade = startEdgeFade;
                 existing.EndEdgeFade = endEdgeFade;
-                existing.Matrix = matrix;
-                beams[mote] = existing;
+                GraserBeamMath.ApplyGeometry(existing, look);
                 return;
             }
 
@@ -367,14 +348,12 @@ namespace VisualTweaks
                 }
             }
 
-            beams.Add(mote, new GraserBeamInstance
+            GraserBeamModel created = new GraserBeamModel
             {
                 CenterX = centerX,
                 CenterZ = centerZ,
-                Radius = radius,
+                RotationDeg = rotation,
                 Length = drawLength,
-                QuadWidth = quadW,
-                Pad = pad,
                 AgeSecs = ageSecs,
                 Alpha = alpha,
                 Intensity = VisualTweaksSettings.graserIntensity * iscale,
@@ -388,10 +367,16 @@ namespace VisualTweaks
                 IsVge = true,
                 StartEdgeFade = startEdgeFade,
                 EndEdgeFade = endEdgeFade,
-                Matrix = matrix,
                 MarkX = endX,
                 MarkZ = endZ,
-            });
+            };
+            GraserBeamMath.ApplyGeometry(created, look);
+            Beam3DSeam.FillGraserHeights(
+                created,
+                mote is MoteDualAttached dual && dual.link1.Linked
+                    ? dual.link1.Target.Thing
+                    : null);
+            beams.Add(mote, created);
         }
 
         private static Color ResolveCoreColor(Color instanceColor, ThingDef? def)
@@ -405,21 +390,6 @@ namespace VisualTweaks
             return core;
         }
 
-        /// <summary>
-        /// Deposits a chain of marks from the last deposited point toward the
-        /// current sweep head, leaving a remainder shorter than HeatSpacing for
-        /// the next frame.
-        /// </summary>
-        /// <summary>
-        /// Heat deposition from the sweep head, with a priming step. The first
-        /// frame records the head but lays no mark (see Track), and the second
-        /// frame is where Verb_ShootBeam first moves link2 from the beam-width
-        /// start edge to the real sweep cell — that jump is setup, not sweep
-        /// motion. Until primed, the origin is silently resynced to the head
-        /// without drawing anything, so no straight line of marks is left
-        /// across the beam's width at the moment of firing. After priming,
-        /// normal per-frame sweep motion lays the chain.
-        /// </summary>
         private void DepositHeatFromTracking(
             ref float markX,
             ref float markZ,
@@ -512,10 +482,10 @@ namespace VisualTweaks
             drawBeams.Clear();
             removeList.Clear();
 
-            foreach (KeyValuePair<Mote, GraserBeamInstance> pair in beams)
+            foreach (KeyValuePair<Mote, GraserBeamModel> pair in beams)
             {
                 Mote mote = pair.Key;
-                GraserBeamInstance beam = pair.Value;
+                GraserBeamModel beam = pair.Value;
                 bool sourceActive = beam.IsVge ? vgeActive : graserActive;
                 if (!sourceActive || mote.Destroyed || !mote.Spawned)
                 {
@@ -546,14 +516,56 @@ namespace VisualTweaks
                 return;
             }
 
-            if (beamRenderer == null)
+            // Presenter selection: IsoRim 3D presenter when available, otherwise
+            // the original 2D renderer. One failing frame degrades to 2D for the
+            // rest of the session instead of losing the effect.
+            IBeam3DPresenter? presenter = GetPresenter3D();
+            if (presenter != null)
             {
-                beamRenderer = new GraserBeamRenderer();
+                bool available;
+                try
+                {
+                    available = presenter.Available;
+                }
+                catch (Exception)
+                {
+                    available = false;
+                    DisablePresenter3D();
+                }
+
+                if (presenter != null && available)
+                {
+                    try
+                    {
+                        for (int i = 0; i < drawBeams.Count; i++)
+                        {
+                            presenter.DrawGraser(map, in frame, drawBeams[i]);
+                        }
+
+                        VisualTweaksLog.TraceOnce(ref loggedGraser3D, "Graser-family beam 3D presenter drawing.");
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!presenter3DErrorLogged)
+                        {
+                            presenter3DErrorLogged = true;
+                            Log.Error("[Visual Tweaks] Graser beam 3D presenter failed, falling back to 2D: " + ex);
+                        }
+
+                        DisablePresenter3D();
+                    }
+                }
+            }
+
+            if (presenter2D == null)
+            {
+                presenter2D = new GraserBeamPresenter2D();
             }
 
             try
             {
-                beamRenderer.Draw(frame.View, drawBeams);
+                presenter2D.Draw(frame.View, drawBeams);
             }
             catch (Exception ex)
             {
@@ -566,17 +578,63 @@ namespace VisualTweaks
                 }
 
                 GraserBeamBridge.DisableRuntime(ex.Message);
-                beamRenderer?.Dispose();
-                beamRenderer = null;
+                presenter2D?.Dispose();
+                presenter2D = null;
                 beams.Clear();
                 drawBeams.Clear();
             }
         }
 
+        private IBeam3DPresenter? GetPresenter3D()
+        {
+            if (presenter3DFailed)
+            {
+                return null;
+            }
+
+            if (!presenter3DFactoryTried)
+            {
+                presenter3DFactoryTried = true;
+                Func<IBeam3DPresenter?>? factory = Beam3DSeam.CreatePresenter;
+                if (factory == null)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    presenter3D = factory();
+                }
+                catch (Exception ex)
+                {
+                    presenter3DFailed = true;
+                    Log.Error("[Visual Tweaks] Graser beam 3D presenter creation failed, keeping 2D: " + ex);
+                    return null;
+                }
+            }
+
+            return presenter3D;
+        }
+
+        private void DisablePresenter3D()
+        {
+            presenter3DFailed = true;
+            try
+            {
+                presenter3D?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Already in a failure path: disposing must not throw further.
+            }
+            presenter3D = null;
+        }
+
         public void Dispose()
         {
-            beamRenderer?.Dispose();
-            beamRenderer = null;
+            presenter2D?.Dispose();
+            presenter2D = null;
+            DisablePresenter3D();
             beams.Clear();
             drawBeams.Clear();
             removeList.Clear();
@@ -585,12 +643,9 @@ namespace VisualTweaks
 
         /// <summary>
         /// Auto-fit of the beam quad from the visible radii, identical to
-        /// computeGeometry() in Tools/GraserBeamPreview.html:
-        ///   lateral: flared halo + outer bloom tail, sweep-head bloom, wide
-        ///            muzzle lobe, the welding-arc cross arms
-        ///   along:   pad beyond the muzzle / head (radial glows + arc arms) and
-        ///            the soft halo wrap past both ends
-        /// Heat marks are a separate ground layer and are not bounded by this quad.
+        /// computeGeometry() in Tools/GraserBeamPreview.html; kept as the
+        /// legacy entry point (GraserBeamMath.ComputeGeometry is the shared
+        /// implementation).
         /// </summary>
         internal static void ComputeGeometry(
             float haloW,
@@ -601,15 +656,14 @@ namespace VisualTweaks
             out float quadW,
             out float pad)
         {
-            float effHalo = haloW * (1f + flareWidth * 0.85f);
-            float arcExt = arcSize * 2.2f;
-            float halfW = Mathf.Max(
-                Mathf.Max(effHalo * 4.6f, impactSize * 2.6f),
-                Mathf.Max(muzzleSize * 3.0f, arcExt)) + 0.10f;
-            pad = Mathf.Max(
-                Mathf.Max(impactSize * 2.9f, muzzleSize * 3.0f),
-                Mathf.Max(effHalo * 2.0f, arcExt)) + 0.12f;
-            quadW = halfW * 2f;
+            GraserBeamMath.ComputeGeometry(
+                haloW,
+                flareWidth,
+                muzzleSize,
+                impactSize,
+                arcSize,
+                out quadW,
+                out pad);
         }
     }
 
@@ -662,14 +716,5 @@ namespace VisualTweaks
         public float EndEdgeFade;
 
         public Matrix4x4 Matrix;
-
-        // Last deposited heat-mark position on this sweep's head path.
-        public float MarkX;
-        public float MarkZ;
-
-        // False until the second frame, when the verb's initial link2 placement
-        // (beam-width start edge) has been replaced by the real sweep cell. The
-        // first resync must not interpolate marks across that setup jump.
-        public bool HeatPrimed;
     }
 }

@@ -52,4 +52,87 @@
       <renderQueue>3151</renderQueue>
     </shaderProgram>
   </ShaderDef>
+  <!--
+    M2: Graser sweep family (vanilla Graser / VFES wide / AM cloud style /
+    VGE sustained anticraft). Volumetric ribbon with its own 18-slot material
+    layout and its own 3D fragment shader (not a port of the 2D decal shader).
+    Same additive / depth-tested / no depth write / queue 3151 rules.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DGraser</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DGraser.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DGraser.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+  <!--
+    Graser welding-arc flare billboard at the sweep head: same vertex stage and
+    material layout as VisualTweaks3DGraser, drawn on a vertical camera-facing
+    billboard anchored on the head's 3D point (supersedes the 2D ground cross).
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DGraserFlare</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DGraser.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DGraserFlare.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+  <!--
+    M2: orbital strike column. 16-sided vertical cylinder mesh (Normals +
+    TexCoord0) wrapped by a volumetric fragment shader: the light profile is
+    evaluated on the projected lateral offset from the axis, so the column is a
+    real 3D volume from every orbit angle. Additive / depth tested / no depth
+    write / no culling / queue 3151.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DOrbital</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DOrbital.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DOrbital.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
+  <!--
+    Orbital strike ground decal: impact furnace, landing flash, expanding
+    ground rings and the rotating 3-spoke star burst on a horizontal plane at
+    the impact point. Same material layout as VisualTweaks3DOrbital.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DOrbitalGround</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DOrbitalGround.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DOrbitalGround.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>
