@@ -2,6 +2,7 @@ using System;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Shield3D;
 using DrawProperty = Waylith.Rendering.DrawProperty;
 using DrawPropertyBlock = Waylith.Rendering.DrawPropertyBlock;
 using NVector4 = System.Numerics.Vector4;
@@ -555,6 +556,30 @@ namespace VisualTweaks
                     VisualTweaksSettings.hexBubbleScanPeriod);
             }
 
+            // M3: while IsoRim's 3D view is live, the bubble goes to the 3D presenter
+            // as a lifted ellipsoid enclosing the wearer (true-space fresnel, hex
+            // panels, geodesic hit waves and break). A false answer falls through to
+            // the original 2D path below unchanged.
+            if (Shield3DRuntime.Active
+                && TryDrawPersonal3D(
+                    hostId,
+                    comp,
+                    style,
+                    drawnColor,
+                    center,
+                    drawnRadius,
+                    time,
+                    restoreAlpha,
+                    vanishFactor,
+                    breaking ? dissolve : null,
+                    dissolveProgress,
+                    dissolveMode,
+                    dissolve == null && vanish == null && !restoring,
+                    hitStyle))
+            {
+                return true;
+            }
+
             if (breaking && dissolve != null)
             {
                 // Mode 2 or 5. Both break animations share the same clock; _Params3
@@ -663,6 +688,202 @@ namespace VisualTweaks
                 0,
                 new DrawPropertyBlock(properties.AsSpan(0, 3)));
             return true;
+        }
+
+        /// <summary>
+        /// Builds the pure M3 shell snapshot for one personal bubble frame and hands
+        /// it to the 3D presenter. Mirrors the 2D numbers: the same opacity curve
+        /// (including the HexBubble pulse), the same break brightness, the same hit
+        /// strength / angle clamps. Geometry is a lifted ellipsoid around the wearer
+        /// (Shield3DMath.PersonalBubbleGeometry).
+        /// </summary>
+        private static bool TryDrawPersonal3D(
+            int hostId,
+            object comp,
+            ShieldStyle style,
+            Color color,
+            Vector3 center,
+            float drawnRadius,
+            float time,
+            float restoreAlpha,
+            float vanishFactor,
+            PersonalShieldDissolveLog.State? dissolve,
+            float dissolveProgress,
+            float dissolveMode,
+            bool impactsAllowed,
+            PersonalShieldHitStyle hitStyle)
+        {
+            float alpha = Mathf.Clamp(
+                VisualTweaksSettings.personalShieldOpacity,
+                VisualTweaksSettings.MinPersonalShieldOpacity,
+                VisualTweaksSettings.MaxPersonalShieldOpacity);
+            if (style.IsHexBubble)
+            {
+                alpha = ShieldHexBubble.Alpha(
+                    alpha,
+                    time,
+                    VisualTweaksSettings.hexBubblePulse,
+                    rawAlphaPulses: false);
+            }
+
+            Shield3DMath.PersonalBubbleGeometry(drawnRadius, out float aspectY, out float centerY);
+
+            ShieldShellModel shell = new ShieldShellModel
+            {
+                Bubble = true,
+                CenterX = center.x,
+                CenterZ = center.z,
+                CenterY = centerY,
+                Radius = drawnRadius,
+                AspectY = aspectY,
+                Surface = (int)style.Surface,
+                Alpha = alpha * restoreAlpha * vanishFactor * style.OpacityMultiplier,
+                Time = time,
+                Seed = ShieldDomeRenderer.SeedOf(hostId),
+                TintR = color.r,
+                TintG = color.g,
+                TintB = color.b,
+            };
+
+            if (dissolve != null)
+            {
+                shell.Breaking = true;
+                shell.BreakProgress = dissolveProgress;
+                shell.BreakHex = dissolveMode > 4.5f || style.Break == ShieldBreakStyle.HexDissipate;
+                ShieldShellModel.BreakOrigin(
+                    dissolve.OriginX,
+                    dissolve.OriginZ,
+                    0.15f,
+                    out float ox,
+                    out float oy,
+                    out float oz);
+                shell.BreakOriginX = ox;
+                shell.BreakOriginY = oy;
+                shell.BreakOriginZ = oz;
+                shell.BreakSeed = dissolve.Seed;
+                shell.BreakBrightness = VisualTweaksSettings.personalShieldDissolveBrightness;
+            }
+            else if (impactsAllowed)
+            {
+                FillPersonalImpact3D(shell, comp, hitStyle);
+            }
+
+            return Shield3DRuntime.TryDraw(Find.CurrentMap, shell);
+        }
+
+        /// <summary>
+        /// The personal hit reaction on the 3D bubble: the same live-hit clock and
+        /// the same clamped strengths as <see cref="DrawImpact"/>. Brighten layers
+        /// the struck sector and the travel pulse, exactly like the 2D pair of quads.
+        /// </summary>
+        private static void FillPersonalImpact3D(
+            ShieldShellModel shell,
+            object comp,
+            PersonalShieldHitStyle hitStyle)
+        {
+            if (hitStyle != PersonalShieldHitStyle.Jitter
+                && hitStyle != PersonalShieldHitStyle.Brighten
+                && hitStyle != PersonalShieldHitStyle.HexWave)
+            {
+                return;
+            }
+
+            TickManager? tickManager = Find.TickManager;
+            if (tickManager == null
+                || !PersonalShieldHitLog.TryGet(comp, out int hitTick, out float angle))
+            {
+                return;
+            }
+
+            int duration = Mathf.Max(
+                1,
+                Mathf.RoundToInt(VisualTweaksSettings.personalShieldJitterTicks));
+            int age = tickManager.TicksGame - hitTick;
+            if (age < 0 || age >= duration)
+            {
+                return;
+            }
+
+            float progress = (float)age / duration;
+            float life = 1f - progress;
+
+            Vector3 toward = Vector3Utility.HorizontalVectorFromAngle(angle);
+            float dx = -toward.x;
+            float dy = 0.16f;
+            float dz = -toward.z;
+            ShieldShellModel.Normalize(ref dx, ref dy, ref dz);
+
+            if (hitStyle == PersonalShieldHitStyle.HexWave)
+            {
+                float strength = Mathf.Clamp(
+                    VisualTweaksSettings.personalShieldHexImpactStrength,
+                    VisualTweaksSettings.MinPersonalShieldHexImpactStrength,
+                    VisualTweaksSettings.MaxPersonalShieldHexImpactStrength);
+                float share = Mathf.Clamp(
+                    VisualTweaksSettings.personalShieldHexImpactShare,
+                    VisualTweaksSettings.MinPersonalShieldHexImpactShare,
+                    VisualTweaksSettings.MaxPersonalShieldHexImpactShare);
+                if (strength >= 0.004f)
+                {
+                    shell.AddImpact(new ShieldImpact3D
+                    {
+                        DirX = dx, DirY = dy, DirZ = dz,
+                        Progress = progress,
+                        Strength = strength,
+                        Style = 2,
+                        Param = share,
+                        FadePow = 1f,
+                    });
+                }
+
+                return;
+            }
+
+            if (hitStyle == PersonalShieldHitStyle.Brighten)
+            {
+                float brighten = Mathf.Clamp(
+                    VisualTweaksSettings.personalShieldBrightenStrength,
+                    VisualTweaksSettings.MinPersonalShieldBrightenStrength,
+                    VisualTweaksSettings.MaxPersonalShieldBrightenStrength);
+                if (brighten * life * life >= 0.004f)
+                {
+                    float cosHalf = Mathf.Cos(
+                        0.5f * Mathf.Clamp(
+                            VisualTweaksSettings.personalShieldBrightenAngle,
+                            VisualTweaksSettings.MinPersonalShieldBrightenAngle,
+                            VisualTweaksSettings.MaxPersonalShieldBrightenAngle)
+                        * Mathf.Deg2Rad);
+                    shell.AddImpact(new ShieldImpact3D
+                    {
+                        DirX = dx, DirY = dy, DirZ = dz,
+                        Progress = progress,
+                        Strength = brighten,
+                        Style = 1,
+                        Param = cosHalf,
+                        FadePow = 2f,
+                    });
+                }
+            }
+
+            float pulseStrength = VisualTweaksSettings.personalShieldPulseStrength;
+            pulseStrength = float.IsFinite(pulseStrength)
+                ? Mathf.Clamp(
+                    pulseStrength,
+                    VisualTweaksSettings.MinPersonalShieldPulseStrength,
+                    VisualTweaksSettings.MaxPersonalShieldPulseStrength)
+                : 0f;
+            if (pulseStrength >= 0.004f)
+            {
+                shell.AddImpact(new ShieldImpact3D
+                {
+                    DirX = dx, DirY = dy, DirZ = dz,
+                    Progress = progress,
+                    Strength = pulseStrength,
+                    Style = 3,
+                    Param = PulseReach,
+                    FadePow = 1f,
+                });
+            }
         }
 
         /// <summary>

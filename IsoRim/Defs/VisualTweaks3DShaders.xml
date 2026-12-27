@@ -135,4 +135,26 @@
       <renderQueue>3151</renderQueue>
     </shaderProgram>
   </ShaderDef>
+  <!--
+    M3: shield shell (hemisphere dome / personal bubble). Real 3D mesh
+    (Shield3DMath.BuildDomeMesh / BuildBubbleMesh) with TRUE-space fresnel,
+    cube-face hex lattice, geodesic impacts, tear / hex-dissipate break. Same
+    additive / depth-tested / no depth write / no culling / queue 3151 rules as
+    the 2D shield dome (VisualTweaksShieldDome) and the M2 beams.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DShield</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DShield.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DShield.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Additive</blendMode>
+      <renderQueue>3151</renderQueue>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>

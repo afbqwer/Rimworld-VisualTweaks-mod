@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Shield3D;
 using DrawProperty = Waylith.Rendering.DrawProperty;
 using DrawPropertyBlock = Waylith.Rendering.DrawPropertyBlock;
 using NVector4 = System.Numerics.Vector4;
@@ -547,6 +548,31 @@ namespace VisualTweaks
             bool drew = false;
             bool restoring = dissolve == null && restoreProgress >= 0f;
 
+            // M3: while IsoRim's 3D view is live, the same shell state goes to the
+            // 3D presenter (hemisphere mesh, fresnel, hex panels, geodesic impacts and
+            // break). A false answer (no presenter, 3D view off, or a draw failure)
+            // falls through to the original 2D path unchanged. In 3D the hex lattice
+            // is procedural, so a HexWave hit never has to fall back to the flare.
+            if (Shield3DRuntime.Active)
+            {
+                ShieldShellModel shell = BuildShell3D(
+                    host,
+                    center,
+                    breaking ? radius : drawnRadius,
+                    drawnAlpha * restoreAlpha * style.OpacityMultiplier,
+                    style,
+                    color,
+                    time,
+                    breaking ? dissolve : null,
+                    dissolveProgress,
+                    dissolveMode > 4.5f || breakStyle == ShieldBreakStyle.HexDissipate,
+                    dissolve == null && vanish == null && !restoring ? comp : null);
+                if (Shield3DRuntime.TryDraw(host.Map, shell))
+                {
+                    return true;
+                }
+            }
+
             try
             {
                 // Hit reactions belong to a shield that is still standing. Once a
@@ -646,6 +672,163 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Builds the pure M3 shell snapshot for one dome frame. Everything the 3D
+        /// presenter needs is already decided here: the same radius, alpha, tint,
+        /// clock, dissolve state and live hits the 2D path below would have drawn.
+        /// </summary>
+        private static ShieldShellModel BuildShell3D(
+            Thing host,
+            Vector3 center,
+            float radius,
+            float alpha,
+            in ShieldStyle style,
+            Color color,
+            float time,
+            ShieldDissolveLog.State? dissolve,
+            float dissolveProgress,
+            bool breakHex,
+            ThingComp? impactComp)
+        {
+            ShieldShellModel shell = new ShieldShellModel
+            {
+                Bubble = false,
+                CenterX = center.x,
+                CenterZ = center.z,
+                CenterY = 0f,
+                Radius = radius,
+                AspectY = 1f,
+                Surface = (int)style.Surface,
+                Alpha = alpha,
+                Time = time,
+                Seed = SeedOf(host.thingIDNumber),
+                TintR = color.r,
+                TintG = color.g,
+                TintB = color.b,
+            };
+
+            if (dissolve != null)
+            {
+                shell.Breaking = true;
+                shell.BreakProgress = dissolveProgress;
+                shell.BreakHex = breakHex;
+                ShieldShellModel.BreakOrigin(
+                    dissolve.OriginX,
+                    dissolve.OriginZ,
+                    0.12f,
+                    out float ox,
+                    out float oy,
+                    out float oz);
+                shell.BreakOriginX = ox;
+                shell.BreakOriginY = oy;
+                shell.BreakOriginZ = oz;
+                shell.BreakSeed = dissolve.Seed;
+                shell.BreakBrightness = VisualTweaksSettings.largeShieldDissolveBrightness;
+            }
+
+            if (impactComp != null)
+            {
+                FillDomeImpacts3D(shell, impactComp, radius, style.Impact);
+            }
+
+            return shell;
+        }
+
+        /// <summary>
+        /// Copies the live hits of a dome onto the 3D shell. The strength rules are
+        /// the 2D ones (same settings, same damage curve); the fade itself is applied
+        /// by the shader from progress^FadePow, so strength here is the un-decayed
+        /// amplitude. The hit direction keeps the 2D bearing convention and gains a
+        /// small elevation, so a shot lands on the shell wall a shot's height above
+        /// the ground instead of on the equator line.
+        /// </summary>
+        private static void FillDomeImpacts3D(
+            ShieldShellModel shell,
+            ThingComp comp,
+            float radius,
+            ShieldImpactStyle impactStyle)
+        {
+            List<ShieldImpactLog.Impact>? impacts = ShieldImpactLog.Peek(comp);
+            TickManager? tickManager = Find.TickManager;
+            if (impacts == null || impacts.Count == 0 || tickManager == null)
+            {
+                return;
+            }
+
+            int now = tickManager.TicksGame;
+            int lifetime = ShieldImpactLog.LifetimeTicks;
+            float elevation = Mathf.Clamp(0.55f / Mathf.Max(radius, 0.5f), 0.05f, 0.35f);
+
+            for (int i = impacts.Count - 1; i >= 0; i--)
+            {
+                int age = now - impacts[i].Tick;
+                if (age < 0 || age >= lifetime || shell.ImpactCount >= ShieldShellModel.MaxImpacts)
+                {
+                    continue;
+                }
+
+                float progress = (float)age / lifetime;
+                float strength;
+                int style3D;
+                float param;
+                float fadePow;
+
+                switch (impactStyle)
+                {
+                    case ShieldImpactStyle.Brighten:
+                        strength = VisualTweaksSettings.shieldFlareAlpha * DamageFactor(impacts[i].Damage);
+                        style3D = 1;
+                        param = Mathf.Cos(0.5f * VisualTweaksSettings.shieldBrightenAngle * Mathf.Deg2Rad);
+                        fadePow = 2f;
+                        break;
+                    case ShieldImpactStyle.HexWave:
+                        strength = Mathf.Clamp01(
+                            VisualTweaksSettings.shieldHexImpactStrength * DamageFactor(impacts[i].Damage));
+                        style3D = 2;
+                        param = VisualTweaksSettings.shieldHexImpactShare;
+                        fadePow = 1f;
+                        break;
+                    default:
+                        strength = VisualTweaksSettings.shieldFlareAlpha * DamageFactor(impacts[i].Damage);
+                        style3D = 0;
+                        param = 0f;
+                        fadePow = 2f;
+                        break;
+                }
+
+                float life = 1f - progress;
+                if (strength * Mathf.Pow(Mathf.Max(life, 0f), fadePow) < 0.004f)
+                {
+                    continue;
+                }
+
+                ShieldShellModel.ImpactDirection(
+                    impacts[i].Angle,
+                    elevation,
+                    out float dx,
+                    out float dy,
+                    out float dz);
+                shell.AddImpact(new ShieldImpact3D
+                {
+                    DirX = dx,
+                    DirY = dy,
+                    DirZ = dz,
+                    Progress = progress,
+                    Strength = strength,
+                    Style = style3D,
+                    Param = param,
+                    FadePow = fadePow,
+                });
+            }
+        }
+
+        /// <summary>Stable small seed (0..4) per shield so two domes never share a flow phase.</summary>
+        internal static float SeedOf(int id)
+        {
+            int hash = Gen.HashCombineInt(id, 31);
+            return (hash & 0xFFFF) / 65535f * 4f;
+        }
+
+        /// <summary>
         /// The HexBubble net hold for this dome's live hits. Several impacts can
         /// overlap; the strongest wins, so a second shot during an existing
         /// reaction keeps the net opaque instead of dropping it mid-animation.
@@ -704,7 +887,48 @@ namespace VisualTweaks
             ShieldDomeStyle surfaceStyle,
             float colorFlags)
         {
-            if (!ShieldDomeBridge.ShaderReady || !(radius > 0.01f))
+            if (!(radius > 0.01f))
+            {
+                return false;
+            }
+
+            // M3: a detached break (host already destroyed) draws through the same
+            // 3D hemisphere shell; live hits are gone with the host, so only the
+            // tear / hex dissipate is carried over.
+            if (Shield3DRuntime.Active)
+            {
+                ShieldShellModel shell = new ShieldShellModel
+                {
+                    Bubble = false,
+                    CenterX = center.x,
+                    CenterZ = center.z,
+                    CenterY = 0f,
+                    Radius = radius,
+                    AspectY = 1f,
+                    Surface = (int)surfaceStyle,
+                    Alpha = 1f,
+                    Time = ShieldAnimationClock.Time,
+                    Seed = seed * 4f,
+                    TintR = color.r,
+                    TintG = color.g,
+                    TintB = color.b,
+                    Breaking = true,
+                    BreakProgress = progress,
+                    BreakHex = mode > 4.5f,
+                    BreakSeed = seed,
+                    BreakBrightness = VisualTweaksSettings.largeShieldDissolveBrightness,
+                };
+                ShieldShellModel.BreakOrigin(originX, originZ, 0.12f, out float ox, out float oy, out float oz);
+                shell.BreakOriginX = ox;
+                shell.BreakOriginY = oy;
+                shell.BreakOriginZ = oz;
+                if (Shield3DRuntime.TryDraw(Find.CurrentMap, shell))
+                {
+                    return true;
+                }
+            }
+
+            if (!ShieldDomeBridge.ShaderReady)
             {
                 return false;
             }
