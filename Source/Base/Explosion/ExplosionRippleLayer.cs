@@ -2,12 +2,19 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Shockwave3D;
 
 namespace VisualTweaks
 {
     /// <summary>
     /// Active explosion shockwaves. Waves are spawned by the Explosion.StartExplosion
     /// postfix; this layer only ages and draws them.
+    ///
+    /// Draw route: while IsoRim's 3D view is live the aged waves are handed to the
+    /// optional 3D presenter (Shockwave3DRuntime -> VisualTweaks3DShockwave: a
+    /// hemispherical compression shell with a scene-grab refraction lens). When
+    /// IsoRim is absent, its API is too old, its 3D view is off or the 3D draw
+    /// threw, the same waves run the original 2D ripple path untouched.
     /// </summary>
     internal sealed class ExplosionRippleLayer : IOverlayLayer
     {
@@ -16,6 +23,12 @@ namespace VisualTweaks
         // per-frame loop; it is the only unbounded part of this feature.
         private readonly List<ExplosionRippleInstance> ripples =
             new List<ExplosionRippleInstance>();
+
+        // Reused per-frame snapshot for the 3D route (never retained by the presenter).
+        // The model objects are pooled as well so a live blast costs no allocation
+        // per frame; growth is bounded by the ripple cap.
+        private readonly List<ShockwaveModel> models3D = new List<ShockwaveModel>();
+        private readonly List<ShockwaveModel> modelPool = new List<ShockwaveModel>();
 
         private ExplosionRippleRenderer? renderer;
         private bool errorLogged;
@@ -105,15 +118,20 @@ namespace VisualTweaks
                 return;
             }
 
-            if (renderer == null)
-            {
-                renderer = new ExplosionRippleRenderer();
-            }
-
             TrimToCap();
 
             try
             {
+                if (TryDraw3D(map, frame.Tick))
+                {
+                    return;
+                }
+
+                if (renderer == null)
+                {
+                    renderer = new ExplosionRippleRenderer();
+                }
+
                 renderer.Draw(frame.View, ripples, frame.Tick);
             }
             catch (Exception ex)
@@ -131,6 +149,63 @@ namespace VisualTweaks
                 renderer = null;
                 ripples.Clear();
             }
+        }
+
+        /// <summary>
+        /// Ages every wave once (same rule the 2D renderer applies: keep while
+        /// age &lt; Life, oldest first) and, when the 3D presenter is live, submits
+        /// the whole set in one call. Returns false without touching the renderer
+        /// when 3D is unavailable, so the 2D path draws exactly the waves it would
+        /// have drawn before.
+        /// </summary>
+        private bool TryDraw3D(Map map, int nowTick)
+        {
+            if (!Shockwave3DSeam.Registered)
+            {
+                return false;
+            }
+
+            for (int i = ripples.Count - 1; i >= 0; i--)
+            {
+                if (ripples[i].AgeSeconds(nowTick) >= ripples[i].Life)
+                {
+                    ripples.RemoveAt(i);
+                }
+            }
+
+            if (ripples.Count == 0)
+            {
+                return true; // nothing left to draw; do not build a renderer for an empty frame
+            }
+
+            models3D.Clear();
+            for (int i = 0; i < ripples.Count; i++)
+            {
+                ExplosionRippleInstance r = ripples[i];
+                ShockwaveModel m;
+                if (i < modelPool.Count)
+                {
+                    m = modelPool[i];
+                }
+                else
+                {
+                    m = new ShockwaveModel();
+                    modelPool.Add(m);
+                }
+
+                m.CenterX = r.X;
+                m.CenterZ = r.Z;
+                m.Radius = r.Radius;
+                m.Age = r.AgeSeconds(nowTick);
+                m.Life = r.Life;
+                m.Intensity = r.Intensity;
+                m.Seed = r.Seed;
+                m.AngleMinDeg = r.AngleMin;
+                m.AngleMaxDeg = r.AngleMax;
+                models3D.Add(m);
+            }
+
+            return Shockwave3DRuntime.TryDraw(map, models3D);
         }
 
         public void Dispose()

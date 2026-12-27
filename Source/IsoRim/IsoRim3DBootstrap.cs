@@ -46,9 +46,10 @@ namespace VisualTweaks.IsoRim3D
                 Beam3DSeam.CreatePresenter = CreatePresenter;
                 Beam3DSeam.ResolveMuzzleHeight = ResolveMuzzleHeight;
                 Shield3DSeam.CreatePresenter = CreateShieldPresenter;
+                Shockwave3DSeam.CreatePresenter = CreateShockwavePresenter;
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
-                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble).");
+                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave).");
             }
             catch (Exception ex)
             {
@@ -58,6 +59,7 @@ namespace VisualTweaks.IsoRim3D
                 Beam3DSeam.CreatePresenter = null;
                 Beam3DSeam.ResolveMuzzleHeight = null;
                 Shield3DSeam.CreatePresenter = null;
+                Shockwave3DSeam.CreatePresenter = null;
             }
         }
 
@@ -69,6 +71,11 @@ namespace VisualTweaks.IsoRim3D
         private static IShield3DPresenter? CreateShieldPresenter()
         {
             return new ShieldPresenter3D();
+        }
+
+        private static IShockwave3DPresenter? CreateShockwavePresenter()
+        {
+            return new ShockwavePresenter3D();
         }
 
         /// <summary>

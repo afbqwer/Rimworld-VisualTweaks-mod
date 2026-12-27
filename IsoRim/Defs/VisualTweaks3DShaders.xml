@@ -157,4 +157,42 @@
       <renderQueue>3151</renderQueue>
     </shaderProgram>
   </ShaderDef>
+  <!--
+    M4/M5 pilot: explosion shockwave compression shell. Real 3D hemisphere mesh
+    (Shield3DMath.BuildDomeMesh) drawn with a scene-grab refraction lens plus
+    vapour / dust sheath emission, evaluated in TRUE space from the shell normal.
+
+    Queue contract (first scene grab in the 3D pipeline; the M5 feasibility
+    answer this milestone exists for):
+      - IsoRim's own additive bucket is 3151 (IsoRimAdd), fog starts at 3175
+        (IsoRimFog), solid 3D geometry is 2000.
+      - <sceneGrab><queue>3151</queue> makes Waylith copy the frame colour AFTER
+        every draw with queue <= 3151 (scene, IsoRim's fireball, motes, all our
+        additive beams/shields) and BEFORE this material draws.
+      - This material draws at 3152 with Alpha blending and alpha = 1: it
+        replaces the pixel with (refracted grab sample + emission), so it stays
+        above every additive layer, below IsoRimFog, and never double-adds the
+        background. If the grab is absent the texture is black and the pass
+        would darken the dome area, which is why the presenter refuses to draw
+        unless the def reports a SceneGrab (and the lab pins pixel output).
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DShockwave</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DShockwave.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DShockwave.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Alpha</blendMode>
+      <renderQueue>3152</renderQueue>
+      <sceneGrab>
+        <name>VisualTweaksShock</name>
+        <queue>3151</queue>
+      </sceneGrab>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>
