@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Gas3D;
 
 namespace VisualTweaks
 {
@@ -578,6 +579,15 @@ namespace VisualTweaks
 
         private Mesh? mesh;
         private Material? material;
+        private GasVolumeModel? gasVolume;
+        private GasVolumeTextures? gasTextures;
+        // Tight non-empty gas bounds inside the baked window (cells, padded),
+        // recorded when the gas texture is uploaded; consumed by the M4 3D
+        // presenter so the slab quad only covers the cloud, not the whole view.
+        private int gasContentMinX;
+        private int gasContentMinZ;
+        private int gasContentW;
+        private int gasContentH;
 
         private int quadMinX = int.MinValue;
         private int quadMinZ = int.MinValue;
@@ -1321,7 +1331,69 @@ namespace VisualTweaks
             // from uniforms after the fact.
             SampleComposite(realtime, fade, sincePublish);
 
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0);
+            // M4: when IsoRim's 3D view is live, hand the same baked field to
+            // the volumetric 3D presenter (true height + 3D billows + slab
+            // integration). Anything that makes 3D unavailable (no IsoRim,
+            // 3D view off, presenter failure) keeps the original 2D quad.
+            bool drew3D = false;
+            if (!gasClean && Gas3DRuntime.Active)
+            {
+                GasVolumeModel? volume = gasVolume ??= new GasVolumeModel();
+                volume.OriginX = rectMinX;
+                volume.OriginZ = rectMinZ;
+                volume.Width = winW;
+                volume.Height = winH;
+                volume.PrevOriginX = gasTrack.Valid ? gasTrack.PrevMinX : rectMinX;
+                volume.PrevOriginZ = gasTrack.Valid ? gasTrack.PrevMinZ : rectMinZ;
+                volume.TexW = width;
+                volume.TexH = height;
+                volume.ContentMinX = gasContentMinX;
+                volume.ContentMinZ = gasContentMinZ;
+                volume.ContentW = gasContentW;
+                volume.ContentH = gasContentH;
+                volume.Fade = fade;
+                volume.Time = shaderTime;
+                volume.Opacity = opacity;
+                volume.Scale = scale;
+                volume.Detail = detail;
+                volume.NoiseMode = GasFieldBridge.EffectiveNoiseMode;
+                volume.Animation = VisualTweaksSettings.gasFieldAnimation;
+                volume.SincePublish = (float)sincePublish;
+                volume.DrawDust = VisualTweaksSettings.gasFieldReplaceDeadlife;
+                volume.AmbientDx = (float)ambientDx;
+                volume.AmbientDz = (float)ambientDz;
+                volume.AmbientVelX = ambientVelX;
+                volume.AmbientVelZ = ambientVelZ;
+                volume.FlowSpanX = flowCellsX * FlowCellSize;
+                volume.FlowSpanZ = flowCellsZ * FlowCellSize;
+                volume.Blur = VisualTweaksSettings.gasFieldBlur;
+                volume.Faint = VisualTweaksSettings.gasFieldFaint;
+                volume.Cloudy = VisualTweaksSettings.gasFieldCloudy;
+                volume.Sharpen = VisualTweaksSettings.gasFieldSharpen;
+                volume.TopHeight = 0f; // presenter resolves from IsoRim WallHeight
+
+                GasVolumeTextures? textures = gasTextures;
+                if (textures == null
+                    || !ReferenceEquals(textures.GasCur, gasCur)
+                    || !ReferenceEquals(textures.GasPrev, gasPrev)
+                    || !ReferenceEquals(textures.WideCur, wideCur)
+                    || !ReferenceEquals(textures.WidePrev, widePrev)
+                    || !ReferenceEquals(textures.Wind, windTexture))
+                {
+                    textures = new GasVolumeTextures(gasCur, gasPrev, wideCur, widePrev, windTexture);
+                    gasTextures = textures;
+                }
+
+                drew3D = Gas3DRuntime.TryDraw(map, volume, textures);
+            }
+
+            GasFieldDiagnostics.Flag("gas3D.drew", drew3D);
+            GasFieldDiagnostics.Flag("gas3D.active", Gas3DRuntime.Active);
+
+            if (!drew3D)
+            {
+                Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0);
+            }
 
             GasFieldDiagnostics.EndFrame(true);
 
@@ -3652,6 +3724,59 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Finds the tight cell bounds of the non-empty gas just baked into the
+        /// window (relative to the window origin, padded for the bilinear and wide
+        /// halo tails). The uv mapping still uses the full window origin/capacity,
+        /// so narrowing the 3D slab quad changes nothing about world alignment.
+        /// </summary>
+        private void MeasureGasContentBounds(Color32[] pixels)
+        {
+            int ww = Math.Min(winW, width);
+            int hh = Math.Min(winH, height);
+            int minX = int.MaxValue, minZ = int.MaxValue;
+            int maxX = -1, maxZ = -1;
+            for (int z = 0; z < hh; z++)
+            {
+                int row = (height - 1 - z) * width;
+                for (int x = 0; x < ww; x++)
+                {
+                    Color32 c = pixels[row + x];
+                    if (c.r <= 1 && c.g <= 1 && c.b <= 1 && c.a <= 1)
+                    {
+                        continue;
+                    }
+
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (z < minZ) minZ = z;
+                    if (z > maxZ) maxZ = z;
+                }
+            }
+
+            if (maxX < minX || maxZ < minZ)
+            {
+                gasContentMinX = 0;
+                gasContentMinZ = 0;
+                gasContentW = 0;
+                gasContentH = 0;
+                return;
+            }
+
+            // The wide halo texture is an 8x8 box average, so it remains non-zero
+            // up to ~4 cells outside the nearest gas cell. Pad 4 cells so the
+            // soft rim is never clipped into a straight quad edge.
+            const int pad = 4;
+            int x0 = Math.Max(0, minX - pad);
+            int z0 = Math.Max(0, minZ - pad);
+            int x1 = Math.Min(ww - 1, maxX + pad);
+            int z1 = Math.Min(hh - 1, maxZ + pad);
+            gasContentMinX = x0;
+            gasContentMinZ = z0;
+            gasContentW = x1 - x0 + 1;
+            gasContentH = z1 - z0 + 1;
+        }
+
+        /// <summary>
         /// Zeroes the baked window (not the ring outside it) of a capacity-sized staging
         /// buffer.
         /// </summary>
@@ -3815,6 +3940,10 @@ namespace VisualTweaks
             }
 
             ClearOutsideWindow(pixels);
+            if (channel == "gas")
+            {
+                MeasureGasContentBounds(pixels);
+            }
             write.SetPixels32(pixels);
             // No mip chain on the density texture: the wide field is its own texture.
             write.Apply(false, false);

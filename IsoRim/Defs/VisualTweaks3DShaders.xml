@@ -195,4 +195,56 @@
       </sceneGrab>
     </shaderProgram>
   </ShaderDef>
+<!--
+    M4: volumetric gas field (only gas; cold mist / dust / wind deferred).
+    A true integration slab (GasVolumeMath.BuildSliceMesh, 96 horizontal slices
+    top -> bottom) over the tight non-empty gas footprint inside the baked cell
+    window. The fragment shader evaluates
+    animated 3D billows, a rolling height envelope and directional self-shadowing
+    in TRUE space and integrates Beer-Lambert slab thickness per slice; each
+    slice is depth-tested on its own so walls and roofs clip the volume at its
+    real height.
+
+    Queue 3000 matches vanilla / IsoRim's gas layer: above solid geometry (2000),
+    below IsoRim's lit-mark lighting overlay (3099/3100), so night and indoor
+    shading darken the gas the same way they darken terrain, and below IsoRimFog
+    (3175). Alpha blend, depth tested, no depth write, no culling.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DGas</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DGas.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DGas.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Alpha</blendMode>
+      <renderQueue>3000</renderQueue>
+      <textureWrapOverrides>
+        <li>
+          <key>_GasTexCur</key>
+          <value>Clamp</value>
+        </li>
+        <li>
+          <key>_GasTexPrev</key>
+          <value>Clamp</value>
+        </li>
+        <li>
+          <key>_GasTexWideCur</key>
+          <value>Clamp</value>
+        </li>
+        <li>
+          <key>_GasTexWidePrev</key>
+          <value>Clamp</value>
+        </li>
+        <li>
+          <key>_WindTex</key>
+          <value>Clamp</value>
+        </li>
+      </textureWrapOverrides>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>
