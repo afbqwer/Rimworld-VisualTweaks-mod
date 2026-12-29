@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using Verse;
+using VisualTweaks.ColdMist3D;
 using VisualTweaks.Gas3D;
 
 namespace VisualTweaks
@@ -588,6 +589,15 @@ namespace VisualTweaks
         private int gasContentMinZ;
         private int gasContentW;
         private int gasContentH;
+
+        // Tight non-empty AO water-mist bounds inside the baked window (cells,
+        // padded), measured when the mist texture is uploaded. The M4 3D mist
+        // slab (ground-hugging cold mist shader, density mode) only covers this
+        // sub-rectangle, and a zero size means the mist channel is empty.
+        private int mistContentMinX;
+        private int mistContentMinZ;
+        private int mistContentW;
+        private int mistContentH;
 
         private int quadMinX = int.MinValue;
         private int quadMinZ = int.MinValue;
@@ -1336,7 +1346,7 @@ namespace VisualTweaks
             // integration). Anything that makes 3D unavailable (no IsoRim,
             // 3D view off, presenter failure) keeps the original 2D quad.
             bool drew3D = false;
-            if (!gasClean && Gas3DRuntime.Active)
+            if ((!gasClean || !mistClean) && Gas3DRuntime.Active)
             {
                 GasVolumeModel? volume = gasVolume ??= new GasVolumeModel();
                 volume.OriginX = rectMinX;
@@ -1349,8 +1359,8 @@ namespace VisualTweaks
                 volume.TexH = height;
                 volume.ContentMinX = gasContentMinX;
                 volume.ContentMinZ = gasContentMinZ;
-                volume.ContentW = gasContentW;
-                volume.ContentH = gasContentH;
+                volume.ContentW = gasClean ? 0 : gasContentW;
+                volume.ContentH = gasClean ? 0 : gasContentH;
                 volume.Fade = fade;
                 volume.Time = shaderTime;
                 volume.Opacity = opacity;
@@ -1372,15 +1382,59 @@ namespace VisualTweaks
                 volume.Sharpen = VisualTweaksSettings.gasFieldSharpen;
                 volume.TopHeight = 0f; // presenter resolves from IsoRim WallHeight
 
+                // AO water mist rides in the same draw as a separate shallow,
+                // ground-hugging cold mist slab (density mode of the cold mist
+                // 3D shader). Previously the whole 2D quad — gas and mist
+                // together — was skipped here, which is why AO mist vanished
+                // while the 3D gas field was active.
+                if (!mistClean && mistContentW > 0 && mistContentH > 0)
+                {
+                    ColdMistVolumeModel mist = volume.Mist ??= new ColdMistVolumeModel();
+                    mist.OriginX = rectMinX;
+                    mist.OriginZ = rectMinZ;
+                    mist.Width = winW;
+                    mist.Height = winH;
+                    mist.PrevOriginX = mistTrack.Valid ? mistTrack.PrevMinX : rectMinX;
+                    mist.PrevOriginZ = mistTrack.Valid ? mistTrack.PrevMinZ : rectMinZ;
+                    mist.TexW = width;
+                    mist.TexH = height;
+                    mist.ContentMinX = mistContentMinX;
+                    mist.ContentMinZ = mistContentMinZ;
+                    mist.ContentW = mistContentW;
+                    mist.ContentH = mistContentH;
+                    mist.Mode = 1; // AO density field (RG, current/previous fade)
+                    mist.Time = shaderTime;
+                    mist.Opacity = opacity;
+                    mist.Scale = scale;
+                    mist.Speed = VisualTweaksSettings.gasFieldAnimation;
+                    mist.Coverage = 0.5f; // unused in density mode
+                    mist.Fade = fade;
+                    mist.DriftX = (float)ambientDx;
+                    mist.DriftZ = (float)ambientDz;
+                    mist.DriftVelX = ambientVelX;
+                    mist.DriftVelZ = ambientVelZ;
+                    mist.SincePublish = (float)sincePublish;
+                    mist.TopHeight = 0f; // presenter resolves from IsoRim WallHeight
+                }
+                else
+                {
+                    volume.Mist = null;
+                }
+
+                Texture2D? mist3DCur = mistClean ? null : mistCur;
+                Texture2D? mist3DPrev = mistClean ? null : mistPrev;
                 GasVolumeTextures? textures = gasTextures;
                 if (textures == null
                     || !ReferenceEquals(textures.GasCur, gasCur)
                     || !ReferenceEquals(textures.GasPrev, gasPrev)
                     || !ReferenceEquals(textures.WideCur, wideCur)
                     || !ReferenceEquals(textures.WidePrev, widePrev)
-                    || !ReferenceEquals(textures.Wind, windTexture))
+                    || !ReferenceEquals(textures.Wind, windTexture)
+                    || !ReferenceEquals(textures.MistCur, mist3DCur)
+                    || !ReferenceEquals(textures.MistPrev, mist3DPrev))
                 {
-                    textures = new GasVolumeTextures(gasCur, gasPrev, wideCur, widePrev, windTexture);
+                    textures = new GasVolumeTextures(
+                        gasCur, gasPrev, wideCur, widePrev, windTexture, mist3DCur, mist3DPrev);
                     gasTextures = textures;
                 }
 
@@ -3777,6 +3831,55 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Tight non-empty AO water-mist bounds inside the baked window for the
+        /// M4 3D mist slab. The mist texture stores density in R (G is the open
+        /// flag), so only R decides whether a cell can draw anything. Padded
+        /// two cells for the bilinear feather.
+        /// </summary>
+        private void MeasureMistContentBounds(Color32[] pixels)
+        {
+            int ww = Math.Min(winW, width);
+            int hh = Math.Min(winH, height);
+            int minX = int.MaxValue, minZ = int.MaxValue;
+            int maxX = -1, maxZ = -1;
+            for (int z = 0; z < hh; z++)
+            {
+                int row = (height - 1 - z) * width;
+                for (int x = 0; x < ww; x++)
+                {
+                    if (pixels[row + x].r <= 1)
+                    {
+                        continue;
+                    }
+
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (z < minZ) minZ = z;
+                    if (z > maxZ) maxZ = z;
+                }
+            }
+
+            if (maxX < minX || maxZ < minZ)
+            {
+                mistContentMinX = 0;
+                mistContentMinZ = 0;
+                mistContentW = 0;
+                mistContentH = 0;
+                return;
+            }
+
+            const int pad = 2;
+            int x0 = Math.Max(0, minX - pad);
+            int z0 = Math.Max(0, minZ - pad);
+            int x1 = Math.Min(ww - 1, maxX + pad);
+            int z1 = Math.Min(hh - 1, maxZ + pad);
+            mistContentMinX = x0;
+            mistContentMinZ = z0;
+            mistContentW = x1 - x0 + 1;
+            mistContentH = z1 - z0 + 1;
+        }
+
+        /// <summary>
         /// Zeroes the baked window (not the ring outside it) of a capacity-sized staging
         /// buffer.
         /// </summary>
@@ -3943,6 +4046,10 @@ namespace VisualTweaks
             if (channel == "gas")
             {
                 MeasureGasContentBounds(pixels);
+            }
+            else
+            {
+                MeasureMistContentBounds(pixels);
             }
             write.SetPixels32(pixels);
             // No mip chain on the density texture: the wide field is its own texture.

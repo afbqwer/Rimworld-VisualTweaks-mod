@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using RimWorld;
 using Verse;
+using VisualTweaks.ColdMist3D;
 
 namespace VisualTweaks
 {
@@ -126,6 +127,18 @@ namespace VisualTweaks
         private bool loggedDraw;
         private bool wasPaused;
 
+        // M4 3D route: tight footprint of painted cold cells inside the current
+        // window (relative to winMinX/winMinZ, padded), so the shallow 3D slab is
+        // only submitted over the cold rooms instead of the whole view.
+        private const int ContentPad = 2;
+        private int contentMinX;
+        private int contentMinZ;
+        private int contentW;
+        private int contentH;
+        private ColdMistVolumeModel? volumeModel;
+        private ColdMist3DTextures? volumeTextures;
+        private bool loggedDraw3D;
+
         internal void Draw(Map map, CellRect view, bool paused, TimeSpeed speed, int tick)
         {
             // Zero opacity means there is nothing to draw, so do not even allocate for it.
@@ -188,31 +201,70 @@ namespace VisualTweaks
                 return;
             }
 
-            EnsureQuad(mesh);
-
             float startNorm = Normalise(VisualTweaksSettings.coldMistStartTemp);
             float fullNorm = Normalise(VisualTweaksSettings.coldMistFullTemp);
 
+            // M4: in the IsoRim 3D view the cold room mist becomes a thin,
+            // ground-hugging 3D volume (shallow slice slab, see
+            // VisualTweaks3DColdMist.frag.glsl). If the presenter is missing or
+            // the 3D view is off, the original 2D quad below runs untouched.
+            float opacity = Mathf.Clamp(VisualTweaksSettings.coldMistOpacity, 0f, 1f);
+            float scale = Mathf.Clamp(
+                VisualTweaksSettings.coldMistScale,
+                VisualTweaksSettings.MinColdScale,
+                VisualTweaksSettings.MaxColdScale);
+            float speedValue = Mathf.Clamp(
+                VisualTweaksSettings.coldMistSpeed,
+                VisualTweaksSettings.MinColdSpeed,
+                VisualTweaksSettings.MaxColdSpeed);
+            float coverage = Mathf.Clamp01(VisualTweaksSettings.coldMistCoverage);
+            if (ColdMist3DRuntime.Active && maskTexture != null && contentW > 0 && contentH > 0)
+            {
+                ColdMistVolumeModel volume = volumeModel ??= new ColdMistVolumeModel();
+                volume.OriginX = winMinX;
+                volume.OriginZ = winMinZ;
+                volume.Width = winW;
+                volume.Height = winH;
+                volume.TexW = mapWidth;
+                volume.TexH = mapHeight;
+                volume.ContentMinX = contentMinX;
+                volume.ContentMinZ = contentMinZ;
+                volume.ContentW = contentW;
+                volume.ContentH = contentH;
+                volume.Mode = 0; // room temperature mask
+                volume.Time = shaderTime;
+                volume.Opacity = opacity;
+                volume.Scale = scale;
+                volume.Speed = speedValue;
+                volume.StartNorm = startNorm;
+                volume.FullNorm = fullNorm;
+                volume.Coverage = coverage;
+                volume.Fade = 1f;
+                volume.TopHeight = 0f; // presenter resolves WallHeight * look.HeightFraction
+
+                if (volumeTextures == null || !ReferenceEquals(volumeTextures.MaskCur, maskTexture))
+                {
+                    volumeTextures = new ColdMist3DTextures(maskTexture, maskTexture);
+                }
+
+                if (ColdMist3DRuntime.TryDraw(map, volume, volumeTextures))
+                {
+                    VisualTweaksLog.TraceOnce(
+                        ref loggedDraw3D,
+                        "Cold mist drawing 3D slab over " + contentW + "x" + contentH
+                        + " cold cells inside a " + winW + "x" + winH + " window.");
+                    return;
+                }
+            }
+
+            EnsureQuad(mesh);
+
             material.SetVector(
                 ParamsId,
-                new Vector4(
-                    shaderTime,
-                    Mathf.Clamp(VisualTweaksSettings.coldMistOpacity, 0f, 1f),
-                    Mathf.Clamp(
-                        VisualTweaksSettings.coldMistScale,
-                        VisualTweaksSettings.MinColdScale,
-                        VisualTweaksSettings.MaxColdScale),
-                    Mathf.Clamp(
-                        VisualTweaksSettings.coldMistSpeed,
-                        VisualTweaksSettings.MinColdSpeed,
-                        VisualTweaksSettings.MaxColdSpeed)));
+                new Vector4(shaderTime, opacity, scale, speedValue));
             material.SetVector(
                 Params2Id,
-                new Vector4(
-                    startNorm,
-                    fullNorm,
-                    Mathf.Clamp01(VisualTweaksSettings.coldMistCoverage),
-                    0f));
+                new Vector4(startNorm, fullNorm, coverage, 0f));
             material.SetVector(
                 WindowId,
                 new Vector4(1f / mapWidth, 1f / mapHeight, 0f, 0f));
@@ -519,6 +571,56 @@ namespace VisualTweaks
             Texture2D texture = maskTexture!;
             texture.SetPixels32(maskPixels);
             texture.Apply(false, false);
+            MeasureContentBounds();
+        }
+
+        /// <summary>
+        /// Records the tight footprint of painted cold-room cells inside the
+        /// current window for the 3D slab mesh. Any nonzero alpha is a painted
+        /// cold cell: BakeRect clears the window first and only writes rooms
+        /// below the start temperature. Padded so the bilinear temperature /
+        /// indoor feather at a wall is never clipped into a straight quad edge.
+        /// </summary>
+        private void MeasureContentBounds()
+        {
+            int ww = Math.Min(winW, mapWidth);
+            int hh = Math.Min(winH, mapHeight);
+            int minX = int.MaxValue, minZ = int.MaxValue;
+            int maxX = -1, maxZ = -1;
+            for (int z = 0; z < hh; z++)
+            {
+                int row = (mapHeight - 1 - (winMinZ + z)) * mapWidth + winMinX;
+                for (int x = 0; x < ww; x++)
+                {
+                    if (maskPixels[row + x].a == 0)
+                    {
+                        continue;
+                    }
+
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (z < minZ) minZ = z;
+                    if (z > maxZ) maxZ = z;
+                }
+            }
+
+            if (maxX < minX || maxZ < minZ)
+            {
+                contentMinX = 0;
+                contentMinZ = 0;
+                contentW = 0;
+                contentH = 0;
+                return;
+            }
+
+            int x0 = Math.Max(0, minX - ContentPad);
+            int z0 = Math.Max(0, minZ - ContentPad);
+            int x1 = Math.Min(ww - 1, maxX + ContentPad);
+            int z1 = Math.Min(hh - 1, maxZ + ContentPad);
+            contentMinX = x0;
+            contentMinZ = z0;
+            contentW = x1 - x0 + 1;
+            contentH = z1 - z0 + 1;
         }
 
         private void MarkBaked()
@@ -788,6 +890,11 @@ namespace VisualTweaks
             }
 
             maskPixels = Array.Empty<Color32>();
+            volumeTextures = null;
+            contentMinX = 0;
+            contentMinZ = 0;
+            contentW = 0;
+            contentH = 0;
             mapWidth = 0;
             mapHeight = 0;
             uploadedHash = uint.MaxValue;

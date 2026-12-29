@@ -48,9 +48,10 @@ namespace VisualTweaks.IsoRim3D
                 Shield3DSeam.CreatePresenter = CreateShieldPresenter;
                 Shockwave3DSeam.CreatePresenter = CreateShockwavePresenter;
                 Gas3DSeam.CreatePresenter = CreateGasPresenter;
+                ColdMist3DSeam.CreatePresenter = CreateColdMistPresenter;
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
-                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas).");
+                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas, ground-hugging cold mist).");
             }
             catch (Exception ex)
             {
@@ -62,6 +63,7 @@ namespace VisualTweaks.IsoRim3D
                 Shield3DSeam.CreatePresenter = null;
                 Shockwave3DSeam.CreatePresenter = null;
                 Gas3DSeam.CreatePresenter = null;
+                ColdMist3DSeam.CreatePresenter = null;
             }
         }
 
@@ -83,6 +85,11 @@ namespace VisualTweaks.IsoRim3D
         private static IGas3DPresenter? CreateGasPresenter()
         {
             return new GasPresenter3D();
+        }
+
+        private static IColdMist3DPresenter? CreateColdMistPresenter()
+        {
+            return new ColdMistPresenter3D();
         }
 
         /// <summary>

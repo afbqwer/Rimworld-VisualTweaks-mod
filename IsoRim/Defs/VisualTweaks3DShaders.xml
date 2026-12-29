@@ -247,4 +247,44 @@
       </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>
+  <!--
+    M4 cold mist: ground-hugging thin 3D mist volume (room cold mist + AO water
+    mist channel). Shallow integration slab (16 horizontal slices, ~0.14 *
+    WallHeight ≈ 0.35 cells) over the tight non-empty mask footprint. The
+    fragment shader evaluates true-space height falloff, a noise-carved
+    billowing top, in-place 3D churn and Beer-Lambert slice thickness; each
+    slice is depth-tested on its own so walls / roofs clip the haze at its real
+    height. Two mask modes share the pipeline:
+      mode 0  room temperature mask (whole-map RGBA, R temp, A indoor)
+      mode 1  AO mist density field (window RGBA, RG density*open, current /
+              previous cross-fade with their own window mappings)
+    Queue 3005: after the gas volume (3000), before IsoRim's lighting overlay
+    (3099/3100), so night / indoor shading still darkens the mist, and below
+    IsoRimFog (3175). Alpha blend, depth tested, no depth write, no culling.
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DColdMist</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DColdMist.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DColdMist.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Alpha</blendMode>
+      <renderQueue>3005</renderQueue>
+      <textureWrapOverrides>
+        <li>
+          <key>_ColdMask</key>
+          <value>Clamp</value>
+        </li>
+        <li>
+          <key>_ColdMaskPrev</key>
+          <value>Clamp</value>
+        </li>
+      </textureWrapOverrides>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>

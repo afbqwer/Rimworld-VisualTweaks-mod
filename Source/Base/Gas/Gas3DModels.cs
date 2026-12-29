@@ -7,6 +7,7 @@
 // one look table.
 
 using System;
+using VisualTweaks.ColdMist3D;
 
 namespace VisualTweaks.Gas3D
 {
@@ -80,6 +81,14 @@ namespace VisualTweaks.Gas3D
 
         /// <summary>Gas ceiling in true cells; &lt;= 0 lets the presenter resolve WallHeight * look.HeightFraction.</summary>
         public float TopHeight;
+
+        /// <summary>
+        /// Optional AO water-mist channel (the gas field's mist term). When the
+        /// 3D field draws it, this rides along as a separate shallow,
+        /// ground-hugging cold mist slab inside the same presenter draw, so AO
+        /// mist is no longer lost while the 3D gas field is active.
+        /// </summary>
+        public ColdMistVolumeModel? Mist;
     }
 
     /// <summary>

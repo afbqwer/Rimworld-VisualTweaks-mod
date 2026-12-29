@@ -66,22 +66,23 @@ namespace VisualTweaks.IsoRim3D
 
         private Material? material;
         private Mesh? mesh;
+        private ColdMistVolumeDraw? mistDraw;
         private bool loggedDraw;
 
         public bool Available => IsoRimApi.ViewReady;
 
         public bool Draw(Map map, GasVolumeModel model, GasVolumeTextures textures)
         {
-            if (model == null || textures == null || textures.GasCur == null)
+            if (model == null || textures == null)
             {
                 return false;
             }
 
-            // No gas in the window (only AO mist may be present): let the Base
-            // renderer keep its 2D path, which still draws the mist channel.
-            if (model.ContentW <= 0 || model.ContentH <= 0)
+            // No gas in the window: AO water mist may still be present on its
+            // own; draw just its shallow cold mist slab (if any).
+            if (model.ContentW <= 0 || model.ContentH <= 0 || textures.GasCur == null)
             {
-                return false;
+                return DrawMistOnly(model, textures);
             }
 
             material ??= CreateMaterial();
@@ -168,8 +169,34 @@ namespace VisualTweaks.IsoRim3D
                 0,
                 new DrawPropertyBlock(props.AsSpan()));
 
+            // AO water mist rides along as a separate shallow, ground-hugging
+            // cold mist slab (cold mist shader, density mode). Drawn after the
+            // gas volume; its queue 3005 keeps the same order in-game.
+            if (model.Mist != null
+                && textures.MistCur != null
+                && model.Mist.ContentW > 0
+                && model.Mist.ContentH > 0)
+            {
+                mistDraw ??= new ColdMistVolumeDraw();
+                mistDraw.Submit(model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
+            }
+
             VisualTweaksLog.TraceOnce(ref loggedDraw, "Gas 3D presenter drawing (VisualTweaks3DGas).");
             return true;
+        }
+
+        private bool DrawMistOnly(GasVolumeModel model, GasVolumeTextures textures)
+        {
+            if (model.Mist == null
+                || textures.MistCur == null
+                || model.Mist.ContentW <= 0
+                || model.Mist.ContentH <= 0)
+            {
+                return false;
+            }
+
+            mistDraw ??= new ColdMistVolumeDraw();
+            return mistDraw.Submit(model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
         }
 
         // ---- mesh & material ---------------------------------------------------
@@ -255,6 +282,12 @@ namespace VisualTweaks.IsoRim3D
             {
                 UnityEngine.Object.Destroy(mesh);
                 mesh = null;
+            }
+
+            if (mistDraw != null)
+            {
+                mistDraw.Dispose();
+                mistDraw = null;
             }
         }
     }

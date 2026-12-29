@@ -30,18 +30,26 @@ namespace VisualTweaks
         public readonly Texture2D? WidePrev;
         public readonly Texture2D? Wind;
 
+        /// <summary>AO water-mist density halves (optional; null when the mist channel is empty).</summary>
+        public readonly Texture2D? MistCur;
+        public readonly Texture2D? MistPrev;
+
         public GasVolumeTextures(
             Texture2D? gasCur,
             Texture2D? gasPrev,
             Texture2D? wideCur,
             Texture2D? widePrev,
-            Texture2D? wind)
+            Texture2D? wind,
+            Texture2D? mistCur = null,
+            Texture2D? mistPrev = null)
         {
             GasCur = gasCur;
             GasPrev = gasPrev;
             WideCur = wideCur;
             WidePrev = widePrev;
             Wind = wind;
+            MistCur = mistCur;
+            MistPrev = mistPrev;
         }
     }
 
