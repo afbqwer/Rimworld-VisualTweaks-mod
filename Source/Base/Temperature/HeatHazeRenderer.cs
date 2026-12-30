@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using RimWorld;
 using Verse;
+using VisualTweaks.HeatHaze3D;
 
 namespace VisualTweaks
 {
@@ -167,6 +168,14 @@ namespace VisualTweaks
         private int quadWidth = -1;
         private int quadHeight = -1;
 
+        // Reused snapshot handed to the optional IsoRim 3D presenter. Content*
+        // is the padded window-local bounding box of cells that can shimmer.
+        private readonly HeatHazeVolumeModel model3D = new HeatHazeVolumeModel();
+        private int contentMinX;
+        private int contentMinZ;
+        private int contentW;
+        private int contentH;
+
         private float shaderTime;
         private float lastBake = float.NegativeInfinity;
         private float bakeInterval = BakeInterval;
@@ -254,10 +263,15 @@ namespace VisualTweaks
 
             if (!HasVisibleHeat())
             {
+                contentW = 0;
+                contentH = 0;
                 return;
             }
 
-            EnsureQuad(mesh);
+            if (bakeDue || contentW <= 0 || contentH <= 0)
+            {
+                MeasureContent();
+            }
 
             float startNorm = Mathf.Clamp01(
                 VisualTweaksSettings.heatHazeStartTemp / VisualTweaksSettings.HeatTempNormMax);
@@ -267,6 +281,21 @@ namespace VisualTweaks
             {
                 fullNorm = Mathf.Min(1f, startNorm + 0.005f);
             }
+
+            // IsoRim 3D presenter: screen-space refraction integrated through a
+            // real 3D plume over the hot columns. Returns false whenever IsoRim
+            // is absent, the 3D view is off, or the presenter is unavailable, in
+            // which case the original 2D quad path below runs untouched.
+            if (maskTexture != null && contentW > 0 && contentH > 0)
+            {
+                FillModel3D(startNorm, fullNorm);
+                if (HeatHaze3DRuntime.TryDraw(map, model3D, maskTexture))
+                {
+                    return;
+                }
+            }
+
+            EnsureQuad(mesh);
 
             material.SetVector(
                 ParamsId,
@@ -1406,6 +1435,98 @@ namespace VisualTweaks
                 new Vector3(winW, 16f, winH));
         }
 
+        /// <summary>
+        /// Padded bounding box of the cells in the baked window that can produce
+        /// shimmer (temperature at/above the start threshold, or an active fire /
+        /// orbital channel). The 3D shader uses it as a cheap early-out and the
+        /// presenter as a guard so a hot-but-empty mask never submits a pass.
+        /// </summary>
+        private void MeasureContent()
+        {
+            float startNorm = Mathf.Clamp01(
+                VisualTweaksSettings.heatHazeStartTemp / VisualTweaksSettings.HeatTempNormMax);
+            int tempFloor = Mathf.Max(0, Mathf.FloorToInt(startNorm * 255f) - 1);
+            bool fireOn = VisualTweaksSettings.heatHazeFireBoost > 0.01f;
+            bool orbitalOn = VisualTweaksSettings.orbitalBeamHeatHazeEnabled
+                && VisualTweaksSettings.orbitalBeamHeatHazeStrength > 0.01f
+                && VisualTweaksSettings.orbitalBeamHeatHazeAmplitude > 0.01f;
+
+            int minX = int.MaxValue, minZ = int.MaxValue;
+            int maxX = int.MinValue, maxZ = int.MinValue;
+            for (int z = 0; z < winH; z++)
+            {
+                int row = (capacityH - 1 - z) * capacityW;
+                for (int x = 0; x < winW; x++)
+                {
+                    Color32 c = maskPixels[row + x];
+                    bool hot = c.r >= tempFloor
+                        || (fireOn && c.g > 0)
+                        || (orbitalOn && c.b > 0);
+                    if (!hot)
+                    {
+                        continue;
+                    }
+
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (z < minZ) minZ = z;
+                    if (z > maxZ) maxZ = z;
+                }
+            }
+
+            if (maxX < minX || maxZ < minZ)
+            {
+                contentW = 0;
+                contentH = 0;
+                return;
+            }
+
+            // Two cells of padding covers the bilinear footprint of the mask.
+            minX = Mathf.Max(0, minX - 2);
+            minZ = Mathf.Max(0, minZ - 2);
+            maxX = Mathf.Min(winW - 1, maxX + 2);
+            maxZ = Mathf.Min(winH - 1, maxZ + 2);
+            contentMinX = minX;
+            contentMinZ = minZ;
+            contentW = maxX - minX + 1;
+            contentH = maxZ - minZ + 1;
+        }
+
+        private void FillModel3D(float startNorm, float fullNorm)
+        {
+            model3D.CapacityW = capacityW;
+            model3D.CapacityH = capacityH;
+            model3D.WinMinX = winMinX;
+            model3D.WinMinZ = winMinZ;
+            model3D.WinW = winW;
+            model3D.WinH = winH;
+            model3D.ContentMinX = contentMinX;
+            model3D.ContentMinZ = contentMinZ;
+            model3D.ContentW = contentW;
+            model3D.ContentH = contentH;
+            model3D.Time = shaderTime;
+            model3D.Intensity = Mathf.Clamp(VisualTweaksSettings.heatHazeIntensity, 0f, 3f);
+            model3D.Scale = Mathf.Clamp(VisualTweaksSettings.heatHazeScale, 0.05f, 5f);
+            model3D.Speed = Mathf.Clamp(
+                VisualTweaksSettings.heatHazeSpeed,
+                VisualTweaksSettings.MinHeatSpeed,
+                VisualTweaksSettings.MaxHeatSpeed);
+            model3D.StartNorm = startNorm;
+            model3D.FullNorm = fullNorm;
+            model3D.FireBoost = Mathf.Clamp(VisualTweaksSettings.heatHazeFireBoost, 0f, 2f);
+            model3D.Amplitude = Mathf.Clamp(VisualTweaksSettings.heatHazeAmplitude, 0f, 16f);
+            model3D.OrbitalStrength = VisualTweaksSettings.orbitalBeamHeatHazeEnabled
+                ? Mathf.Clamp(
+                    VisualTweaksSettings.orbitalBeamHeatHazeStrength,
+                    VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                    VisualTweaksSettings.MaxOrbitalBeamHeatHaze)
+                : 0f;
+            model3D.OrbitalAmplitude = Mathf.Clamp(
+                VisualTweaksSettings.orbitalBeamHeatHazeAmplitude,
+                VisualTweaksSettings.MinOrbitalBeamHeatHaze,
+                VisualTweaksSettings.MaxOrbitalBeamHeatAmplitude);
+        }
+
         public void Dispose()
         {
             if (maskTexture != null)
@@ -1445,6 +1566,10 @@ namespace VisualTweaks
             winH = 0;
             lastBake = float.NegativeInfinity;
             wasPaused = false;
+            contentMinX = 0;
+            contentMinZ = 0;
+            contentW = 0;
+            contentH = 0;
         }
     }
 }

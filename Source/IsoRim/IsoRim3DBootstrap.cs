@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using Verse;
 using VisualTweaks.Beam3D;
+using VisualTweaks.HeatHaze3D;
 using IsoRimApi = global::IsoRim.Api;
 
 namespace VisualTweaks.IsoRim3D
@@ -49,9 +50,19 @@ namespace VisualTweaks.IsoRim3D
                 Shockwave3DSeam.CreatePresenter = CreateShockwavePresenter;
                 Gas3DSeam.CreatePresenter = CreateGasPresenter;
                 ColdMist3DSeam.CreatePresenter = CreateColdMistPresenter;
+                if (version >= 66)
+                {
+                    HeatHaze3DSeam.CreatePresenter = CreateHeatHazePresenter;
+                }
+                else
+                {
+                    Log.Warning("[Visual Tweaks] IsoRim API version " + version
+                        + " lacks CurrentViewPose (needs 66+); 3D heat haze disabled, keeping 2D.");
+                }
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
-                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas, ground-hugging cold mist).");
+                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas, ground-hugging cold mist"
+                    + (version >= 66 ? ", volumetric heat haze" : string.Empty) + ").");
             }
             catch (Exception ex)
             {
@@ -64,6 +75,7 @@ namespace VisualTweaks.IsoRim3D
                 Shockwave3DSeam.CreatePresenter = null;
                 Gas3DSeam.CreatePresenter = null;
                 ColdMist3DSeam.CreatePresenter = null;
+                HeatHaze3DSeam.CreatePresenter = null;
             }
         }
 
@@ -90,6 +102,11 @@ namespace VisualTweaks.IsoRim3D
         private static IColdMist3DPresenter? CreateColdMistPresenter()
         {
             return new ColdMistPresenter3D();
+        }
+
+        private static IHeatHaze3DPresenter? CreateHeatHazePresenter()
+        {
+            return new HeatHazePresenter3D();
         }
 
         /// <summary>

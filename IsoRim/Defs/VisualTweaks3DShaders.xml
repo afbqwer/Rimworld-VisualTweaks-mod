@@ -287,4 +287,47 @@
       </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>
+<!--
+    M5: volumetric heat-haze refraction (full-screen screen-space pass).
+    Casts the real view ray per pixel through a true-space hot-air plume above
+    the baked heat mask, clips every height sample against IsoRim's reverse-Z
+    scene depth copy (_IsoSceneDepth), and bends the scene grab by the camera-
+    plane turbulence gradient. Opaque replacement (Alpha blend, alpha = 1),
+    depth test off / depth write off (full-screen quad).
+
+    Queue contract:
+      - sceneGrab "VisualTweaksHeat" at 3153: after the shockwave pass (3152),
+        before IsoRimFog (3175). The copy therefore already includes additive
+        layers, shockwave refraction and all scene geometry.
+      - material renderQueue 3154: writes before fog / roofs, so fog of war,
+        roof cut-away and the later colour grade still apply to the pass.
+    The presenter refuses to draw unless the def reports a SceneGrab and
+    IsoRim's scene depth copy is confirmed live (otherwise 3D is disabled and
+    the 2D heat-haze quad keeps running).
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DHeatHaze</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DHeatHaze.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DHeatHaze.frag.glsl</fragmentShaderFileName>
+      <useTexture>true</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>false</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Alpha</blendMode>
+      <renderQueue>3154</renderQueue>
+      <sceneGrab>
+        <name>VisualTweaksHeat</name>
+        <queue>3153</queue>
+      </sceneGrab>
+      <textureWrapOverrides>
+        <li>
+          <key>_HeatMask</key>
+          <value>Clamp</value>
+        </li>
+      </textureWrapOverrides>
+    </shaderProgram>
+  </ShaderDef>
 </Defs>
