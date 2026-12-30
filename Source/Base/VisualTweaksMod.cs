@@ -250,6 +250,32 @@ namespace VisualTweaks
             Widgets.EndScrollView();
         }
 
+        /// <summary>
+        /// Shown on sections whose effect has no IsoRim 3D version and is therefore
+        /// switched off automatically while IsoRim's 3D view is live. Only appears
+        /// while the optional IsoRim assembly is loaded; switches to the warning
+        /// colour while the effect is actually suppressed right now.
+        /// </summary>
+        private static void IsoRim3DDisabledNote(
+            Listing_Standard listing,
+            string idleKey,
+            string activeKey)
+        {
+            if (!IsoRim3DGate.Available)
+            {
+                return;
+            }
+
+            if (IsoRim3DGate.Suppressed)
+            {
+                SettingsLayout.Warning(listing, activeKey.Translate());
+            }
+            else
+            {
+                SettingsLayout.Note(listing, idleKey.Translate());
+            }
+        }
+
         private static void DoWindTab(Listing_Standard listing)
         {
             SettingsLayout.Header(listing, "VisualTweaks_Wind_GroupRender".Translate());
@@ -258,6 +284,10 @@ namespace VisualTweaks
                 ref VisualTweaksSettings.replaceAORenderer,
                 "VisualTweaks_Wind_ReplaceRendererTip".Translate());
             SettingsLayout.Note(listing, "VisualTweaks_Wind_AOButtonHint".Translate());
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_WindNote",
+                "VisualTweaks_IsoRim3D_WindNoteActive");
 
             SettingsLayout.Header(listing, "VisualTweaks_Wind_GroupStyle".Translate());
             int current = StyleIndexOf(VisualTweaksSettings.style);
@@ -745,6 +775,10 @@ namespace VisualTweaks
                 "VisualTweaks_Gas_ReplaceDeadlife".Translate(),
                 ref VisualTweaksSettings.gasFieldReplaceDeadlife,
                 "VisualTweaks_Gas_ReplaceDeadlifeTip".Translate());
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_DeadlifeNote",
+                "VisualTweaks_IsoRim3D_DeadlifeNoteActive");
 
             SettingsLayout.Header(listing, "VisualTweaks_Gas_GroupDebug".Translate());
             SettingsLayout.DevModeCheckbox(
@@ -949,6 +983,11 @@ namespace VisualTweaks
                 SettingsLayout.Warning(listing, "VisualTweaks_MechSpark_ShaderMissing".Translate());
             }
 
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_DisabledNote",
+                "VisualTweaks_IsoRim3D_DisabledNoteActive");
+
             VisualTweaksSettings.mechSparkIntensity = SettingsLayout.Slider(
                 listing,
                 "VisualTweaks_MechSpark_Intensity".Translate(),
@@ -1011,6 +1050,11 @@ namespace VisualTweaks
             {
                 SettingsLayout.Warning(listing, "VisualTweaks_BuildingImpact_ShaderMissing".Translate());
             }
+
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_DisabledNote",
+                "VisualTweaks_IsoRim3D_DisabledNoteActive");
 
             VisualTweaksSettings.buildingImpactIntensity = SettingsLayout.Slider(
                 listing,
@@ -1324,6 +1368,10 @@ namespace VisualTweaks
         {
             SettingsLayout.Header(listing, "VisualTweaks_HeatMark_Group".Translate());
             SettingsLayout.Note(listing, "VisualTweaks_HeatMark_Note".Translate());
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_DisabledNote",
+                "VisualTweaks_IsoRim3D_DisabledNoteActive");
 
             listing.CheckboxLabeled(
                 "VisualTweaks_HeatMark_AbovePlants".Translate(),
@@ -2867,6 +2915,11 @@ namespace VisualTweaks
             {
                 SettingsLayout.Warning(listing, "VisualTweaks_Leak_ShaderMissing".Translate());
             }
+
+            IsoRim3DDisabledNote(
+                listing,
+                "VisualTweaks_IsoRim3D_DisabledNote",
+                "VisualTweaks_IsoRim3D_DisabledNoteActive");
 
             SettingsLayout.SubHeader(listing, "VisualTweaks_Leak_GroupLook".Translate());
             VisualTweaksSettings.vacuumLeakIntensity = SettingsLayout.Slider(

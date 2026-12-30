@@ -17,6 +17,16 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
+            // Not adapted to IsoRim's 3D view: this pass draws per-cell vanilla
+            // sprite quads that would still lie flat on the ground there, so it is
+            // auto-disabled while the 3D view is live. (With gasFieldReplaceDeadlife
+            // on — the default — the gas field's 3D volume already shades the dust
+            // and this pass is skipped anyway.)
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             // The field already shades dust in this mode, so this pass would only ever
             // paint a second copy on top of it.
             if (!GasFieldBridge.Active || VisualTweaksSettings.gasFieldReplaceDeadlife)

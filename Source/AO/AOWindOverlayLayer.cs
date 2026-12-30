@@ -49,6 +49,15 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
+            // Not adapted to IsoRim's 3D view: the streamline overlay is built for
+            // the flat top-down grid, so it is auto-disabled while the 3D view is
+            // live. Clearing windReady makes the first flat frame rebuild in full.
+            if (IsoRim3DGate.Suppressed)
+            {
+                windReady = false;
+                return;
+            }
+
             if (!VisualTweaksSettings.ReplacementEnabled)
             {
                 windReady = false;

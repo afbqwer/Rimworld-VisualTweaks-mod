@@ -43,6 +43,13 @@ namespace VisualTweaks
             float damage,
             float bodySize)
         {
+            // Not adapted to IsoRim's 3D view (camera-facing quads lie flat there):
+            // auto-disabled while that view is live, restored on the flat view.
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             TickManager? tickManager = Find.TickManager;
             bool useTicks = tickManager != null;
             int startTick = tickManager?.TicksGame ?? 0;
@@ -132,6 +139,13 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
+            // Auto-disabled in IsoRim's 3D view; no new bursts are queued while it
+            // is live, so there is nothing stale to show when the flat view returns.
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             if (!MechSparkBridge.Active || bursts.Count == 0)
             {
                 return;

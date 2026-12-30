@@ -565,6 +565,14 @@
   <VisualTweaks_Leak_Trace>记录缺口强度日志（开发者模式）</VisualTweaks_Leak_Trace>
   <VisualTweaks_Leak_TraceTip>仅供开发者排查问题时使用。开启后会持续写入大量日志，正常游戏请保持关闭。</VisualTweaks_Leak_TraceTip>
 
+  <!-- IsoRim 3D 模式自动禁用提示 -->
+  <VisualTweaks_IsoRim3D_DisabledNote>IsoRim 3D 模式下此效果会自动禁用（尚未适配 3D，仍是平面贴片）；切回平面视图后自动恢复。</VisualTweaks_IsoRim3D_DisabledNote>
+  <VisualTweaks_IsoRim3D_DisabledNoteActive>IsoRim 3D 模式已开启：此效果当前已自动禁用，切回平面视图后自动恢复。</VisualTweaks_IsoRim3D_DisabledNoteActive>
+  <VisualTweaks_IsoRim3D_DeadlifeNote>关闭此项后改用的原版死灵尘贴图通道尚未适配 IsoRim 3D，3D 模式下会自动禁用（此时死灵尘不显示）；保持开启时由 3D 气体场绘制，不受影响。</VisualTweaks_IsoRim3D_DeadlifeNote>
+  <VisualTweaks_IsoRim3D_DeadlifeNoteActive>IsoRim 3D 模式已开启：若关闭此项，死灵尘将不显示（原版贴图通道在 3D 模式下已自动禁用）；保持开启则由 3D 气体场正常绘制。</VisualTweaks_IsoRim3D_DeadlifeNoteActive>
+  <VisualTweaks_IsoRim3D_WindNote>IsoRim 3D 模式下风场流线会自动禁用（尚未适配 3D）；切回平面视图后自动恢复。</VisualTweaks_IsoRim3D_WindNote>
+  <VisualTweaks_IsoRim3D_WindNoteActive>IsoRim 3D 模式已开启：风场流线当前已自动禁用，切回平面视图后自动恢复。</VisualTweaks_IsoRim3D_WindNoteActive>
+
   <!-- Shared color picker window -->
   <VisualTweaks_ColorPicker_Cancel>取消</VisualTweaks_ColorPicker_Cancel>
   <VisualTweaks_ColorPicker_Confirm>确定</VisualTweaks_ColorPicker_Confirm>

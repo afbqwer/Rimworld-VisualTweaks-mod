@@ -50,6 +50,13 @@ namespace VisualTweaks.IsoRim3D
                 Shockwave3DSeam.CreatePresenter = CreateShockwavePresenter;
                 Gas3DSeam.CreatePresenter = CreateGasPresenter;
                 ColdMist3DSeam.CreatePresenter = CreateColdMistPresenter;
+
+                // Effects that are not adapted to the 3D view (vacuum leak, mech
+                // sparks, building impact debris, ground heat marks, the standalone
+                // deadlife dust pass, AO wind streamlines) are auto-disabled while
+                // the 3D view is live. They come back as soon as the flat view is.
+                IsoRim3DGate.IsViewActive = IsViewActive;
+
                 if (version >= 66)
                 {
                     HeatHaze3DSeam.CreatePresenter = CreateHeatHazePresenter;
@@ -62,7 +69,8 @@ namespace VisualTweaks.IsoRim3D
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
                     + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas, ground-hugging cold mist"
-                    + (version >= 66 ? ", volumetric heat haze" : string.Empty) + ").");
+                    + (version >= 66 ? ", volumetric heat haze" : string.Empty)
+                    + "; unadapted effects auto-disabled in 3D: vacuum leak, mech sparks, building impact debris, heat marks, standalone deadlife dust, AO wind streamlines).");
             }
             catch (Exception ex)
             {
@@ -76,7 +84,17 @@ namespace VisualTweaks.IsoRim3D
                 Gas3DSeam.CreatePresenter = null;
                 ColdMist3DSeam.CreatePresenter = null;
                 HeatHaze3DSeam.CreatePresenter = null;
+                IsoRim3DGate.IsViewActive = null;
             }
+        }
+
+        /// <summary>
+        /// True while IsoRim's 3D view is on and has drawn a frame; gates the
+        /// auto-disable of effects that have no 3D presenter.
+        /// </summary>
+        private static bool IsViewActive()
+        {
+            return IsoRimApi.ViewReady;
         }
 
         private static IBeam3DPresenter? CreatePresenter()

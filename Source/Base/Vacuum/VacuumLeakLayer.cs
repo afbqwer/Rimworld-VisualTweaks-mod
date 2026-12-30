@@ -53,6 +53,15 @@ namespace VisualTweaks
                 return;
             }
 
+            // Not adapted to IsoRim's 3D view: the streak strips lie flat on the
+            // ground there, so the whole layer is switched off while that view is
+            // live. It returns as soon as IsoRim is back on the flat view; dtReal /
+            // dtGame are clamped below, so the skipped frames cannot cause a jump.
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             float dtReal = 0f;
             float dtGame = 0f;
             if (lastTick >= 0)

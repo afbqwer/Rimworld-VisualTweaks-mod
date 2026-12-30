@@ -59,6 +59,14 @@ namespace VisualTweaks
             bool useTicks,
             float sizeScale = 1f)
         {
+            // Not adapted to IsoRim's 3D view (ground-plane embers): auto-disabled
+            // while that view is live, so no new marks are queued and the next flat
+            // frame starts clean.
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             if (heatMarks.Count >= MaxHeatMarks)
             {
                 // Oldest = coolest; dropping it is the least visible choice.
@@ -79,6 +87,13 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
+            // Auto-disabled in IsoRim's 3D view; AddMark queues nothing while it is
+            // live and any pre-existing marks expire by age when the flat view returns.
+            if (IsoRim3DGate.Suppressed)
+            {
+                return;
+            }
+
             if (!GraserBeamBridge.HeatActive)
             {
                 if (heatMarks.Count > 0)

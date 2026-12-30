@@ -565,6 +565,14 @@
   <VisualTweaks_Leak_Trace>Log opening intensities (dev mode)</VisualTweaks_Leak_Trace>
   <VisualTweaks_Leak_TraceTip>Only for developer troubleshooting. When on, it writes a lot of log lines, so keep it off during normal play.</VisualTweaks_Leak_TraceTip>
 
+  <!-- IsoRim 3D mode auto-disable notes -->
+  <VisualTweaks_IsoRim3D_DisabledNote>IsoRim 3D mode: this effect is automatically disabled (not adapted to 3D — it would still be a flat overlay) and returns when you switch back to the flat view.</VisualTweaks_IsoRim3D_DisabledNote>
+  <VisualTweaks_IsoRim3D_DisabledNoteActive>IsoRim's 3D view is on: this effect is currently disabled automatically and returns when you switch back to the flat view.</VisualTweaks_IsoRim3D_DisabledNoteActive>
+  <VisualTweaks_IsoRim3D_DeadlifeNote>The vanilla sprite pass used when this is off is not adapted to IsoRim 3D and is disabled automatically there, so deadlife dust is hidden in 3D while this is off. With this on, the 3D gas field shades the dust and it is unaffected.</VisualTweaks_IsoRim3D_DeadlifeNote>
+  <VisualTweaks_IsoRim3D_DeadlifeNoteActive>IsoRim's 3D view is on: with this off, deadlife dust is hidden (the sprite pass is disabled automatically in 3D). With this on, the 3D gas field draws it normally.</VisualTweaks_IsoRim3D_DeadlifeNoteActive>
+  <VisualTweaks_IsoRim3D_WindNote>IsoRim 3D mode: the wind streamline overlay is automatically disabled (not adapted to 3D) and returns when you switch back to the flat view.</VisualTweaks_IsoRim3D_WindNote>
+  <VisualTweaks_IsoRim3D_WindNoteActive>IsoRim's 3D view is on: the wind streamline overlay is currently disabled automatically and returns when you switch back to the flat view.</VisualTweaks_IsoRim3D_WindNoteActive>
+
   <!-- Shared color picker window -->
   <VisualTweaks_ColorPicker_Cancel>Cancel</VisualTweaks_ColorPicker_Cancel>
   <VisualTweaks_ColorPicker_Confirm>Confirm</VisualTweaks_ColorPicker_Confirm>
