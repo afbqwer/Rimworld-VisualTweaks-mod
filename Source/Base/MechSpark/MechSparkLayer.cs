@@ -101,6 +101,9 @@ namespace VisualTweaks
                 center.z += scatter.y;
             }
 
+            // Flat overhead quad in the stock view. Under IsoRim the renderer
+            // rebuilds this as a camera-facing card on the body each frame from
+            // X/Z and the diameter below, using the live camera orientation.
             Matrix4x4 matrix = default;
             matrix.m00 = diameter;
             matrix.m11 = 1f;

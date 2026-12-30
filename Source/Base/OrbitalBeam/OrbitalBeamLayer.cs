@@ -66,7 +66,8 @@ namespace VisualTweaks
             float alpha,
             float head,
             float flash,
-            float seed)
+            float seed,
+            float leanAngle)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -80,33 +81,75 @@ namespace VisualTweaks
 
             ComputeGeometry(w, out float quadW, out float pad);
 
-            // Map-edge extension + fade: on space maps with no edge cover the
-            // sky-side tail dissolves past the border instead of hard-cutting
-            // outside the map rect.
-            BeamEdgeFade.ComputeStartFadeFromImpact(
-                map,
-                impact.x,
-                impact.z,
-                dir.x,
-                dir.z,
-                length,
-                BeamEdgeFade.EdgeFadeLength(pad, 1f),
-                out float extendStart,
-                out float startFade);
-            float drawLength = length + extendStart;
+            Vector3 center;
+            Matrix4x4 matrix;
+            float drawLength;
+            float extendStart;
+            float startFade;
+            float shaderHead = head;
+            float shaderOrigLength = length;
 
-            // Local +Z follows the downward axis (sky entry -> impact), the
-            // same convention as the Graser beam: along 0 at the entry end,
-            // along drawLength at the impact end.
-            float rotation = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 center = impact - dir * drawLength * 0.5f;
-            Vector3 position = new Vector3(
-                center.x,
-                OrbitalBeamRenderer.Altitude,
-                center.z);
-            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            if (IsoRimAdapter.Active)
+            {
+                // Under IsoRim the beam is a real vertical column from the sky
+                // down onto the impact point (the same construction IsoRim uses
+                // for sky strikes), not a strip running north across the map.
+                // The impact is the top of the built column at the target cell;
+                // the descending front slides down the column over the first
+                // ticks exactly as vanilla's lance slides in.
+                IntVec3 impactCell = new IntVec3(
+                    Mathf.FloorToInt(impact.x),
+                    0,
+                    Mathf.FloorToInt(impact.z));
+                IsoRimAdapter.OrbitalImpact(map, impactCell, out float impactHeight, out int rowShift, out bool shown);
+                float reach = Mathf.Max(IsoRimAdapter.SkyTop - impactHeight, 10f);
+                float slideProgress = length > 1e-3f ? Mathf.Clamp01(head / length) : 1f;
+
+                drawLength = reach;
+                extendStart = 0f;
+                startFade = 0f;
+                shaderHead = slideProgress * reach;
+                shaderOrigLength = reach;
+                center = new Vector3(impact.x, 0f, impact.z - rowShift);
+                Vector3 impactTrue = new Vector3(impact.x, impactHeight, impact.z - rowShift);
+                matrix = IsoRimAdapter.OrbitalColumn(impactTrue, leanAngle, quadW, reach, pad);
+                if (!shown)
+                {
+                    // The floor the strike lands on is hidden: keep the effect
+                    // alive (heat hotspots etc. still update) but skip drawing.
+                    alpha = 0f;
+                }
+            }
+            else
+            {
+                // Map-edge extension + fade: on space maps with no edge cover the
+                // sky-side tail dissolves past the border instead of hard-cutting
+                // outside the map rect.
+                BeamEdgeFade.ComputeStartFadeFromImpact(
+                    map,
+                    impact.x,
+                    impact.z,
+                    dir.x,
+                    dir.z,
+                    length,
+                    BeamEdgeFade.EdgeFadeLength(pad, 1f),
+                    out extendStart,
+                    out startFade);
+                drawLength = length + extendStart;
+
+                // Local +Z follows the downward axis (sky entry -> impact), the
+                // same convention as the Graser beam: along 0 at the entry end,
+                // along drawLength at the impact end.
+                float rotation = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+                Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
+                center = impact - dir * drawLength * 0.5f;
+                Vector3 position = new Vector3(
+                    center.x,
+                    OrbitalBeamRenderer.Altitude,
+                    center.z);
+                Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
+                matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            }
 
             float halfLength = (drawLength + pad * 2f) * 0.5f;
             float halfWidth = quadW * 0.5f;
@@ -123,7 +166,7 @@ namespace VisualTweaks
                 beam.ImpactZ = impact.z;
                 beam.Radius = radius;
                 beam.Length = drawLength;
-                beam.OrigLength = length;
+                beam.OrigLength = shaderOrigLength;
                 beam.ExtendStart = extendStart;
                 beam.StartFade = startFade;
                 beam.Width = w;
@@ -131,7 +174,7 @@ namespace VisualTweaks
                 beam.Pad = pad;
                 beam.AgeSec = ageSec;
                 beam.Alpha = alpha;
-                beam.Head = head;
+                beam.Head = shaderHead;
                 beam.Flash = flash;
                 beam.Seed = seed;
                 beam.HeatRadius = heatRadius;
@@ -156,7 +199,7 @@ namespace VisualTweaks
                 ImpactZ = impact.z,
                 Radius = radius,
                 Length = drawLength,
-                OrigLength = length,
+                OrigLength = shaderOrigLength,
                 ExtendStart = extendStart,
                 StartFade = startFade,
                 Width = w,
@@ -164,7 +207,7 @@ namespace VisualTweaks
                 Pad = pad,
                 AgeSec = ageSec,
                 Alpha = alpha,
-                Head = head,
+                Head = shaderHead,
                 Flash = flash,
                 Seed = seed,
                 HeatRadius = heatRadius,

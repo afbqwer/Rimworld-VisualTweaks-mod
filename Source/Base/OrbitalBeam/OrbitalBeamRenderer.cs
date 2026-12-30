@@ -150,7 +150,7 @@ namespace VisualTweaks
                 drawProperties[4] = DrawProperty.Vector(BeamFId, instanceParams[p + 4]);
                 drawProperties[5] = DrawProperty.Vector(BeamGId, instanceParams[p + 5]);
 
-                Graphics.DrawMesh(
+                IsoRimAdapter.DrawSingleMesh(
                     MeshPool.plane10,
                     instanceMatrices[i],
                     material,
