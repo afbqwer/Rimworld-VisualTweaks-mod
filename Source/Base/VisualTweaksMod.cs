@@ -1368,10 +1368,6 @@ namespace VisualTweaks
         {
             SettingsLayout.Header(listing, "VisualTweaks_HeatMark_Group".Translate());
             SettingsLayout.Note(listing, "VisualTweaks_HeatMark_Note".Translate());
-            IsoRim3DDisabledNote(
-                listing,
-                "VisualTweaks_IsoRim3D_DisabledNote",
-                "VisualTweaks_IsoRim3D_DisabledNoteActive");
 
             listing.CheckboxLabeled(
                 "VisualTweaks_HeatMark_AbovePlants".Translate(),

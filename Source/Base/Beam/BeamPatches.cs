@@ -253,6 +253,15 @@ namespace VisualTweaks
                 return true;
             }
 
+            // The second attach link carries the shot's endpoint target: a Thing
+            // when the shot ended on a pawn / building / other thing, or a cell
+            // when it ended on the ground. Ground heat marks only belong on real
+            // ground impacts, so this flag rides along with the Mote-based
+            // notifies below (and the VGE branch reuses the link for its end
+            // position anyway).
+            MoteAttachLink targetLink = link2Ref(dual);
+            bool targetHasThing = targetLink.Target.HasThing;
+
             if (isPulse)
             {
                 // Per-weapon override (PulseBeamCompatDef with weaponDef): the
@@ -268,7 +277,8 @@ namespace VisualTweaks
                     __instance.exactPosition,
                     __instance.exactRotation,
                     __instance.ExactScale.z,
-                    pulseWeaponOverride);
+                    pulseWeaponOverride,
+                    targetHasThing);
             }
             else if (isGraser)
             {
@@ -295,7 +305,7 @@ namespace VisualTweaks
                 // envelope / age / lifespan from the def. The second link being
                 // an out-of-bounds cell marks the source-map outbound beam; the
                 // target-map inbound beam was tagged at spawn.
-                MoteAttachLink link2 = link2Ref(dual);
+                MoteAttachLink link2 = targetLink;
                 Vector3 start = dual.link1.LastDrawPos;
                 Vector3 end = link2.LastDrawPos;
                 bool endOutside = !link2.Target.HasThing
@@ -319,7 +329,8 @@ namespace VisualTweaks
                         VgeBeamPatches.IsInbound(__instance),
                         vgeWidthScale,
                         vgeIntensityScale,
-                        __instance.instanceColor);
+                        __instance.instanceColor,
+                        targetHasThing);
                 }
                 else
                 {
@@ -337,7 +348,8 @@ namespace VisualTweaks
                         VgeBeamPatches.IsInbound(__instance),
                         vgeWidthScale,
                         vgeIntensityScale,
-                        vgeMoteProps!.solidTime >= 0.5f);
+                        vgeMoteProps!.solidTime >= 0.5f,
+                        targetHasThing);
                 }
             }
             else
@@ -353,7 +365,8 @@ namespace VisualTweaks
                     __instance.Alpha,
                     __instance.AgeSecs,
                     pulseCompatProfile!.Def.mote!.Lifespan,
-                    pulseCompatProfile);
+                    pulseCompatProfile,
+                    targetHasThing);
             }
 
             // Suppress the native Graphic_MoteWithAgeSecs draw (the MoteBeam quad).

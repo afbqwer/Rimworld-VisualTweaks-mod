@@ -12,6 +12,13 @@ namespace VisualTweaks
     /// point). Both feed this single layer, so every live mark across both beams
     /// is drawn in one instanced batch.
     ///
+    /// A heat mark is a ground decal by nature: it is only dropped where the
+    /// beam actually hit the ground. Shots that end on a pawn or a building
+    /// (or a sweep head passing over one) leave no ground mark — a mark under a
+    /// standing target would sit at its feet, which reads wrong in the 2D view
+    /// and is plainly wrong under IsoRim's 3D view. Ground-hugging marks stay
+    /// valid in 3D, so this layer needs no 3D presenter and is not gated off.
+    ///
     /// Marks are independent of the Mote that created them: they outlive it and
     /// cool over heatMarkCool seconds (tick time, so they freeze while paused
     /// and follow game speed). Turning a beam's switch off only stops new marks;
@@ -59,14 +66,6 @@ namespace VisualTweaks
             bool useTicks,
             float sizeScale = 1f)
         {
-            // Not adapted to IsoRim's 3D view (ground-plane embers): auto-disabled
-            // while that view is live, so no new marks are queued and the next flat
-            // frame starts clean.
-            if (IsoRim3DGate.Suppressed)
-            {
-                return;
-            }
-
             if (heatMarks.Count >= MaxHeatMarks)
             {
                 // Oldest = coolest; dropping it is the least visible choice.
@@ -85,15 +84,47 @@ namespace VisualTweaks
             });
         }
 
-        public void Draw(Map map, in OverlayFrame frame)
+        /// <summary>
+        /// True when the world position is open ground a heat mark belongs on:
+        /// inside the map and not occupied by a pawn or a building (wall, door,
+        /// furniture, turret, ...). Used by the sources whose beam end is only
+        /// known as a cell / position (the Graser sweep head, VEF laser graphic);
+        /// the Mote-based two-link beams already know from their second attach
+        /// link whether the shot ended on a thing and pass that directly.
+        /// </summary>
+        internal static bool IsOpenGround(Map? map, float x, float z)
         {
-            // Auto-disabled in IsoRim's 3D view; AddMark queues nothing while it is
-            // live and any pre-existing marks expire by age when the flat view returns.
-            if (IsoRim3DGate.Suppressed)
+            if (map == null)
             {
-                return;
+                return false;
             }
 
+            IntVec3 cell = new Vector3(x, 0f, z).ToIntVec3();
+            if (!cell.InBounds(map))
+            {
+                return false;
+            }
+
+            if (cell.GetEdifice(map) != null)
+            {
+                return false;
+            }
+
+            List<Thing> things = map.thingGrid.ThingsListAtFast(cell);
+            for (int i = 0; i < things.Count; i++)
+            {
+                Thing thing = things[i];
+                if (thing is Pawn || thing is Building)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public void Draw(Map map, in OverlayFrame frame)
+        {
             if (!GraserBeamBridge.HeatActive)
             {
                 if (heatMarks.Count > 0)

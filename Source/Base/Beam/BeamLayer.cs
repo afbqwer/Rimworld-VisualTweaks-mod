@@ -76,6 +76,9 @@ namespace VisualTweaks
         /// gates its impact marks, and animationTimeScale stretches the whole
         /// pulse animation (lifetime, decay, flashes, noise / pulse drift) by that
         /// factor — 3 turns the burst-tuned 0.16 s pulse into a 0.48 s pulse.
+        /// <paramref name="targetHasThing"/> is true when the shot ended on a
+        /// thing (pawn, building, ...) instead of the ground; the ground heat
+        /// mark and every other ground mark are skipped in that case.
         /// </summary>
         internal void Track(
             Mote mote,
@@ -83,7 +86,8 @@ namespace VisualTweaks
             Vector3 center,
             float rotation,
             float length,
-            PulseBeamProfile? weaponOverride)
+            PulseBeamProfile? weaponOverride,
+            bool targetHasThing)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -169,10 +173,15 @@ namespace VisualTweaks
             // One heat mark at the impact point per pulse shot (default on). It
             // is dropped only on the first frame this Mote is tracked, so the
             // mark lands where the shot hit even when the beam itself follows a
-            // moving target afterwards.
+            // moving target afterwards. The mark is a ground decal, so a shot
+            // that ended on a thing (pawn, building, ...) leaves none: the
+            // impact is not on the ground.
             float impactX = center.x + dirX * length * 0.5f;
             float impactZ = center.z + dirZ * length * 0.5f;
-            if (groundMarks && VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+            if (groundMarks
+                && !targetHasThing
+                && VisualTweaksSettings.beamHeatMarkEnabled
+                && GraserBeamBridge.HeatActive)
             {
                 heatMarks.AddMark(impactX, impactZ, widthScale);
             }
@@ -271,7 +280,8 @@ namespace VisualTweaks
             float alpha,
             float ageSecs,
             float lifespan,
-            PulseBeamProfile profile)
+            PulseBeamProfile profile,
+            bool targetHasThing)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -325,7 +335,10 @@ namespace VisualTweaks
             float impactZ = center.z + dirZ * length * 0.5f;
             if (profile.GroundMarks)
             {
-                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                // Ground heat marks only on real ground impacts (see Track).
+                if (!targetHasThing
+                    && VisualTweaksSettings.beamHeatMarkEnabled
+                    && GraserBeamBridge.HeatActive)
                 {
                     heatMarks.AddMark(impactX, impactZ, widthScale);
                 }
@@ -435,7 +448,8 @@ namespace VisualTweaks
             bool inbound,
             float widthScale,
             float intensityScale,
-            bool sustained)
+            bool sustained,
+            bool targetHasThing)
         {
             float life = Mathf.Max(lifespan, 0.05f);
             if (ageSecs >= life)
@@ -513,7 +527,11 @@ namespace VisualTweaks
 
             if (!endOutside)
             {
-                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                // Ground heat marks only on real ground impacts: a beam that
+                // ended on a thing (pawn, building, ...) leaves none.
+                if (!targetHasThing
+                    && VisualTweaksSettings.beamHeatMarkEnabled
+                    && GraserBeamBridge.HeatActive)
                 {
                     // Scale the ember with the VGE beam's width factor (2 for
                     // the stock def) so the impact attachment matches the beam.
@@ -636,7 +654,11 @@ namespace VisualTweaks
 
             float impactX = centerX + dirX * length * 0.5f;
             float impactZ = centerZ + dirZ * length * 0.5f;
-            if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+            // VEF's graphic carries positions only (no target link), so ask the
+            // cell grid: no ground mark under a pawn or building.
+            if (VisualTweaksSettings.beamHeatMarkEnabled
+                && GraserBeamBridge.HeatActive
+                && HeatMarkLayer.IsOpenGround(graphic.Map, impactX, impactZ))
             {
                 heatMarks.AddMark(impactX, impactZ, widthScale);
             }

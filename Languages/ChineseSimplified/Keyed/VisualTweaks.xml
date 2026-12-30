@@ -159,7 +159,7 @@
   <VisualTweaks_Beam_RandomLanding>打偏时光束落点更自然</VisualTweaks_Beam_RandomLanding>
   <VisualTweaks_Beam_RandomLandingTip>原版光束打偏时会收在格子正中心，看着很死板。开启（默认）后会稍微偏一点，像普通子弹一样。打中目标的光束不受影响。关闭可恢复原版效果。</VisualTweaks_Beam_RandomLandingTip>
   <VisualTweaks_Beam_HeatMark>命中点留下炙热痕迹</VisualTweaks_Beam_HeatMark>
-  <VisualTweaks_Beam_HeatMarkTip>开启（默认）后，每发脉冲光束都会在命中点留下一枚炙热痕迹，和扫射光束的痕迹是同一种程序化余烬，共用同一个批次绘制；连射时会不断加热同一处地面。痕迹的半径、冷却时间与亮度沿用下方「炙热痕迹」区段的设置。关闭则只保留光束本身的命中闪光。即使关闭扫射光束替换，本功能仍可单独生效。</VisualTweaks_Beam_HeatMarkTip>
+  <VisualTweaks_Beam_HeatMarkTip>开启（默认）后，每发脉冲光束都会在命中点留下一枚炙热痕迹，和扫射光束的痕迹是同一种程序化余烬，共用同一个批次绘制；连射时会不断加热同一处地面。只有命中地面时才会留下痕迹，命中殖民者、动物、机械体、建筑等非地面目标时不会在地面上留下痕迹。痕迹的半径、冷却时间与亮度沿用下方「炙热痕迹」区段的设置。关闭则只保留光束本身的命中闪光。即使关闭扫射光束替换，本功能仍可单独生效。</VisualTweaks_Beam_HeatMarkTip>
   <VisualTweaks_Beam_ScorchMark>命中点留下原版焦黑痕迹</VisualTweaks_Beam_ScorchMark>
   <VisualTweaks_Beam_ScorchMarkTip>默认关闭。开启后，每发脉冲光束还会在命中点生成一枚原版 Graser 贴在地面的焦黑痕迹（Fleck_BeamBurn）：深色焦痕会停留约 10 秒后才淡出，连射时同一处会越烧越黑。它是原版贴图 Fleck，与下方「炙热痕迹」区段的短促发亮余烬相互独立；需要 Biotech DLC 提供该定义，未启用时本项不生效。每枚焦黑痕迹都要单独绘制、持续约 10 秒，所以默认不开启。</VisualTweaks_Beam_ScorchMarkTip>
   <VisualTweaks_Beam_ShaderMissing>光束着色器编译失败或缺失，该特效已禁用，恢复原版光束。详情请查看日志。</VisualTweaks_Beam_ShaderMissing>
@@ -242,7 +242,7 @@
 
   <!-- 炙热痕迹：扫射轨迹与脉冲命中点共用 -->
   <VisualTweaks_HeatMark_Group>炙热痕迹</VisualTweaks_HeatMark_Group>
-  <VisualTweaks_HeatMark_Note>扫射光束经过地面时会持续留下炙热痕迹；脉冲光束在开启「命中点留下炙热痕迹」后，每发在命中点落下一枚。两者共用下面的外观参数。</VisualTweaks_HeatMark_Note>
+  <VisualTweaks_HeatMark_Note>扫射光束经过地面时会持续留下炙热痕迹（从殖民者、动物、机械体、建筑等物体上方经过时不留下）；脉冲光束在开启「命中点留下炙热痕迹」后，每发在命中点落下一枚（仅命中地面时）。两者共用下面的外观参数。</VisualTweaks_HeatMark_Note>
   <VisualTweaks_HeatMark_AbovePlants>显示在草和灌木之上</VisualTweaks_HeatMark_AbovePlants>
   <VisualTweaks_HeatMark_AbovePlantsTip>开启（默认）后，炙热痕迹绘制在草、灌木等低矮植物的上方，不会被它们挡住；同时仍在树木、墙体、家具、殖民者等更高物体之下，遮挡关系照旧。关闭则回到贴地层的原位置，会压在草和灌木之下。只影响本 Mod 的程序化炙热痕迹，不影响原版焦黑痕迹。</VisualTweaks_HeatMark_AbovePlantsTip>
 

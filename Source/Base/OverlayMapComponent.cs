@@ -228,9 +228,10 @@ namespace VisualTweaks
             Vector3 center,
             float rotation,
             float length,
-            PulseBeamProfile? weaponOverride)
+            PulseBeamProfile? weaponOverride,
+            bool targetHasThing)
         {
-            beams.Track(mote, map, center, rotation, length, weaponOverride);
+            beams.Track(mote, map, center, rotation, length, weaponOverride, targetHasThing);
         }
 
         /// <summary>
@@ -249,7 +250,8 @@ namespace VisualTweaks
             float alpha,
             float ageSecs,
             float lifespan,
-            PulseBeamProfile profile)
+            PulseBeamProfile profile,
+            bool targetHasThing)
         {
             beams.TrackPulseCompat(
                 map,
@@ -260,7 +262,8 @@ namespace VisualTweaks
                 alpha,
                 ageSecs,
                 lifespan,
-                profile);
+                profile,
+                targetHasThing);
         }
 
         /// <summary>
@@ -285,7 +288,8 @@ namespace VisualTweaks
             bool inbound,
             float widthScale,
             float intensityScale,
-            bool sustained)
+            bool sustained,
+            bool targetHasThing)
         {
             beams.TrackVge(
                 map,
@@ -300,7 +304,8 @@ namespace VisualTweaks
                 inbound,
                 widthScale,
                 intensityScale,
-                sustained);
+                sustained,
+                targetHasThing);
         }
 
         /// <summary>
@@ -322,7 +327,8 @@ namespace VisualTweaks
             bool inbound,
             float widthScale,
             float intensityScale,
-            Color instanceColor)
+            Color instanceColor,
+            bool targetHasThing)
         {
             graserBeams.TrackVge(
                 map,
@@ -337,7 +343,8 @@ namespace VisualTweaks
                 inbound,
                 widthScale,
                 intensityScale,
-                instanceColor);
+                instanceColor,
+                targetHasThing);
         }
 
         /// <summary>

@@ -132,6 +132,8 @@ namespace VisualTweaks
             {
                 if (alpha > 0f && GraserBeamBridge.HeatActive)
                 {
+                    // The sweep head is a cell target; a mark is only deposited
+                    // where that cell is open ground (not a pawn / building).
                     DepositHeatFromTracking(
                         ref beam.MarkX,
                         ref beam.MarkZ,
@@ -141,7 +143,8 @@ namespace VisualTweaks
                         nowTick,
                         realtime,
                         useTicks,
-                        ws);
+                        ws,
+                        mote.Map);
                 }
 
                 beam.CenterX = center.x;
@@ -228,7 +231,8 @@ namespace VisualTweaks
             bool inbound,
             float widthScale,
             float intensityScale,
-            Color instanceColor)
+            Color instanceColor,
+            bool targetHasThing)
         {
             float life = Mathf.Max(lifespan, 0.05f);
             if (ageSecs >= life)
@@ -329,7 +333,9 @@ namespace VisualTweaks
                 bool useTicks = tickManager != null;
                 int nowTick = tickManager?.TicksGame ?? 0;
                 float realtime = Time.realtimeSinceStartup;
-                if (VisualTweaksSettings.beamHeatMarkEnabled && GraserBeamBridge.HeatActive)
+                if (!targetHasThing
+                    && VisualTweaksSettings.beamHeatMarkEnabled
+                    && GraserBeamBridge.HeatActive)
                 {
                     heatMarks.AddMark(endX, endZ, nowTick, realtime, useTicks, ws);
                 }
@@ -399,7 +405,8 @@ namespace VisualTweaks
             int nowTick,
             float realtime,
             bool useTicks,
-            float sizeScale)
+            float sizeScale,
+            Map? map)
         {
             if (!primed)
             {
@@ -409,7 +416,7 @@ namespace VisualTweaks
                 return;
             }
 
-            DepositHeat(ref markX, ref markZ, headX, headZ, nowTick, realtime, useTicks, sizeScale);
+            DepositHeat(ref markX, ref markZ, headX, headZ, nowTick, realtime, useTicks, sizeScale, map);
         }
 
         private void DepositHeat(
@@ -420,7 +427,8 @@ namespace VisualTweaks
             int nowTick,
             float realtime,
             bool useTicks,
-            float sizeScale = 1f)
+            float sizeScale = 1f,
+            Map? map = null)
         {
             // Guard against non-sweep jumps at any point in the beam's life,
             // not just the primed startup: the verb's initial placement or a
@@ -448,7 +456,12 @@ namespace VisualTweaks
                 float f = HeatSpacing / dist;
                 markX += dx * f;
                 markZ += dz * f;
-                heatMarks.AddMark(markX, markZ, nowTick, realtime, useTicks, sizeScale);
+                // The mark is a ground decal: deposit only where the head is over
+                // open ground, not over a pawn or a building passing under the beam.
+                if (HeatMarkLayer.IsOpenGround(map, markX, markZ))
+                {
+                    heatMarks.AddMark(markX, markZ, nowTick, realtime, useTicks, sizeScale);
+                }
             }
 
             // The head moved an implausible distance in one frame: resync rather
