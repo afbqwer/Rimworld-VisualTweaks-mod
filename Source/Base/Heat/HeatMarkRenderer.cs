@@ -109,10 +109,28 @@ namespace VisualTweaks
                     continue;
                 }
 
-                instanceMatrices.Add(Matrix4x4.TRS(
-                    new Vector3(mark.X, altitude, mark.Z),
-                    Quaternion.identity,
-                    new Vector3(quadSize, 1f, quadSize)));
+                // Under IsoRim the ember lies on its floor at a real height over
+                // it (a few centimetres on bare ground, a little higher when it
+                // should read through low plants), instead of the 2D altitude.
+                if (IsoRimAdapter.Active)
+                {
+                    float trueHeight = VisualTweaksSettings.heatMarkAbovePlants
+                        ? IsoRimAdapter.HeatPlantLift
+                        : IsoRimAdapter.HeatGroundLift;
+                    instanceMatrices.Add(IsoRimAdapter.FlatMatrix(
+                        mark.X,
+                        mark.Z,
+                        trueHeight,
+                        Quaternion.identity,
+                        new Vector3(quadSize, 1f, quadSize)));
+                }
+                else
+                {
+                    instanceMatrices.Add(Matrix4x4.TRS(
+                        new Vector3(mark.X, altitude, mark.Z),
+                        Quaternion.identity,
+                        new Vector3(quadSize, 1f, quadSize)));
+                }
 
                 EnsureParamsCapacity(count + 1);
                 instanceParams[count] = new NVector4(age, mark.Seed, sizeScale, 0f);
@@ -144,7 +162,7 @@ namespace VisualTweaks
             {
                 drawProperties[0] = DrawProperty.Vector(HeatAId, instanceParams[i]);
 
-                Graphics.DrawMesh(
+                IsoRimAdapter.DrawSingleMesh(
                     MeshPool.plane10,
                     instanceMatrices[i],
                     material,

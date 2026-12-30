@@ -623,9 +623,9 @@ namespace VisualTweaks
                     properties[1] = DrawProperty.Vector(Params4Id, centerParam);
                     properties[2] = DrawProperty.Color(ColorId, tint);
 
-                    Graphics.DrawMesh(
-                        MeshPool.plane10,
+                    IsoRimAdapter.DrawDome(
                         matrix,
+                        drawnRadius,
                         mat,
                         0,
                         null,
@@ -805,9 +805,9 @@ namespace VisualTweaks
             properties[2] = DrawProperty.Vector(Params4Id, breakCenter);
             properties[3] = DrawProperty.Color(ColorId, tint);
 
-            Graphics.DrawMesh(
-                MeshPool.plane10,
+            IsoRimAdapter.DrawDome(
                 matrix,
+                radius,
                 material,
                 0,
                 null,
@@ -882,9 +882,9 @@ namespace VisualTweaks
                 properties[2] = DrawProperty.Vector(Params4Id, centerParam);
                 properties[3] = DrawProperty.Color(ColorId, tint);
 
-                Graphics.DrawMesh(
-                    MeshPool.plane10,
+                IsoRimAdapter.DrawDome(
                     matrix,
+                    radius,
                     material,
                     0,
                     null,
@@ -990,9 +990,9 @@ namespace VisualTweaks
                 properties[2] = DrawProperty.Vector(Params4Id, centerParam);
                 properties[3] = DrawProperty.Color(ColorId, tint);
 
-                Graphics.DrawMesh(
-                    MeshPool.plane10,
+                IsoRimAdapter.DrawDome(
                     matrix,
+                    radius,
                     material,
                     0,
                     null,

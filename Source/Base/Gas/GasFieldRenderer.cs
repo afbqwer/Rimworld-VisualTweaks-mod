@@ -1321,7 +1321,18 @@ namespace VisualTweaks
             // from uniforms after the fact.
             SampleComposite(realtime, fade, sincePublish);
 
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0);
+            // Raw full-map quad: its vertices carry the 2D Gas altitude in world
+            // Y. Under IsoRim the tilted camera squashes that to ground level, so
+            // the model matrix lifts the sheet to a small real height over the
+            // floor (x/z untouched: the fragment shader maps world xz to texture
+            // uv). Identity without IsoRim.
+            Graphics.DrawMesh(
+                mesh,
+                IsoRimAdapter.FieldMatrix(
+                    Altitudes.AltitudeFor((AltitudeLayer)29),
+                    IsoRimAdapter.FieldLift),
+                material,
+                0);
 
             GasFieldDiagnostics.EndFrame(true);
 
@@ -4639,6 +4650,15 @@ namespace VisualTweaks
             int maxX = rectMinX + winW;
             int minZ = rectMinZ;
             int maxZ = rectMinZ + winH;
+            // Stacked floors (IsoRimZ): rows past the ground band belong to upper
+            // storeys drawn lifted over the same footprint; a single ground sheet
+            // must stop at the ground rows or it would paint gas over the void
+            // north of the map.
+            int groundLimit = IsoRimAdapter.GroundRowLimit;
+            if (groundLimit > 0 && maxZ > groundLimit)
+            {
+                maxZ = Mathf.Max(minZ, groundLimit);
+            }
 
             float altitude = Altitudes.AltitudeFor((AltitudeLayer)29);
             QuadVertices[0] = new Vector3(minX, altitude, minZ);

@@ -84,7 +84,16 @@ namespace VisualTweaks
 
             try
             {
-                harmony.Patch(postDraw, prefix: new HarmonyMethod(prefix));
+                // High priority (Harmony runs higher numbers first: First = 800,
+                // Normal = 400) so VT's prefix runs before IsoRim's own sky-strike
+                // prefix on CompOrbitalBeam.PostDraw. VT then draws the beam itself
+                // as a vertical 3D column (IsoRimAdapter.OrbitalColumn) and returns
+                // false, so neither vanilla nor IsoRim draws a second beam. When
+                // VT's orbital beam is switched off it returns true and IsoRim
+                // draws its own 3D sky column.
+                harmony.Patch(
+                    postDraw,
+                    prefix: new HarmonyMethod(prefix) { priority = Priority.High });
                 VisualTweaksLog.Info(
                     "Patched CompOrbitalBeam.PostDraw for procedural orbital beams.");
             }
@@ -225,7 +234,8 @@ namespace VisualTweaks
                 envelope,
                 head,
                 flash,
-                seed);
+                seed,
+                angle);
 
             // Skip the vanilla two textured quads.
             return false;

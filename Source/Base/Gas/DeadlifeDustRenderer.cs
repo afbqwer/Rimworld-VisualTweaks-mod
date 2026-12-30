@@ -123,7 +123,17 @@ namespace VisualTweaks
             // through a property block rather than written on the material, which is the
             // path this exact shader is known to read the uniform from.
             propertyBlock.SetFloat(ShaderPropertyIDs.AgeSecsPausable, RealTime.UnpausedRealTime);
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0, null, 0, propertyBlock);
+            // Under IsoRim the quads' raw 2D altitude is squashed to the ground by
+            // the tilted camera; lift the sprite sheet to a small real height over
+            // the floor. Identity without IsoRim.
+            Graphics.DrawMesh(
+                mesh,
+                IsoRimAdapter.FieldMatrix(Altitude, IsoRimAdapter.FieldLift),
+                material,
+                0,
+                null,
+                0,
+                propertyBlock);
 
             VisualTweaksLog.TraceOnce(
                 ref loggedDraw,
@@ -185,10 +195,20 @@ namespace VisualTweaks
             int mapWidth = map.Size.x;
             FogGrid? fogGrid = map.fogGrid;
 
+            // Stacked floors (IsoRimZ): the dust sheet is a ground-layer draw, so
+            // skip rows of upper storeys (they are lifted and drawn separately by
+            // IsoRim's gas layer for the vanilla path).
+            int groundLimit = IsoRimAdapter.GroundRowLimit;
+            int maxZ = clipped.maxZ;
+            if (groundLimit > 0 && maxZ >= groundLimit)
+            {
+                maxZ = groundLimit - 1;
+            }
+
             uint hash = 2166136261u;
             int quads = 0;
 
-            for (int z = clipped.minZ; z <= clipped.maxZ; z++)
+            for (int z = clipped.minZ; z <= maxZ; z++)
             {
                 int row = z * mapWidth;
                 for (int x = clipped.minX; x <= clipped.maxX; x++)

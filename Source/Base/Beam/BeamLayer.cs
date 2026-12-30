@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
@@ -122,13 +122,21 @@ namespace VisualTweaks
             // the native quad (local +Z from muzzle to target, local X across),
             // except the width is our auto-fitted quadW instead of drawSize 1 and
             // the length carries a pad at each end for the muzzle/impact glow.
-            Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
             Vector3 forward = rotationQuat * Vector3.forward;
             float dirX = forward.x;
             float dirZ = forward.z;
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            // Under IsoRim the beam is a camera-facing 3D strip running from the
+            // muzzle to the target at half a figure's height over each floor, so
+            // it floats off the ground like a real shot instead of lying flat.
+            Matrix4x4 matrix;
+            if (!IsoRimAdapter.TryShotStrip(
+                    center.x, center.z, dirX, dirZ, length, pad, quadW, out matrix))
+            {
+                Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
+                Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
+                matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            }
 
             // Bounding radius of the rotated quad, used for cheap view culling.
             float halfLength = (length + pad * 2f) * 0.5f;
@@ -297,13 +305,18 @@ namespace VisualTweaks
 
             // The Mote's already-resolved transform: midpoint, rotation with
             // local +Z toward the target, and true length in ExactScale.z.
-            Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
             Vector3 forward = rotationQuat * Vector3.forward;
             float dirX = forward.x;
             float dirZ = forward.z;
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            Matrix4x4 matrix;
+            if (!IsoRimAdapter.TryShotStrip(
+                    center.x, center.z, dirX, dirZ, length, pad, quadW, out matrix))
+            {
+                Vector3 position = new Vector3(center.x, BeamRenderer.Altitude, center.z);
+                Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
+                matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            }
 
             float halfLength = (length + pad * 2f) * 0.5f;
             float halfWidth = quadW * 0.5f;
@@ -513,10 +526,15 @@ namespace VisualTweaks
             float centerZ = (start.z + endZ) * 0.5f + dirZ * (extendEnd - extendStart) * 0.5f;
             float rotation = Mathf.Atan2(dirX, dirZ) * Mathf.Rad2Deg;
 
-            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            Matrix4x4 matrix;
+            if (!IsoRimAdapter.TryShotStrip(
+                    centerX, centerZ, dirX, dirZ, drawLength, pad, quadW, out matrix))
+            {
+                Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
+                Vector3 scale = new Vector3(quadW, 1f, drawLength + pad * 2f);
+                matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            }
 
             float halfLength = (drawLength + pad * 2f) * 0.5f;
             float halfWidth = quadW * 0.5f;
@@ -656,10 +674,15 @@ namespace VisualTweaks
                 out float quadW,
                 out float pad);
 
-            Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
             Quaternion rotationQuat = Quaternion.AngleAxis(rotation, Vector3.up);
-            Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
-            Matrix4x4 matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            Matrix4x4 matrix;
+            if (!IsoRimAdapter.TryShotStrip(
+                    centerX, centerZ, dirX, dirZ, length, pad, quadW, out matrix))
+            {
+                Vector3 position = new Vector3(centerX, BeamRenderer.Altitude, centerZ);
+                Vector3 scale = new Vector3(quadW, 1f, length + pad * 2f);
+                matrix = Matrix4x4.TRS(position, rotationQuat, scale);
+            }
 
             float halfLength = (length + pad * 2f) * 0.5f;
             float halfWidth = quadW * 0.5f;

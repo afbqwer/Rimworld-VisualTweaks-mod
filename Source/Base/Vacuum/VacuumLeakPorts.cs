@@ -613,10 +613,20 @@ namespace VisualTweaks
                 + direction * ((PortJetLength - StreakLength) * 0.5f);
             centreOfQuad.y = VacuumLeakRenderer.Altitude;
 
-            port.Matrix = Matrix4x4.TRS(
-                centreOfQuad,
-                Quaternion.LookRotation(direction, Vector3.up),
-                new Vector3(port.QuadWidth, 1f, PortLength));
+            // Under IsoRim the stream leaves the vent at about mid-wall height
+            // over its floor instead of the 2D gas altitude; the stock path
+            // keeps the raw matrix.
+            port.Matrix = IsoRimAdapter.Active
+                ? IsoRimAdapter.FlatMatrix(
+                    centreOfQuad.x,
+                    centreOfQuad.z,
+                    IsoRimAdapter.LeakWallHeight,
+                    Quaternion.LookRotation(direction, Vector3.up),
+                    new Vector3(port.QuadWidth, 1f, PortLength))
+                : Matrix4x4.TRS(
+                    centreOfQuad,
+                    Quaternion.LookRotation(direction, Vector3.up),
+                    new Vector3(port.QuadWidth, 1f, PortLength));
             port.GapV = PortGapV;
             port.LenCells = PortLength;
         }

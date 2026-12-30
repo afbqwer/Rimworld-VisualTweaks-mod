@@ -390,7 +390,8 @@ namespace VisualTweaks
             float alpha,
             float head,
             float flash,
-            float seed)
+            float seed,
+            float leanAngle)
         {
             orbitalBeams.Track(
                 comp,
@@ -404,7 +405,8 @@ namespace VisualTweaks
                 alpha,
                 head,
                 flash,
-                seed);
+                seed,
+                leanAngle);
         }
 
         /// <summary>

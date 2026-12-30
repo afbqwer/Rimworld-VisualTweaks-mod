@@ -180,12 +180,22 @@ namespace VisualTweaks
                     // line. A square quad is scaled to the disc diameter; the
                     // shader clips it to a circle and scrolls noise inward.
                     float diameter = breach.SuctionRadius * 2f;
-                    instances.Add(new VacuumLeakInstance
-                    {
-                        Matrix = Matrix4x4.TRS(
+                    // Under IsoRim the suction disc lies just above its floor at a
+                    // real height instead of the 2D gas altitude over everything.
+                    Matrix4x4 ceilingMatrix = IsoRimAdapter.Active
+                        ? IsoRimAdapter.FlatMatrix(
+                            breach.Center.x,
+                            breach.Center.z,
+                            IsoRimAdapter.LeakLift,
+                            Quaternion.identity,
+                            new Vector3(diameter, 1f, diameter))
+                        : Matrix4x4.TRS(
                             new Vector3(breach.Center.x, VacuumLeakRenderer.Altitude, breach.Center.z),
                             Quaternion.identity,
-                            new Vector3(diameter, 1f, diameter)),
+                            new Vector3(diameter, 1f, diameter));
+                    instances.Add(new VacuumLeakInstance
+                    {
+                        Matrix = ceilingMatrix,
                         Strength = strength,
                         GapV = 0f,
                         Phase = breach.FlowPhase,
@@ -214,12 +224,23 @@ namespace VisualTweaks
                     + breach.Normal * ((dry - wet) * 0.5f);
                 center.y = VacuumLeakRenderer.Altitude;
 
-                instances.Add(new VacuumLeakInstance
-                {
-                    Matrix = Matrix4x4.TRS(
+                // Under IsoRim the breach stream leaves the wall opening at about
+                // mid-wall height over its floor, still lying along the flow
+                // direction; the stock path keeps the 2D gas altitude.
+                Matrix4x4 breachMatrix = IsoRimAdapter.Active
+                    ? IsoRimAdapter.FlatMatrix(
+                        center.x,
+                        center.z,
+                        IsoRimAdapter.LeakWallHeight,
+                        rotation,
+                        new Vector3(quadWidth, 1f, total))
+                    : Matrix4x4.TRS(
                         center,
                         rotation,
-                        new Vector3(quadWidth, 1f, total)),
+                        new Vector3(quadWidth, 1f, total));
+                instances.Add(new VacuumLeakInstance
+                {
+                    Matrix = breachMatrix,
                     Strength = strength,
                     GapV = wet / total,
                     Phase = breach.FlowPhase,

@@ -93,6 +93,9 @@ namespace VisualTweaks
             // shader is scale-invariant in local units, so the user's size
             // setting needs no shader change. Destruction widens the quad too.
             float diameter = VisualTweaksSettings.buildingImpactSize * (destroyed ? 1.25f : 1f);
+            // Flat overhead quad in the stock view. Under IsoRim the renderer
+            // rebuilds this as a camera-facing card at the hit height each frame
+            // from X/Z and the diameter below, using the live camera orientation.
             Matrix4x4 matrix = default;
             matrix.m00 = diameter;
             matrix.m11 = 1f;

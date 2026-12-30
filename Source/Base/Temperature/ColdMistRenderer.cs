@@ -218,7 +218,13 @@ namespace VisualTweaks
                 new Vector4(1f / mapWidth, 1f / mapHeight, 0f, 0f));
             material.SetTexture(MaskId, maskTexture);
 
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0);
+            // Under IsoRim the raw altitude is squashed to the ground by the
+            // tilted camera; lift the sheet to a small real height over the floor.
+            Graphics.DrawMesh(
+                mesh,
+                IsoRimAdapter.FieldMatrix(Altitude, IsoRimAdapter.FieldLift),
+                material,
+                0);
 
             VisualTweaksLog.TraceOnce(
                 ref loggedDraw,
@@ -751,9 +757,19 @@ namespace VisualTweaks
             quadWidth = winW;
             quadHeight = winH;
 
+            // Stacked floors (IsoRimZ): keep the ground sheet inside the ground
+            // row band; upper storeys live on shifted rows drawn lifted above it.
+            int maxZ = winMinZ + winH;
+            int groundLimit = IsoRimAdapter.GroundRowLimit;
+            if (groundLimit > 0 && maxZ > groundLimit)
+            {
+                maxZ = Mathf.Max(winMinZ, groundLimit);
+            }
+            float height = maxZ - winMinZ;
+
             QuadVertices[0] = new Vector3(winMinX, Altitude, winMinZ);
-            QuadVertices[1] = new Vector3(winMinX, Altitude, winMinZ + winH);
-            QuadVertices[2] = new Vector3(winMinX + winW, Altitude, winMinZ + winH);
+            QuadVertices[1] = new Vector3(winMinX, Altitude, maxZ);
+            QuadVertices[2] = new Vector3(winMinX + winW, Altitude, maxZ);
             QuadVertices[3] = new Vector3(winMinX + winW, Altitude, winMinZ);
 
             mesh.Clear(false);
@@ -763,8 +779,8 @@ namespace VisualTweaks
                 new Vector3(
                     winMinX + winW * 0.5f,
                     Altitude,
-                    winMinZ + winH * 0.5f),
-                new Vector3(winW, 16f, winH));
+                    winMinZ + height * 0.5f),
+                new Vector3(winW, 16f, height));
         }
 
         public void Dispose()

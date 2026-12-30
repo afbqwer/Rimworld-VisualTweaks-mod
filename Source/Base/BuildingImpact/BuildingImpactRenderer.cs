@@ -100,7 +100,16 @@ namespace VisualTweaks
 
                 float t = Mathf.Clamp01(age * burst.InvLife);
 
-                instanceMatrices.Add(burst.Matrix);
+                // Under IsoRim the burst is a camera-facing card at hit height
+                // over the building's floor; rebuilt every frame so it follows
+                // the live camera orientation.
+                instanceMatrices.Add(IsoRimAdapter.Active
+                    ? IsoRimAdapter.CardMatrix(
+                        burst.X,
+                        burst.Z,
+                        IsoRimAdapter.BuildingHitHeight,
+                        burst.Matrix.m00)
+                    : burst.Matrix);
                 int p = count * 4;
                 instanceParams[p] = new NVector4(
                     t,
@@ -152,7 +161,7 @@ namespace VisualTweaks
                 drawProperties[2] = DrawProperty.Vector(Params4Id, instanceParams[p + 2]);
                 drawProperties[3] = DrawProperty.Vector(Params5Id, instanceParams[p + 3]);
 
-                Graphics.DrawMesh(
+                IsoRimAdapter.DrawSingleMesh(
                     MeshPool.plane10,
                     instanceMatrices[i],
                     material,

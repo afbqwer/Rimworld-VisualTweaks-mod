@@ -145,7 +145,29 @@ namespace VisualTweaks
                     continue;
                 }
 
-                instanceMatrices.Add(ripple.Matrix);
+                // Under IsoRim the wave is pinned to the floor it was born on at a
+                // real height over that floor; the stock flat path keeps the raw
+                // matrix. The wave expands in x/z only, so it stays a horizontal
+                // ring seen from above by the tilted camera.
+                if (IsoRimAdapter.Active)
+                {
+                    float trueHeight = ripple.ClipEnabled > 0.5f
+                        ? IsoRimAdapter.GroundLift + 0.04f
+                        : IsoRimAdapter.GroundLift;
+                    Matrix4x4 flat = Matrix4x4.identity;
+                    flat.m00 = ripple.Matrix.m00;
+                    flat.m11 = 1f;
+                    flat.m22 = ripple.Matrix.m22;
+                    flat.m33 = 1f;
+                    flat.m03 = ripple.X;
+                    flat.m13 = trueHeight;
+                    flat.m23 = ripple.Z;
+                    instanceMatrices.Add(IsoRimAdapter.ToDrawn(flat));
+                }
+                else
+                {
+                    instanceMatrices.Add(ripple.Matrix);
+                }
                 int p = count * 3;
                 instanceParams[p] = new NVector4(
                     t,
@@ -193,7 +215,7 @@ namespace VisualTweaks
                 drawProperties[1] = DrawProperty.Vector(Params2Id, instanceParams[p + 1]);
                 drawProperties[2] = DrawProperty.Vector(Params5Id, instanceParams[p + 2]);
 
-                Graphics.DrawMesh(
+                IsoRimAdapter.DrawSingleMesh(
                     MeshPool.plane10,
                     instanceMatrices[i],
                     material,
