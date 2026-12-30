@@ -137,7 +137,11 @@ namespace VisualTweaks.Gas3D
             {
                 return new Gas3DLook
                 {
-                    HeightFraction = 0.90f,
+                    // Dense plumes rise well ABOVE a room wall (1.4 x WallHeight):
+                    // tox gas / blind smoke sitting below the wall top read as a
+                    // ground stain instead of a drifting cloud. Thin columns still
+                    // stay low (ThinTop), so the silhouette keeps its height range.
+                    HeightFraction = 1.40f,
                     DensityGain = 0.95f,
                     Extinction = 1.65f,
                     ThinTop = 0.42f,

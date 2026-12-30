@@ -6,7 +6,7 @@
 //   * Geometry: GasVolumeMath.BuildSliceMesh builds a SHALLOW slab of 16
 //     horizontal integration slices from the floor up to ~0.14 * WallHeight
 //     (~0.35 cells). That ceiling is the whole point: cold mist is a thin,
-//     faint veil hugging the ground, not the 2.25-cell gas column. Every slice
+//     faint veil hugging the ground, not the tall gas column. Every slice
 //     is depth-tested on its own, so walls, pawns and roofs clip the haze at
 //     its real height (and a foreground wall hides it completely).
 //   * The 2D masks only answer "how cold / how much mist is this column":

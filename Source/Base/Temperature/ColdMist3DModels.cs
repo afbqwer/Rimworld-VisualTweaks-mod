@@ -126,8 +126,8 @@ namespace VisualTweaks.ColdMist3D
     {
         /// <summary>
         /// Number of horizontal integration slices. The slab is only ~0.35 cells
-        /// tall, so 16 slices give the same vertical sample spacing as 96 slices
-        /// over the 2.25-cell gas ceiling (~0.022 cells per slice).
+        /// tall, so 16 slices give a denser vertical sample spacing than the gas
+        /// slab (96 slices over the ~3.5-cell gas ceiling, ~0.036 cells per slice).
         /// </summary>
         public const int SliceCount = 16;
 
