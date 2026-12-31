@@ -3,6 +3,7 @@ using UnityEngine;
 using Verse;
 using VisualTweaks.Beam3D;
 using VisualTweaks.HeatHaze3D;
+using VisualTweaks.ShieldRipple3D;
 using IsoRimApi = global::IsoRim.Api;
 
 namespace VisualTweaks.IsoRim3D
@@ -48,6 +49,7 @@ namespace VisualTweaks.IsoRim3D
                 Beam3DSeam.ResolveMuzzleHeight = ResolveMuzzleHeight;
                 Shield3DSeam.CreatePresenter = CreateShieldPresenter;
                 Shockwave3DSeam.CreatePresenter = CreateShockwavePresenter;
+                ShieldRipple3DSeam.CreatePresenter = CreateShieldRipplePresenter;
                 Gas3DSeam.CreatePresenter = CreateGasPresenter;
                 ColdMist3DSeam.CreatePresenter = CreateColdMistPresenter;
 
@@ -68,7 +70,7 @@ namespace VisualTweaks.IsoRim3D
                 }
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
-                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, explosion shockwave, volumetric gas, ground-hugging cold mist"
+                    + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, shield hit ripple, explosion shockwave, volumetric gas, ground-hugging cold mist"
                     + (version >= 66 ? ", volumetric heat haze" : string.Empty)
                     + "; unadapted effects auto-disabled in 3D: vacuum leak, mech sparks, building impact debris, heat marks, standalone deadlife dust, AO wind streamlines).");
             }
@@ -81,6 +83,7 @@ namespace VisualTweaks.IsoRim3D
                 Beam3DSeam.ResolveMuzzleHeight = null;
                 Shield3DSeam.CreatePresenter = null;
                 Shockwave3DSeam.CreatePresenter = null;
+                ShieldRipple3DSeam.CreatePresenter = null;
                 Gas3DSeam.CreatePresenter = null;
                 ColdMist3DSeam.CreatePresenter = null;
                 HeatHaze3DSeam.CreatePresenter = null;
@@ -110,6 +113,11 @@ namespace VisualTweaks.IsoRim3D
         private static IShockwave3DPresenter? CreateShockwavePresenter()
         {
             return new ShockwavePresenter3D();
+        }
+
+        private static IShieldRipple3DPresenter? CreateShieldRipplePresenter()
+        {
+            return new ShieldRipplePresenter3D();
         }
 
         private static IGas3DPresenter? CreateGasPresenter()

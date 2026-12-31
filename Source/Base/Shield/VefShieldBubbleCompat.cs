@@ -705,8 +705,12 @@ namespace VisualTweaks
                     0f,
                     center.z - (flight.z * radius));
 
+                // 3D ripple crest colour: the same tint the bubble draws with.
+                Color rippleTint = shieldColorOf!(propsObject);
+                rippleTint = ShieldStyle.For(ShieldHexTarget.Personal, host, comp.parent.def).Tint ?? rippleTint;
+
                 host.Map?.GetComponent<OverlayMapComponent>()
-                    ?.NotifyShieldHit(host, radius, hitPos, state.Amount);
+                    ?.NotifyShieldHit(host, radius, hitPos, state.Amount, bubble: true, tint: rippleTint);
             }
             catch (Exception ex)
             {

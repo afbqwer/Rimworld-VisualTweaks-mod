@@ -3,40 +3,40 @@ using System.Collections.Generic;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using VisualTweaks.Shield3D;
+using VisualTweaks.ShieldRipple3D;
 
 namespace VisualTweaks
 {
     /// <summary>
     /// Ripples on projectile-interceptor shields at the moment a shot is stopped.
     ///
-    /// This does not own a shader. A shield hit and an explosion shockwave are the
-    /// same shape on screen — a ring expanding on a ground-plane quad — so the
-    /// ripples are queued through the existing shockwave renderer with their own
-    /// material constants. Two reasons that is the right call and not just the cheap
-    /// one:
+    /// 2D path: a shield hit and an explosion shockwave are the same shape on
+    /// screen — a ring expanding on a ground-plane quad — so the ripples are
+    /// queued through the existing shockwave renderer with their own material
+    /// constants. Two reasons that is the right call and not just the cheap one:
     ///
-    /// 1. The shockwave scene grab is taken at queue 3177, which is after the shield
-    ///    itself (MoteGlow, 3151). The refracted sample therefore already contains the
-    ///    shield's own glow ring, and the ripple visibly bends it — exactly the "the
-    ///    surface is being disturbed" read we want.
+    /// 1. The 2D shockwave scene grab is taken at queue 3177, which is after the
+    ///    shield itself (MoteGlow, 3151). The refracted sample therefore already
+    ///    contains the shield's own glow ring, and the ripple visibly bends it —
+    ///    exactly the "the surface is being disturbed" read we want.
     /// 2. A second shader with its own scene grab would mean a second full-frame
-    ///    copy every frame. Shield hits are not rare: a mech cluster shield can soak
-    ///    dozens of bullets per second in a raid. Refraction-by-reuse costs nothing
-    ///    extra when no ripple is alive.
+    ///    copy every frame. Shield hits are not rare: a mech cluster shield can
+    ///    soak dozens of bullets per second in a raid. Refraction-by-reuse costs
+    ///    nothing extra when no ripple is alive.
     ///
-    /// Where the ripple goes: <see cref="CompProjectileInterceptor.CheckIntercept"/>
-    /// only fires when the projectile segment crosses the circle outline
-    /// (GenGeo.IntersectLineCircleOutline), so the impact is always within one
-    /// tile-step of the shield rim. The spawn point is pinned onto that rim, which
-    /// is also the only honest answer in a top-down view: the dome is drawn as a flat
-    /// disc, so "on the surface" means "on the silhouette".
-    ///
-    /// The ripple is then clipped to the inside of the dome by the shader, so only the
-    /// near half — the half that is actually on the visible surface — is drawn. See the
-    /// clip block in VisualTweaksExplosionRipple.frag.glsl.
+    /// 3D path (IsoRim view on): the same spawn is also recorded as a
+    /// <see cref="ShieldRippleModel"/> (shell centre / radius / hit direction /
+    /// arc length) and handed to the optional IsoRim presenter. The 3D ripple is
+    /// a geodesic compression ring running over the real dome / bubble shell
+    /// with a scene-grab lens, so the 2D ground quad is not drawn while the 3D
+    /// presenter is live. Everything 2D-only (the rim pin and the silhouette
+    /// clip) stays on the 2D instance untouched.
     /// </summary>
     internal sealed class ShieldRippleLayer : IOverlayLayer
     {
+        /// <summary>Fallback ripple tint when the caller could not resolve the shell colour (pale cyan, the 2D default dome colour).</summary>
+        private static readonly Color DefaultTint = new Color(0.78f, 0.93f, 1f, 1f);
         /// <summary>
         /// Independent of <see cref="VisualTweaksSettings.MaxRippleCount"/>: a shield
         /// ripple is a fraction of the size of a shockwave and several hits often land
@@ -83,6 +83,19 @@ namespace VisualTweaks
         private readonly List<ExplosionRippleInstance> ripples =
             new List<ExplosionRippleInstance>(MaxRipples);
 
+        // Parallel to `ripples` (same append, trim and prune order): the extra
+        // 3D-only fields (shell centre / radius / hit direction / tint) that the
+        // 2D quad instance has no place for. Kept in lockstep even when no IsoRim
+        // presenter is registered so the two lists can never drift apart.
+        private readonly List<ShieldRippleSpawn> ripples3D =
+            new List<ShieldRippleSpawn>(MaxRipples);
+
+        private readonly List<ShieldRippleModel> models3D =
+            new List<ShieldRippleModel>(MaxRipples);
+
+        private readonly List<ShieldRippleModel> modelPool =
+            new List<ShieldRippleModel>(MaxRipples);
+
         private ExplosionRippleRenderer? renderer;
         private bool errorLogged;
 
@@ -113,7 +126,18 @@ namespace VisualTweaks
         /// ripple only needs the silhouette, its centre and its size; neither of the
         /// two comp types has to be known here.
         /// </summary>
-        internal void Spawn(Thing? host, float shieldRadius, Vector3 hitPos, float damage)
+        /// <param name="bubble">
+        /// True when the shield is a personal bubble around <paramref name="host"/>
+        /// (shield belt / VEF bubble / worn suit). The 3D presenter draws a full
+        /// ellipsoid for those instead of the dome hemisphere; the 2D path is
+        /// unaffected (both are ground circles there).
+        /// </param>
+        /// <param name="tint">
+        /// Shell colour for the 3D crest glow. Null falls back to
+        /// <see cref="DefaultTint"/>; the 2D ripple is purely refractive and
+        /// does not use it.
+        /// </param>
+        internal void Spawn(Thing? host, float shieldRadius, Vector3 hitPos, float damage, bool bubble = false, Color? tint = null)
         {
             if (host == null || !host.Spawned)
             {
@@ -208,6 +232,8 @@ namespace VisualTweaks
             matrix.m13 = ExplosionRippleRenderer.Altitude;
             matrix.m23 = z;
 
+            float seed = Rand.Value;
+
             TrimToCap();
             ripples.Add(new ExplosionRippleInstance
             {
@@ -217,7 +243,7 @@ namespace VisualTweaks
                 Life = life,
                 InvLife = 1f / life,
                 Intensity = intensity,
-                Seed = Rand.Value,
+                Seed = seed,
                 AngleMin = 0f,
                 AngleMax = -1f,
                 // A thin band: the whole point is that it reads as a snap rather than a
@@ -237,6 +263,43 @@ namespace VisualTweaks
                 UseTicks = true,
             });
 
+            // 3D twin of the same spawn: the ripple is evaluated on the true shell
+            // (centre of the shield, not the pinned rim point) and the hit direction
+            // is lifted onto the shell wall the same way the M3 impact styles are:
+            // dome shots hit a little above the equator, bubble shots at wearer height.
+            float aspectY = 1f;
+            float centerY = 0f;
+            if (bubble)
+            {
+                Shield3DMath.PersonalBubbleGeometry(shieldRadius, out aspectY, out centerY);
+            }
+
+            float elevation = bubble ? 0.16f : Mathf.Clamp(0.55f / shieldRadius, 0.05f, 0.35f);
+            ShieldRipple3DMath.Direction(dirX, dirZ, elevation, out float d3x, out float d3y, out float d3z);
+            Color c = tint ?? DefaultTint;
+            ripples3D.Add(new ShieldRippleSpawn
+            {
+                CenterX = center.x,
+                CenterZ = center.z,
+                CenterY = centerY,
+                Radius = shieldRadius,
+                AspectY = aspectY,
+                Bubble = bubble,
+                DirX = d3x,
+                DirY = d3y,
+                DirZ = d3z,
+                ArcRadius = radius,
+                Intensity = intensity,
+                Life = life,
+                Seed = seed,
+                TintR = c.r,
+                TintG = c.g,
+                TintB = c.b,
+                StartTick = now,
+                StartRealtime = Time.realtimeSinceStartup,
+                UseTicks = true,
+            });
+
             lastSpawnShieldId = shieldId;
             lastSpawnTick = now;
         }
@@ -248,15 +311,25 @@ namespace VisualTweaks
                 return;
             }
 
-            if (renderer == null)
-            {
-                renderer = new ExplosionRippleRenderer(RippleParams3, RippleParams4);
-            }
-
             TrimToCap();
+            PruneExpired(frame.Tick);
+            if (ripples.Count == 0)
+            {
+                return;
+            }
 
             try
             {
+                if (TryDraw3D(map, frame.Tick))
+                {
+                    return;
+                }
+
+                if (renderer == null)
+                {
+                    renderer = new ExplosionRippleRenderer(RippleParams3, RippleParams4);
+                }
+
                 renderer.Draw(frame.View, ripples, frame.Tick);
             }
             catch (Exception ex)
@@ -272,6 +345,7 @@ namespace VisualTweaks
                 renderer?.Dispose();
                 renderer = null;
                 ripples.Clear();
+                ripples3D.Clear();
             }
         }
 
@@ -280,17 +354,141 @@ namespace VisualTweaks
             renderer?.Dispose();
             renderer = null;
             ripples.Clear();
+            ripples3D.Clear();
+            models3D.Clear();
             errorLogged = false;
             lastSpawnShieldId = -1;
             lastSpawnTick = -1;
+        }
+
+        /// <summary>
+        /// Ages both lists once (same rule the 2D renderer applies: keep while
+        /// age &lt; Life, oldest first). Pruning here as well as in the 2D
+        /// renderer is harmless (it finds nothing left to remove) and keeps the
+        /// parallel 3D list in lockstep by index.
+        /// </summary>
+        private void PruneExpired(int nowTick)
+        {
+            if (ripples3D.Count != ripples.Count)
+            {
+                // Defensive: should never happen, but never index past a shorter
+                // twin list if a future edit desynchronises them.
+                ripples3D.Clear();
+                for (int i = 0; i < ripples.Count; i++)
+                {
+                    ripples3D.Add(default);
+                }
+            }
+
+            for (int i = ripples.Count - 1; i >= 0; i--)
+            {
+                if (ripples[i].AgeSeconds(nowTick) >= ripples[i].Life)
+                {
+                    ripples.RemoveAt(i);
+                    ripples3D.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Builds one model per live ripple and submits the whole set to the
+        /// IsoRim 3D presenter. Returns false without touching the 2D renderer
+        /// when no presenter is registered or the 3D view is not drawing, so the
+        /// 2D path runs exactly as it did before.
+        /// </summary>
+        private bool TryDraw3D(Map map, int nowTick)
+        {
+            if (!ShieldRipple3DSeam.Registered || ripples3D.Count != ripples.Count)
+            {
+                return false;
+            }
+
+            models3D.Clear();
+            for (int i = 0; i < ripples.Count; i++)
+            {
+                ShieldRippleSpawn s = ripples3D[i];
+                ShieldRippleModel m;
+                if (i < modelPool.Count)
+                {
+                    m = modelPool[i];
+                }
+                else
+                {
+                    m = new ShieldRippleModel();
+                    modelPool.Add(m);
+                }
+
+                m.Bubble = s.Bubble;
+                m.CenterX = s.CenterX;
+                m.CenterZ = s.CenterZ;
+                m.CenterY = s.CenterY;
+                m.Radius = s.Radius;
+                m.AspectY = s.AspectY;
+                m.DirX = s.DirX;
+                m.DirY = s.DirY;
+                m.DirZ = s.DirZ;
+                m.ArcRadius = s.ArcRadius;
+                m.Age = AgeOf(in s, nowTick);
+                m.Life = s.Life;
+                m.Intensity = s.Intensity;
+                m.Seed = s.Seed;
+                m.TintR = s.TintR;
+                m.TintG = s.TintG;
+                m.TintB = s.TintB;
+                models3D.Add(m);
+            }
+
+            return ShieldRipple3DRuntime.TryDraw(map, models3D);
+        }
+
+        private static float AgeOf(in ShieldRippleSpawn s, int nowTick)
+        {
+            // Same clock rule as ExplosionRippleInstance.AgeSeconds.
+            float age = s.UseTicks
+                ? (nowTick - s.StartTick) / 60f
+                : Time.realtimeSinceStartup - s.StartRealtime;
+            return age > 0f ? age : 0f;
         }
 
         private void TrimToCap()
         {
             if (ripples.Count > MaxRipples)
             {
-                ripples.RemoveRange(0, ripples.Count - MaxRipples);
+                int drop = ripples.Count - MaxRipples;
+                ripples.RemoveRange(0, drop);
+                if (ripples3D.Count >= drop)
+                {
+                    ripples3D.RemoveRange(0, drop);
+                }
+                else
+                {
+                    ripples3D.Clear();
+                }
             }
         }
+    }
+
+    /// <summary>3D-only fields of one shield ripple spawn (the 2D instance holds the ground-quad ones).</summary>
+    internal struct ShieldRippleSpawn
+    {
+        public bool Bubble;
+        public float CenterX;
+        public float CenterZ;
+        public float CenterY;
+        public float Radius;
+        public float AspectY;
+        public float DirX;
+        public float DirY;
+        public float DirZ;
+        public float ArcRadius;
+        public float Intensity;
+        public float Life;
+        public float Seed;
+        public float TintR;
+        public float TintG;
+        public float TintB;
+        public int StartTick;
+        public float StartRealtime;
+        public bool UseTicks;
     }
 }

@@ -140,30 +140,49 @@ namespace VisualTweaks
             Vector3 hitPos,
             float damage)
         {
-            if (interceptor?.parent == null)
+            Thing? host = interceptor?.parent;
+            if (host == null)
             {
                 return;
             }
 
+            // Shell colour for the 3D ripple crest glow: the same one the dome
+            // renderer draws with (style override tint, else the comp's colour).
+            Color tint = interceptor!.Props.color;
+            try
+            {
+                tint = ShieldStyle.For(ShieldHexTarget.Large, host, host.def).Tint ?? tint;
+            }
+            catch
+            {
+                // Colour lookup is cosmetic here; keep the drawn colour on failure.
+            }
+
             shieldRipples.Spawn(
-                interceptor.parent,
+                host,
                 interceptor.Props.radius,
                 hitPos,
-                damage);
+                damage,
+                bubble: false,
+                tint: tint);
         }
 
         /// <summary>
         /// The same event from a shield whose comp is not a vanilla interceptor —
-        /// today the VEF repulsor. The caller supplies the silhouette it actually
-        /// draws, because the comp types do not share a radius member.
+        /// today the VEF repulsor and the VEF bubbles. The caller supplies the
+        /// silhouette it actually draws, because the comp types do not share a
+        /// radius member, plus whether that silhouette is a personal bubble and
+        /// which tint the 3D ripple crest should use.
         /// </summary>
         internal void NotifyShieldHit(
             Thing host,
             float shieldRadius,
             Vector3 hitPos,
-            float damage)
+            float damage,
+            bool bubble = false,
+            Color? tint = null)
         {
-            shieldRipples.Spawn(host, shieldRadius, hitPos, damage);
+            shieldRipples.Spawn(host, shieldRadius, hitPos, damage, bubble, tint);
         }
 
         /// <summary>

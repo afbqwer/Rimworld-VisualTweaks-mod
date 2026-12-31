@@ -195,6 +195,41 @@
       </sceneGrab>
     </shaderProgram>
   </ShaderDef>
+  <!--
+    受击涟漪 (M5): shield hit ripple evaluated on the real 3D shield shell
+    (hemisphere dome or personal bubble, Shield3DMath.BuildDomeMesh /
+    BuildBubbleMesh). Thin geodesic compression ring around the hit direction,
+    scene-grab refraction lens driven by the shell's true normal plus a
+    compact tinted crest glow.
+
+    Queue contract: material renderQueue 3152 with Alpha blending (coverage
+    alpha: crest / wake band; the rest of the shell is discarded). The
+    sceneGrab reuses the shockwave's "VisualTweaksShock" grab point at 3151:
+    Waylith copies the frame once for every shader referencing the same name,
+    and 3151 is after the additive shield shell, so the lens bends the shell's
+    own glow without a second full-frame copy per frame. Depth tested, no
+    depth write, no culling (near side is kept in the shader, camera-inside
+    flips like the shell).
+  -->
+  <ShaderDef>
+    <defName>VisualTweaks3DShieldRipple</defName>
+    <shaderProgram>
+      <vertexShaderFileName>VisualTweaks3DShieldRipple.vert.glsl</vertexShaderFileName>
+      <fragmentShaderFileName>VisualTweaks3DShieldRipple.frag.glsl</fragmentShaderFileName>
+      <useTexture>false</useTexture>
+      <flipTextureST>false</flipTextureST>
+      <transparent>true</transparent>
+      <depthTest>true</depthTest>
+      <depthWrite>false</depthWrite>
+      <cullMode>None</cullMode>
+      <blendMode>Alpha</blendMode>
+      <renderQueue>3152</renderQueue>
+      <sceneGrab>
+        <name>VisualTweaksShock</name>
+        <queue>3151</queue>
+      </sceneGrab>
+    </shaderProgram>
+  </ShaderDef>
 <!--
     M4: volumetric gas field (only gas; cold mist / dust / wind deferred).
     A true integration slab (GasVolumeMath.BuildSliceMesh, 96 horizontal slices

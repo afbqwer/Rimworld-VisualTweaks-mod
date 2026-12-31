@@ -1535,8 +1535,14 @@ namespace VisualTweaks
                     0f,
                     center.z - (toward.z * radius));
 
+                // 3D ripple crest colour: the same tint the worn bubble draws with.
+                Color tint = TryReadWorn(comp, out _, out Color wornColor, out _)
+                    ? wornColor
+                    : Color.white;
+                tint = ShieldStyle.For(ShieldHexTarget.Personal, pawn, comp.parent.def).Tint ?? tint;
+
                 pawn.Map.GetComponent<OverlayMapComponent>()
-                    ?.NotifyShieldHit(pawn, radius, hitPos, amount);
+                    ?.NotifyShieldHit(pawn, radius, hitPos, amount, bubble: true, tint: tint);
             }
             catch (Exception ex)
             {
@@ -1689,11 +1695,18 @@ namespace VisualTweaks
 
                 // The ripple gets the same kind of point vanilla passes (the projectile
                 // crossing the rim); the layer projects it onto the silhouette.
+                // 3D ripple crest colour: the same tint the dome draws with.
+                Color rippleTint = TryRead(__instance, out _, out _, out Color domeColor, out _)
+                    ? domeColor
+                    : Color.white;
+                rippleTint = ShieldStyle.For(ShieldHexTarget.Large, host, __instance.parent.def).Tint ?? rippleTint;
                 map.GetComponent<OverlayMapComponent>()?.NotifyShieldHit(
                     host,
                     radius,
                     hitPos,
-                    amount);
+                    amount,
+                    bubble: false,
+                    tint: rippleTint);
             }
             catch (Exception ex)
             {

@@ -5,7 +5,7 @@
 // real view ray per pixel through the true-space hot plume, so no world mesh,
 // no squash compensation and no perspective trapezoid is involved.
 
-layout(location = 0) in vec3 inPosition; // full-screen quad in NDC xy
+layout(location = 0) in vec3 inPosition; // @vertex Position required — full-screen quad in NDC xy
 
 void main()
 {
