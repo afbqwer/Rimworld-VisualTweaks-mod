@@ -241,7 +241,7 @@ namespace VisualTweaks
                 volume.FullNorm = fullNorm;
                 volume.Coverage = coverage;
                 volume.Fade = 1f;
-                volume.TopHeight = 0f; // presenter resolves WallHeight * look.HeightFraction
+                volume.TopHeight = 0f; // presenter resolves ColdMist3DLooks.TopCells (absolute)
 
                 if (volumeTextures == null || !ReferenceEquals(volumeTextures.MaskCur, maskTexture))
                 {

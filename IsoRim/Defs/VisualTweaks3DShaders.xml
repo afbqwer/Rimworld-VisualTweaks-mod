@@ -324,6 +324,10 @@
           <key>_ColdMaskPrev</key>
           <value>Clamp</value>
         </li>
+        <li>
+          <key>_NoiseTex</key>
+          <value>Repeat</value>
+        </li>
       </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>

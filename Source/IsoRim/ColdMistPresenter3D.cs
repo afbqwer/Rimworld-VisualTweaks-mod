@@ -12,17 +12,20 @@ using NVector4 = System.Numerics.Vector4;
 namespace VisualTweaks.IsoRim3D
 {
     /// <summary>
-    /// Shared draw for one M4 ground-hugging cold mist slab
-    /// (VisualTweaks3DColdMist). Owns the material and the 16-slice shallow
-    /// mesh; consumed by <see cref="ColdMistPresenter3D"/> for the room
-    /// temperature mask and by <see cref="GasPresenter3D"/> for the AO water
-    /// mist channel that rides with the 3D gas field.
+    /// Shared draw for one M4 ground-hugging cold mist volume
+    /// (VisualTweaks3DColdMist). Owns the material, the noise atlas texture and
+    /// the dynamic view-slice meshes; consumed by <see cref="ColdMistPresenter3D"/>
+    /// for the room temperature mask and by <see cref="GasPresenter3D"/> for the
+    /// AO water mist channel that rides with the 3D gas field.
     ///
-    /// The slab only covers the tight non-empty mask footprint
-    /// (ColdMistVolumeModel.Content*) while the fragment shader's mask uv
-    /// mapping still uses the full baked window Origin/TexW. Each slice is
-    /// depth-tested on its own, so walls and roofs clip the haze at its real
-    /// (thin) height.
+    /// Geometry is a shallow stack of GROUND-PARALLEL integration slices
+    /// (GasVolumeMath.BuildSliceMesh, 8 slices over the ~0.55-cell mist box):
+    /// the box is thin vertically and wide in x/z, so vertical is the axis worth
+    /// sampling — every ray entering the top face crosses all 8 planes. Each
+    /// slice is depth-tested on its own so walls clip the haze at their real
+    /// position, and the fill cost is far below the 32-slice gas volume. The
+    /// noise field is the shared 128^2 gas atlas (_NoiseTex): one bilinear tap
+    /// per fragment.
     /// </summary>
     internal sealed class ColdMistVolumeDraw
     {
@@ -32,7 +35,7 @@ namespace VisualTweaks.IsoRim3D
         /// <summary>After the gas volume (3000), below IsoRim's lighting overlay (3099/3100) and fog.</summary>
         private const int RenderQueue = 3005;
 
-        private const int PropCount = 12;
+        private const int PropCount = 13;
 
         private static readonly int ParamsId = Shader.PropertyToID("_Params");
         private static readonly int Params2Id = Shader.PropertyToID("_Params2");
@@ -46,9 +49,11 @@ namespace VisualTweaks.IsoRim3D
         private static readonly int ColdLookCId = Shader.PropertyToID("_ColdLookC");
         private static readonly int ColdThinId = Shader.PropertyToID("_ColdThin");
         private static readonly int ColdThickId = Shader.PropertyToID("_ColdThick");
+        private static readonly int ColdBoxId = Shader.PropertyToID("_ColdBox");
 
         private static readonly int ColdMaskId = Shader.PropertyToID("_ColdMask");
         private static readonly int ColdMaskPrevId = Shader.PropertyToID("_ColdMaskPrev");
+        private static readonly int NoiseTexId = Shader.PropertyToID("_NoiseTex");
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
         private readonly float[] volumeMatrix = new float[16];
@@ -56,17 +61,17 @@ namespace VisualTweaks.IsoRim3D
 
         private Material? material;
         private Mesh? mesh;
+        private Texture2D? noiseTexture;
         private bool loggedDraw;
 
         /// <summary>
-        /// Submits one cold mist slab. Returns false when the model has no mist
+        /// Submits one cold mist volume. Returns false when the model has no mist
         /// content inside its window (or the mask texture is missing).
-        /// Stacked floors: the baked mask window spans raw map rows, so the slab
-        /// is split into one piece per SHOWN storey it overlaps. Each piece sits
-        /// on that storey's floor (y = storey height + height01 * ceiling, base
-        /// at the storey height), on that storey's drawn rows (z - shift), and
-        /// folds the shift back into the mask uv offset (params3/4 .z +=
-        /// shift / texH) so the mask is read at the raw cell it was baked from.
+        /// Stacked floors: the baked mask window spans raw map rows, so the stack
+        /// is drawn as one piece per SHOWN storey it overlaps. Each piece rises
+        /// from that storey's floor (true base = storey height), sits on that
+        /// storey's drawn rows (z - shift), and folds the shift back into the
+        /// mask uv offset so the mask is read at the raw cell it was baked from.
         /// Hidden storeys are skipped; peeked storeys dim by their kept share.
         /// Without floors (or a null map) this is one piece identical to the
         /// original draw.
@@ -118,34 +123,28 @@ namespace VisualTweaks.IsoRim3D
 
             mat.SetTexture(ColdMaskId, maskCur);
             mat.SetTexture(ColdMaskPrevId, maskPrev ?? maskCur);
+            mat.SetTexture(NoiseTexId, noiseTexture ??= CreateNoiseTexture());
 
             float opacity = Mathf.Max(model.Opacity, 0f);
-            props[0] = DrawProperty.Vector(ParamsId, new NVector4(
-                model.Time,
-                opacity,
-                Mathf.Max(model.Scale, 0.05f),
-                Mathf.Max(model.Speed, 0f)));
+            float scale = Mathf.Max(model.Scale, 0.05f);
+            float speed = Mathf.Max(model.Speed, 0f);
+
+            // Base (once per frame): the look / drift / coverage slots are slice-independent.
             props[1] = DrawProperty.Vector(Params2Id, new NVector4(
                 model.StartNorm,
                 model.FullNorm,
                 Mathf.Clamp01(model.Coverage),
                 model.Mode));
-            props[2] = DrawProperty.Vector(Params3Id, new NVector4(
-                invW, invH, -uvOriginX * invW, -uvOriginZ * invH));
-            props[3] = DrawProperty.Vector(Params4Id, new NVector4(
-                invW, invH, -uvPrevX * invW, -uvPrevZ * invH));
             props[4] = DrawProperty.Vector(Params5Id, new NVector4(
                 Mathf.Clamp01(model.Fade), model.DriftX, model.DriftZ, 0f));
             props[5] = DrawProperty.Vector(Params6Id, new NVector4(
                 model.DriftVelX, model.DriftVelZ, model.SincePublish, 0f));
-            props[6] = DrawProperty.Vector(ColdVolumeId, new NVector4(
-                topHeight, topHeight / ColdMist3DLooks.SliceCount, 0f, 0f));
             props[7] = DrawProperty.Vector(ColdLookAId, new NVector4(
                 look.DensityGain, look.Extinction, look.FallExp, look.ThinReach));
             props[8] = DrawProperty.Vector(ColdLookBId, new NVector4(
                 look.NoiseFreq, look.NoiseFreqY, look.EvolveSpeed, look.WarpAmount));
             props[9] = DrawProperty.Vector(ColdLookCId, new NVector4(
-                look.TopCarve, 0f, 0f, 0f));
+                look.TopCarve, look.EdgeFadeCells, 0f, 0f));
             props[10] = DrawProperty.Vector(ColdThinId, new NVector4(
                 look.ThinR, look.ThinG, look.ThinB, 1f));
             props[11] = DrawProperty.Vector(ColdThickId, new NVector4(
@@ -155,6 +154,7 @@ namespace VisualTweaks.IsoRim3D
             for (int i = 0; i < sliceCount; i++)
             {
                 IsoRimFloors3D.FloorSlice s = slices[i];
+                Mesh slab = mesh!;
                 float placedZ = s.RawZ - s.Shift;
                 ColdMistVolumeMath.BuildVolumeMatrix(
                     drawMinX,
@@ -171,17 +171,18 @@ namespace VisualTweaks.IsoRim3D
 
                 float uvShift = s.Shift * invH;
                 props[0] = DrawProperty.Vector(ParamsId, new NVector4(
-                    model.Time,
-                    opacity * s.Fade,
-                    Mathf.Max(model.Scale, 0.05f),
-                    Mathf.Max(model.Speed, 0f)));
+                    model.Time, opacity * s.Fade, scale, speed));
                 props[2] = DrawProperty.Vector(Params3Id, new NVector4(
                     invW, invH, -uvOriginX * invW, -uvOriginZ * invH + uvShift));
                 props[3] = DrawProperty.Vector(Params4Id, new NVector4(
                     invW, invH, -uvPrevX * invW, -uvPrevZ * invH + uvShift));
+                props[6] = DrawProperty.Vector(ColdVolumeId, new NVector4(
+                    topHeight, topHeight / ColdMist3DLooks.SliceCount, 0f, 0f));
+                props[12] = DrawProperty.Vector(ColdBoxId, new NVector4(
+                    drawMinX, drawMinX + drawW, placedZ, placedZ + s.Rows));
 
                 Graphics.DrawMesh(
-                    mesh,
+                    slab,
                     drawn,
                     mat,
                     0,
@@ -193,13 +194,37 @@ namespace VisualTweaks.IsoRim3D
 
             if (drew)
             {
-                VisualTweaksLog.TraceOnce(ref loggedDraw, "Cold mist 3D slab drawing (VisualTweaks3DColdMist).");
+                VisualTweaksLog.TraceOnce(ref loggedDraw, "Cold mist 3D volume drawing (VisualTweaks3DColdMist).");
             }
 
             return drew;
         }
 
         // ---- mesh & material ---------------------------------------------------
+
+        private Material CreateMaterial()
+        {
+            ShaderDef? def = DefDatabase<ShaderDef>.GetNamedSilentFail(ShaderDefName);
+            if (def == null)
+            {
+                throw new InvalidOperationException(
+                    "Shader def '" + ShaderDefName + "' is not available (IsoRim/Defs not mounted?).");
+            }
+
+            if (!Waylith.Rendering.ShaderRegistry.TryResolve(ShaderDefName, out Waylith.Rendering.Shader? engineShader)
+                || engineShader == null
+                || engineShader.HasErrors)
+            {
+                throw new InvalidOperationException(
+                    "Shader '" + ShaderDefName + "' failed to compile or parse.");
+            }
+
+            return new Material((Shader)def)
+            {
+                name = MaterialName,
+                renderQueue = RenderQueue,
+            };
+        }
 
         private static Mesh BuildMesh()
         {
@@ -228,28 +253,25 @@ namespace VisualTweaks.IsoRim3D
             return built;
         }
 
-        private static Material CreateMaterial()
+        private static Texture2D CreateNoiseTexture()
         {
-            ShaderDef? def = DefDatabase<ShaderDef>.GetNamedSilentFail(ShaderDefName);
-            if (def == null)
+            byte[] pixels = Gas3DNoise.BuildPixels();
+            Color32[] colors = new Color32[pixels.Length / 4];
+            for (int i = 0; i < colors.Length; i++)
             {
-                throw new InvalidOperationException(
-                    "Shader def '" + ShaderDefName + "' is not available (IsoRim/Defs not mounted?).");
+                int p = i * 4;
+                colors[i] = new Color32(pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]);
             }
 
-            if (!Waylith.Rendering.ShaderRegistry.TryResolve(ShaderDefName, out Waylith.Rendering.Shader? engineShader)
-                || engineShader == null
-                || engineShader.HasErrors)
+            Texture2D tex = new Texture2D(Gas3DNoise.Size, Gas3DNoise.Size, TextureFormat.RGBA32, true, true)
             {
-                throw new InvalidOperationException(
-                    "Shader '" + ShaderDefName + "' failed to compile or parse.");
-            }
-
-            return new Material((Shader)def)
-            {
-                name = MaterialName,
-                renderQueue = RenderQueue,
+                name = "VisualTweaks3DColdMistNoise",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
             };
+            tex.SetPixels32(colors);
+            tex.Apply(true, false);
+            return tex;
         }
 
         private static float Squash()
@@ -281,6 +303,12 @@ namespace VisualTweaks.IsoRim3D
                 UnityEngine.Object.Destroy(mesh);
                 mesh = null;
             }
+
+            if (noiseTexture != null)
+            {
+                UnityEngine.Object.Destroy(noiseTexture);
+                noiseTexture = null;
+            }
         }
     }
 
@@ -289,8 +317,8 @@ namespace VisualTweaks.IsoRim3D
     /// IsoRim's 3D view is on. One process-wide instance (registered through
     /// <see cref="ColdMist3DSeam"/>). It turns the flat 2D room-temperature
     /// sheet into a thin, ground-hugging 3D mist volume
-    /// (VisualTweaks3DColdMist, mode 0) with true height, a billowing
-    /// noise-carved top and per-slice depth testing.
+    /// (VisualTweaks3DColdMist, mode 0) built from camera-aligned slices with a
+    /// real height, a noise-carved top and per-slice depth testing.
     ///
     /// A failure throws to ColdMist3DRuntime, which latches 3D off and the Base
     /// renderer falls back to the original 2D quad.

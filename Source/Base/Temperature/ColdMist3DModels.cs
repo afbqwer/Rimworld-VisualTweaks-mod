@@ -12,12 +12,16 @@
 //   * AO water mist   (mist channel of the gas field): one more density term
 //     in the same flat gas quad, no height at all.
 //
-// What the 3D version is: a SHALLOW integration slab (a few slices from the
-// ground up to ~0.35 cells) over the same baked mask. The mask only answers
-// "how cold / how much mist is this column"; height, wisps, billowing top and
-// lighting are evaluated in TRUE space by the fragment shader, and every slice
-// is depth-tested on its own so walls and roofs clip the layer at its real
-// height. That is deliberately a thin ground fog, not the 2D sheet bent upright.
+// What the 3D version is: a GROUND-HUGGING BOX (absolute height, ~0.55 cells)
+// over the same baked mask, sliced into a handful of GROUND-PARALLEL layers
+// (GasVolumeMath.BuildSliceMesh, 8 slices from top to bottom). The box is thin
+// vertically and wide in x/z, so vertical is the axis worth sampling: every ray
+// that enters the top face crosses all 8 planes. The mask only answers "how
+// cold / how much mist is this column"; height, wisps, the billowing top and
+// lighting are evaluated in TRUE space by the fragment shader from the shared
+// gas noise atlas, and every slice is depth-tested on its own so walls and
+// roofs clip the layer at its real height. Eight slices over a shallow box keep
+// the fill cost far below the 32-slice gas volume.
 
 using System;
 
@@ -95,7 +99,7 @@ namespace VisualTweaks.ColdMist3D
         public float DriftVelZ;
         public float SincePublish;
 
-        /// <summary>Mist ceiling in true cells; &lt;= 0 lets the presenter resolve WallHeight * look.HeightFraction.</summary>
+        /// <summary>Mist ceiling in TRUE cells; &lt;= 0 lets the presenter resolve <see cref="ColdMist3DLook.TopCells"/>.</summary>
         public float TopHeight;
     }
 
@@ -105,26 +109,32 @@ namespace VisualTweaks.ColdMist3D
     /// </summary>
     public struct ColdMist3DLook
     {
-        /// <summary>Ceiling as a fraction of IsoRim's wall height.</summary>
-        public float HeightFraction;
+        /// <summary>
+        /// Ceiling in ABSOLUTE true cells. Deliberately not a fraction of IsoRim's
+        /// WallHeight: the wall height is a user setting (default 1.2 cells, not 2.5),
+        /// and a ground-hugging haze should not shrink or grow with it.
+        /// </summary>
+        public float TopCells;
         /// <summary>Mask density -> local density multiplier.</summary>
         public float DensityGain;
-        /// <summary>Extinction coefficient per true cell (Beer-Lambert across the shallow slab).</summary>
+        /// <summary>Extinction coefficient per true cell (Beer-Lambert across the slab).</summary>
         public float Extinction;
-        /// <summary>How fast density dies off with height inside the slab.</summary>
+        /// <summary>How fast density dies off with height inside the box.</summary>
         public float FallExp;
         /// <summary>Fraction of the ceiling that even a thin wisp reaches.</summary>
         public float ThinReach;
         /// <summary>Base horizontal noise frequency at haze size 1 (cells^-1).</summary>
         public float NoiseFreq;
-        /// <summary>Vertical noise frequency relative to the horizontal one.</summary>
+        /// <summary>Vertical sampling frequency of the shared noise atlas (height phase).</summary>
         public float NoiseFreqY;
         /// <summary>Slow in-place churn speed.</summary>
         public float EvolveSpeed;
-        /// <summary>Domain-warp strength (curling wisps instead of lattice blobs).</summary>
+        /// <summary>Reserved (fast noise path has no warp); kept so lab value rows stay aligned.</summary>
         public float WarpAmount;
-        /// <summary>How strongly the 3D noise cuts the billowing top / carves holes.</summary>
+        /// <summary>How strongly the noise cuts the billowing top (topCut offset amplitude).</summary>
         public float TopCarve;
+        /// <summary>Width in cells of the alpha feather at the slab content box edge (seam guard).</summary>
+        public float EdgeFadeCells;
         /// <summary>Thin wisp colour (near white).</summary>
         public float ThinR, ThinG, ThinB;
         /// <summary>Denser core colour (cooler, greyer).</summary>
@@ -134,11 +144,14 @@ namespace VisualTweaks.ColdMist3D
     public static class ColdMist3DLooks
     {
         /// <summary>
-        /// Number of horizontal integration slices. The slab is only ~0.35 cells
-        /// tall, so 16 slices give a denser vertical sample spacing than the gas
-        /// slab (96 slices over the ~3.5-cell gas ceiling, ~0.036 cells per slice).
+        /// Ground-parallel integration slices of the shallow mist box. The box is
+        /// thin in the vertical axis (~0.55 cells) and wide in x/z, so the vertical
+        /// axis is the one that needs sampling: 8 slices give 0.069 cells/slice and
+        /// every ray that crosses the top face integrates all 8 planes (a tall gas
+        /// box needs 32 slices along the camera axis because its depth span is the
+        /// footprint, not the height). Total fill is ~1/4 of the 32-slice gas.
         /// </summary>
-        public const int SliceCount = 16;
+        public const int SliceCount = 8;
 
         public static ColdMist3DLook Default
         {
@@ -146,10 +159,12 @@ namespace VisualTweaks.ColdMist3D
             {
                 return new ColdMist3DLook
                 {
-                    HeightFraction = 0.14f,
+                    TopCells = 0.55f,
                     DensityGain = 1.0f,
-                    Extinction = 9.0f,
-                    FallExp = 2.4f,
+                    Extinction = 6.0f,
+                    // Gentle falloff: h = 1 still keeps ~29% density, so the top of
+                    // the box is visible and the haze reads as a layer, not a puddle.
+                    FallExp = 1.25f,
                     ThinReach = 0.55f,
                     NoiseFreq = 0.78f,
                     NoiseFreqY = 3.2f,
@@ -157,6 +172,7 @@ namespace VisualTweaks.ColdMist3D
                     EvolveSpeed = 0.55f,
                     WarpAmount = 1.15f,
                     TopCarve = 0.50f,
+                    EdgeFadeCells = 1.25f,
                     // Same pale cool identity as the 2D cold mist shader.
                     ThinR = 0.84f, ThinG = 0.89f, ThinB = 0.97f,
                     ThickR = 0.68f, ThickG = 0.77f, ThickB = 0.90f,
@@ -199,17 +215,16 @@ namespace VisualTweaks.ColdMist3D
             m[12] = originX; m[13] = 0f; m[14] = originZ; m[15] = 1f;
         }
 
-        /// <summary>Resolves the true mist ceiling from IsoRim's wall height and the shared look.</summary>
+        /// <summary>Resolves the true mist ceiling: absolute cells from the shared look.</summary>
         public static float ResolveTopHeight(float wallHeight, ColdMist3DLook look)
         {
-            float wh = wallHeight > 0.05f ? wallHeight : 2.5f;
-            float top = wh * look.HeightFraction;
-            if (top < 0.12f)
+            float top = look.TopCells;
+            if (top < 0.25f)
             {
-                return 0.12f;
+                return 0.25f;
             }
 
-            return top > 1.0f ? 1.0f : top;
+            return top > 1.5f ? 1.5f : top;
         }
 
         public static float EffectiveTopHeight(ColdMistVolumeModel model, float wallHeight, ColdMist3DLook look)
