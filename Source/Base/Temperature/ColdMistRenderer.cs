@@ -232,6 +232,7 @@ namespace VisualTweaks
                 volume.ContentW = contentW;
                 volume.ContentH = contentH;
                 volume.Mode = 0; // room temperature mask
+                volume.FullMapMask = true; // maskTexture is one texel per map cell, not a window
                 volume.Time = shaderTime;
                 volume.Opacity = opacity;
                 volume.Scale = scale;

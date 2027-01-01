@@ -44,6 +44,15 @@ namespace VisualTweaks.ColdMist3D
         public int TexH = 16;
 
         /// <summary>
+        /// True when the mask texture is the WHOLE map at one texel per cell (the
+        /// room temperature mask, TexW/TexH = map size) instead of the Origin window.
+        /// World -> uv then carries no window-origin offset:
+        /// uv = (world.x / TexW, (world.z + shift) / TexH). False for the AO density
+        /// field, whose texture only covers the Origin/PrevOrigin window.
+        /// </summary>
+        public bool FullMapMask;
+
+        /// <summary>
         /// Tight cell bounds of non-empty mist inside the baked window, relative to
         /// OriginX/OriginZ, padded for the bilinear feather. The slab mesh is only
         /// drawn over this sub-rectangle (the uv mapping still uses OriginX / TexW),

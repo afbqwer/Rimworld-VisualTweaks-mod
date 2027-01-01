@@ -162,8 +162,8 @@ void main()
     float shape;
     if (mode == 0)
     {
-        float lo = mix(0.72, 0.05, coverage);
-        float hi = mix(1.00, 0.52, coverage);
+        float lo = mix(0.62, 0.04, coverage);
+        float hi = mix(0.92, 0.48, coverage);
         shape = smoothstep(lo, hi, n);
     }
     else
@@ -183,7 +183,11 @@ void main()
     // mirrored ramp.
     float topCut = 1.0 - smoothstep(0.30, 1.30, hn + (0.5 - n) * u._ColdLookC.x * 0.65);
     float body = shape * fall * topCut;
-    body *= 1.45 + 0.34 * n; // soft denser billows inside the envelope
+    // Room cold mist (mode 0) is the visible cold-room signal, so keep its
+    // optical depth readable even after the low-contrast denoise; AO mist
+    // (mode 1) already carries its density in the mask and stays gentle.
+    float bodyGain = (mode == 0) ? 2.10 : 1.45;
+    body *= bodyGain + 0.34 * n; // soft denser billows inside the envelope
     body *= 0.78 + 0.22 * smoothstep(0.0, 0.16, h); // soft floor contact
 
     float local = cold * body * u._ColdLookA.x;

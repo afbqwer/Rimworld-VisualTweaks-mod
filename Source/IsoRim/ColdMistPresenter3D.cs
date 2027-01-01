@@ -107,6 +107,15 @@ namespace VisualTweaks.IsoRim3D
             float invW = 1f / texW;
             float invH = 1f / texH;
 
+            // World -> uv offset of the mask texel origin. The AO density texture
+            // covers its Origin window, so the window origin is subtracted; the
+            // room temperature mask is full-map sized (one texel per map cell) and
+            // maps world cell (x, z) to texel (x, z) directly.
+            float uvOriginX = model.FullMapMask ? 0f : model.OriginX;
+            float uvOriginZ = model.FullMapMask ? 0f : model.OriginZ;
+            float uvPrevX = model.FullMapMask ? 0f : model.PrevOriginX;
+            float uvPrevZ = model.FullMapMask ? 0f : model.PrevOriginZ;
+
             mat.SetTexture(ColdMaskId, maskCur);
             mat.SetTexture(ColdMaskPrevId, maskPrev ?? maskCur);
 
@@ -122,9 +131,9 @@ namespace VisualTweaks.IsoRim3D
                 Mathf.Clamp01(model.Coverage),
                 model.Mode));
             props[2] = DrawProperty.Vector(Params3Id, new NVector4(
-                invW, invH, -model.OriginX * invW, -model.OriginZ * invH));
+                invW, invH, -uvOriginX * invW, -uvOriginZ * invH));
             props[3] = DrawProperty.Vector(Params4Id, new NVector4(
-                invW, invH, -model.PrevOriginX * invW, -model.PrevOriginZ * invH));
+                invW, invH, -uvPrevX * invW, -uvPrevZ * invH));
             props[4] = DrawProperty.Vector(Params5Id, new NVector4(
                 Mathf.Clamp01(model.Fade), model.DriftX, model.DriftZ, 0f));
             props[5] = DrawProperty.Vector(Params6Id, new NVector4(
@@ -167,9 +176,9 @@ namespace VisualTweaks.IsoRim3D
                     Mathf.Max(model.Scale, 0.05f),
                     Mathf.Max(model.Speed, 0f)));
                 props[2] = DrawProperty.Vector(Params3Id, new NVector4(
-                    invW, invH, -model.OriginX * invW, -model.OriginZ * invH + uvShift));
+                    invW, invH, -uvOriginX * invW, -uvOriginZ * invH + uvShift));
                 props[3] = DrawProperty.Vector(Params4Id, new NVector4(
-                    invW, invH, -model.PrevOriginX * invW, -model.PrevOriginZ * invH + uvShift));
+                    invW, invH, -uvPrevX * invW, -uvPrevZ * invH + uvShift));
 
                 Graphics.DrawMesh(
                     mesh,
