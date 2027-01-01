@@ -121,6 +121,44 @@ void main()
     float pixelSigma = pixelR * 1.5;
     float age = vParams.x;
 
+    // C-3 preview: conservative ring-band early-out before atan() and fbm2().
+    // warp is bounded by |_Params3.x| * 0.5, the Gaussian by the widest sigma at
+    // this age, the wake by 0.22 * exp(d / tail). Outside [fMin - band, fMax + band]
+    // the final |s| is provably <= 0.002, which is the shader's own discard test.
+    {
+        float _baseW = max(vParams.z, 0.02);
+        float _colInner = smoothstep(0.55, 1.0, age);
+        float _colOuter = smoothstep(0.68, 1.0, age);
+        float _sigInMax = max(_baseW * 0.85 * (1.0 - _colInner), pixelSigma);
+        float _sigOutMax = max(_baseW * 1.15 * (1.0 - _colOuter), pixelSigma);
+        float _amp = abs(u._Params3.x) * 0.5;
+        float _fMin = vParams.y - _amp;
+        float _fMax = vParams.y + _amp;
+        float _w = abs(vParams.w);
+        float _thr = 0.002 / max(_w, 1e-6);
+        float _tail = max(vParams2.x, 1e-3);
+        if (r > 1.06)
+        {
+            discard;
+        }
+        if (r > _fMax)
+        {
+            float _dd = r - _fMax;
+            if (exp(-(_dd * _dd) / (_sigOutMax * _sigOutMax)) <= _thr)
+            {
+                discard;
+            }
+        }
+        else if (r < _fMin)
+        {
+            float _dd = _fMin - r;
+            if (exp(-(_dd * _dd) / (_sigInMax * _sigInMax)) + 0.22 * exp(-_dd / _tail) <= _thr)
+            {
+                discard;
+            }
+        }
+    }
+
     // Sample the noise on a circle so the angular pattern stays continuous
     // across the atan seam. The radial warp only bends the front slightly; the
     // broad band itself is what sells the effect.
