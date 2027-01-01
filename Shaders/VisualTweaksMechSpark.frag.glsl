@@ -96,6 +96,10 @@ void main()
 {
     vec2 centered = vUv * 2.0 - 1.0;
     float r = length(centered);
+    if (r > 1.02)
+    {
+        discard;
+    }
 
     // Screen-space size of one pixel in local units, so streak width stays
     // crisp at any zoom instead of aliasing when zoomed out.

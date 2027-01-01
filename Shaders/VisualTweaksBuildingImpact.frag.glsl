@@ -128,6 +128,10 @@ void main()
 {
     vec2 centered = vUv * 2.0 - 1.0;
     float r = length(centered);
+    if (r > 1.0)
+    {
+        discard;
+    }
 
     // Screen-space size of one pixel in local units, so chip edges stay crisp
     // at any zoom instead of aliasing when zoomed out.
