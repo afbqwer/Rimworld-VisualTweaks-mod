@@ -114,7 +114,7 @@ float envelope(float y, float top, float fall)
     }
     float t = y / top;
     float body = exp(-fall * t);
-    float cut = 1.0 - smoothstep(0.55, 1.0, t);
+    float cut = 1.0 - smoothstep(0.72, 1.0, t);
     return body * cut;
 }
 
@@ -183,7 +183,9 @@ void main()
     float amplitudePx = _HeatB.w;
     float orbStrength = _HeatC.x;
     float orbAmplitude = _HeatC.y;
-    float wallHeight = _HeatC.z;
+    // IsoRim's default wall height is only 1.2 cells; heat columns are not
+    // capped by furniture/wall height, so keep a minimum plume scale in cells.
+    float wallHeight = max(_HeatC.z, 2.4);
 
     float fireTop = wallHeight * _HeatLookA.x;
     float tempTop = wallHeight * _HeatLookA.y;
@@ -279,7 +281,11 @@ void main()
         vec4 mk = texture(_HeatMask, uv);
         float hTemp = smoothstep(startN, fullN, mk.r);
         float hFire = clamp(mk.g * fireBoost, 0.0, 2.0);
+        // Square root widens the faint halo around a small flame/heater so the
+        // shimmer visibly wraps the hot object instead of only its hottest cell.
+        hFire = sqrt(hFire);
         float hOrb = clamp(mk.b * orbStrength, 0.0, 2.0);
+        hOrb = sqrt(hOrb);
 
         float envT = hTemp * envelope(y, tempTop, fall) * 0.62;
         float envF = hFire * envelope(y, fireTop, fall);
@@ -364,5 +370,11 @@ void main()
     vec3 refracted = texture(_GrabVisualTweaksHeat, suv).rgb;
 
     float weight = smoothstep(0.004, 0.09, tau);
+    // First person also dims the refraction blend; the offset is already
+    // scaled by att, this keeps the shimmer from staying as dense on screen.
+    if (firstPerson)
+    {
+        weight *= 0.65;
+    }
     outColor = vec4(mix(original, refracted, weight), 1.0);
 }

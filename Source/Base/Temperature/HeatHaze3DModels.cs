@@ -49,26 +49,29 @@ namespace VisualTweaks.HeatHaze3D
     /// </summary>
     public sealed class HeatHaze3DLook
     {
-        // Plume ceiling as a fraction of WallHeight per heat channel. Room
-        // temperature is a broad, low body of shimmering air; a local fire or
-        // heater rises as a tall narrow column; an orbital strike is a wide,
-        // hot pillar.
-        public float TempTopFraction = 0.28f;
-        public float FireTopFraction = 0.90f;
-        public float OrbitalTopFraction = 0.72f;
+        // Plume ceiling as a fraction of the effective plume scale (WallHeight
+        // clamped up to a minimum, see the shader — IsoRim's default wall is
+        // only 1.2 cells, which made the plume hug the floor). Room
+        // temperature is a broad shimmering body of hot air; a local fire or
+        // heater rises as a tall narrow column well above the object; an
+        // orbital strike is a wide, hot pillar.
+        public float TempTopFraction = 0.55f;
+        public float FireTopFraction = 1.05f;
+        public float OrbitalTopFraction = 0.95f;
 
         // Density gain of the vertical integration (turns optical thickness
         // into screen displacement together with the amplitude slider).
         public float DensityGain = 1.0f;
-        // Exponential falloff of density with normalised height.
-        public float VerticalFall = 1.9f;
+        // Exponential falloff of density with normalised height. Kept gentle so
+        // the upper part of the column is visible, not just a ground sheet.
+        public float VerticalFall = 0.85f;
         // 3D turbulence frequency, cells^-1.
         public float NoiseFreq = 1.15f;
         // Advection speed of the turbulence upward, cells per speed unit.
         public float RiseSpeed = 0.85f;
         // World-space displacement gain (multiplied by the pixel scale at the
         // plume depth and by the amplitude slider).
-        public float DisplacementGain = 0.22f;
+        public float DisplacementGain = 0.30f;
         // Lateral sway of the plume with height, cells per cell.
         public float Sway = 0.10f;
 
