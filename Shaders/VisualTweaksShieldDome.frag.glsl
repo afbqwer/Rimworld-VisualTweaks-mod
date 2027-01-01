@@ -479,6 +479,15 @@ void main()
     // in uniform control flow.
     float aa = max(fwidth(r), 1e-4);
 
+    // B-3: nothing outside the style's own silhouette can contribute: crisp and
+    // panel fade to zero at r == 1, stock-like surfaces end at r == 1.16 (the quad
+    // margin). Discarding here also skips every _HexMap sample for those pixels.
+    float cullR = u._Params6.x > 1.5 ? 1.16 : 1.0;
+    if (r > cullR)
+    {
+        discard;
+    }
+
     // Silhouette. Crisp and panel fade inside r == 1 so the drawn shape never
     // grows past the intercept radius. The stock-like styles may glow past it on
     // purpose, ending inside the quad the renderer enlarged by 1.1601562.
