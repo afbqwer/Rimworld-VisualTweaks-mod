@@ -345,6 +345,14 @@
     IsoRim's scene depth copy is confirmed live (otherwise 3D is disabled and
     the 2D heat-haze quad keeps running).
   -->
+  <!--
+    TEMPORARILY DISABLED: the 3D heat-haze refraction pass still has unresolved
+    visual issues. The ShaderDef is kept below for reference so the presenter
+    and its scene grab (VisualTweaksHeat, queue 3153) do not run at all; the
+    Base mod's 2D heat-haze quad remains active. To re-enable, uncomment the
+    ShaderDef and set EnableHeatHaze3D = true in IsoRim3DBootstrap.cs.
+  -->
+  <!--
   <ShaderDef>
     <defName>VisualTweaks3DHeatHaze</defName>
     <shaderProgram>
@@ -370,4 +378,5 @@
       </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>
+  -->
 </Defs>

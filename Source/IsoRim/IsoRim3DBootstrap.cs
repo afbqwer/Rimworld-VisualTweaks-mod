@@ -32,6 +32,15 @@ namespace VisualTweaks.IsoRim3D
         /// </summary>
         internal const int MinApiVersion = 20;
 
+        /// <summary>
+        /// Temporary kill switch for the volumetric heat-haze presenter.
+        /// The 3D plume still has unresolved visual issues, so the Base
+        /// renderer keeps its original 2D heat-haze quad until this is turned
+        /// back on. Re-enabling also requires uncommenting the VisualTweaks3DHeatHaze
+        /// ShaderDef in IsoRim/Defs/VisualTweaks3DShaders.xml.
+        /// </summary>
+        internal static readonly bool EnableHeatHaze3D = false;
+
         static IsoRim3DBootstrap()
         {
             try
@@ -66,20 +75,27 @@ namespace VisualTweaks.IsoRim3D
                 // IsoRimFloors3D, which reads the same IsoRim.Floors state.
                 Floor3DSeam.ThingLift = IsoRimFloors3D.ThingLift;
 
-                if (version >= 66)
+                if (EnableHeatHaze3D)
                 {
-                    HeatHaze3DSeam.CreatePresenter = CreateHeatHazePresenter;
+                    if (version >= 66)
+                    {
+                        HeatHaze3DSeam.CreatePresenter = CreateHeatHazePresenter;
+                    }
+                    else
+                    {
+                        Log.Warning("[Visual Tweaks] IsoRim API version " + version
+                            + " lacks CurrentViewPose (needs 66+); 3D heat haze disabled, keeping 2D.");
+                    }
                 }
-                else
-                {
-                    Log.Warning("[Visual Tweaks] IsoRim API version " + version
-                        + " lacks CurrentViewPose (needs 66+); 3D heat haze disabled, keeping 2D.");
-                }
+                // Else deliberately not registered: the Base heat-haze renderer
+                // falls back to its original 2D quad.
 
                 VisualTweaksLog.Info("IsoRim compatibility initialized (API v" + version
                     + ", 3D presenters registered: beam family pulse / graser / orbital, shield shells dome / bubble, shield hit ripple, explosion shockwave, volumetric gas, ground-hugging cold mist"
-                    + (version >= 66 ? ", volumetric heat haze" : string.Empty)
-                    + "; unadapted effects auto-disabled in 3D: vacuum leak, mech sparks, building impact debris, heat marks, standalone deadlife dust, AO wind streamlines).");
+                    + (EnableHeatHaze3D && version >= 66 ? ", volumetric heat haze" : string.Empty)
+                    + "; unadapted effects auto-disabled in 3D: vacuum leak, mech sparks, building impact debris, heat marks, standalone deadlife dust, AO wind streamlines"
+                    + (EnableHeatHaze3D ? string.Empty : ", 3D heat haze temporarily disabled (2D heat haze active)")
+                    + ").");
             }
             catch (Exception ex)
             {
