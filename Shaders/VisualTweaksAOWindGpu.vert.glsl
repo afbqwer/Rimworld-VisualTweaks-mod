@@ -132,15 +132,17 @@ void main()
     // Walk upstream from the head, re-reading the field at every joint and blending
     // towards it instead of snapping, exactly like EmitArcTrailSlice on the CPU.
     vec2 centers[MaxJoints];
-    vec2 directions[MaxJoints];
+
+    int j = min(joint, segmentCount);
 
     vec2 p = head.xy;
     vec2 dir = head.zw;
     centers[0] = p;
 
+    // D-1b: this vertex only needs centers[0..min(segmentCount, j+1)].
     for (int k = 1; k < MaxJoints; k++)
     {
-        if (k > segmentCount)
+        if (k > segmentCount || k > j + 1)
         {
             break;
         }
@@ -156,22 +158,21 @@ void main()
         centers[k] = p;
     }
 
-    for (int k = 0; k < MaxJoints - 1; k++)
+    // Only directions[j-1] and directions[j] are read below.
+    vec2 previousDirection = vec2(0.0);
+    if (j > 0)
     {
-        if (k >= segmentCount)
-        {
-            break;
-        }
-
-        vec2 delta = centers[k + 1] - centers[k];
+        vec2 delta = centers[j] - centers[j - 1];
         float len = length(delta);
-        directions[k] = (len > 1e-5) ? delta / len : vec2(0.0);
+        previousDirection = (len > 1e-5) ? delta / len : vec2(0.0);
     }
-
-    int j = min(joint, segmentCount);
-
-    vec2 previousDirection = (j > 0) ? directions[j - 1] : vec2(0.0);
-    vec2 nextDirection = (j < segmentCount) ? directions[j] : vec2(0.0);
+    vec2 nextDirection = vec2(0.0);
+    if (j < segmentCount)
+    {
+        vec2 delta = centers[j + 1] - centers[j];
+        float len = length(delta);
+        nextDirection = (len > 1e-5) ? delta / len : vec2(0.0);
+    }
     vec2 previousNormal = vec2(-previousDirection.y, previousDirection.x);
     vec2 nextNormal = vec2(-nextDirection.y, nextDirection.x);
 
