@@ -262,6 +262,16 @@ namespace VisualTweaks
             MoteAttachLink targetLink = link2Ref(dual);
             bool targetHasThing = targetLink.Target.HasThing;
 
+            // Raw true-space attach link positions. IsoRim's FloorSprays
+            // Dual_Postfix rewrites exactPosition / exactRotation / linearScale
+            // for cross-floor beams but leaves MoteAttachLink.LastDrawPos alone,
+            // so these x/z are the real map-row coordinates the stacked-floor
+            // placement needs. VGE already reads these directly; the pulse,
+            // graser and pulseCompat branches forward them through the model.
+            Vector3 rawStart = dual.link1.LastDrawPos;
+            Vector3 rawEnd = targetLink.LastDrawPos;
+            Thing? targetThing = targetLink.Target.Thing;
+
             if (isPulse)
             {
                 // Per-weapon override (PulseBeamCompatDef with weaponDef): the
@@ -278,7 +288,12 @@ namespace VisualTweaks
                     __instance.exactRotation,
                     __instance.ExactScale.z,
                     pulseWeaponOverride,
-                    targetHasThing);
+                    targetHasThing,
+                    rawStart.x,
+                    rawStart.z,
+                    rawEnd.x,
+                    rawEnd.z,
+                    targetThing);
             }
             else if (isGraser)
             {
@@ -296,7 +311,12 @@ namespace VisualTweaks
                     graserWidthScale,
                     graserIntensityScale,
                     __instance.instanceColor * graserCoreHue,
-                    graserCloud);
+                    graserCloud,
+                    rawStart.x,
+                    rawStart.z,
+                    rawEnd.x,
+                    rawEnd.z,
+                    targetThing);
             }
             else if (isVge)
             {
@@ -366,7 +386,12 @@ namespace VisualTweaks
                     __instance.AgeSecs,
                     pulseCompatProfile!.Def.mote!.Lifespan,
                     pulseCompatProfile,
-                    targetHasThing);
+                    targetHasThing,
+                    rawStart.x,
+                    rawStart.z,
+                    rawEnd.x,
+                    rawEnd.z,
+                    targetThing);
             }
 
             // Suppress the native Graphic_MoteWithAgeSecs draw (the MoteBeam quad).

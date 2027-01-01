@@ -37,6 +37,7 @@ namespace VisualTweaks
             public ShieldDomeStyle Surface;
             public ShieldBreakStyle BreakStyle;
             public float ColorFlags;
+            public float LiftY;
             public ShieldDissolveLog.State State = null!;
         }
 
@@ -55,7 +56,8 @@ namespace VisualTweaks
             float mode,
             ShieldDomeStyle surface,
             ShieldBreakStyle breakStyle,
-            float colorFlags)
+            float colorFlags,
+            float liftY = 0f)
         {
             if (state == null)
             {
@@ -76,6 +78,7 @@ namespace VisualTweaks
                 Surface = surface,
                 BreakStyle = breakStyle,
                 ColorFlags = colorFlags,
+                LiftY = liftY,
                 State = state,
             });
         }
@@ -130,7 +133,8 @@ namespace VisualTweaks
                         item.State.OriginZ,
                         item.State.Seed,
                         item.Surface,
-                        item.ColorFlags))
+                        item.ColorFlags,
+                        item.LiftY))
                 {
                     // The renderer latches itself off on failure; there is no point
                     // keeping a queue for a surface that will never draw again.

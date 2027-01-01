@@ -56,6 +56,18 @@ namespace VisualTweaks.Beam3D
         /// <summary>Layout lift of the sweep head anchor (0 for a cell target).</summary>
         public float EndLift;
 
+        // ---- raw true-space endpoints (IsoRim stacked floors only) -------------
+        /// <summary>
+        /// Non-zero when <see cref="StartX"/>/<see cref="StartZ"/>/<see cref="EndX"/>/<see cref="EndZ"/>
+        /// hold the attach links' raw true-space map positions. 0 keeps the legacy
+        /// Center ± Dir * Length/2 derivation (ground path / 2D / lab).
+        /// </summary>
+        public float RawEnds;
+        public float StartX;
+        public float StartZ;
+        public float EndX;
+        public float EndZ;
+
         // ---- driver-only state (never drawn: heat mark chain) -----------------
         public float MarkX;
         public float MarkZ;
@@ -259,6 +271,12 @@ namespace VisualTweaks.Beam3D
         public float HaloR = 1f;
         public float HaloG = 0.58f;
         public float HaloB = 0.20f;
+
+        /// <summary>
+        /// Layout lift (stair step / bridge deck) of the strike host thing in true
+        /// cells above its floor; 0 for a cell target / no floor layout.
+        /// </summary>
+        public float LiftY;
 
         /// <summary>Fraction of the sky column descended so far (0..1, 1 = landed).</summary>
         public float Progress => OrigLength > 1e-3f ? Clamp01(Head / OrigLength) : 1f;

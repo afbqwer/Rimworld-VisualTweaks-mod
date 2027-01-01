@@ -886,7 +886,8 @@ namespace VisualTweaks
             float originZ,
             float seed,
             ShieldDomeStyle surfaceStyle,
-            float colorFlags)
+            float colorFlags,
+            float liftY = 0f)
         {
             if (!(radius > 0.01f))
             {
@@ -908,6 +909,7 @@ namespace VisualTweaks
                     AspectY = 1f,
                     Surface = (int)surfaceStyle,
                     Alpha = 1f,
+                    LiftY = liftY,
                     Time = ShieldAnimationClock.Time,
                     Seed = seed * 4f,
                     TintR = color.r,

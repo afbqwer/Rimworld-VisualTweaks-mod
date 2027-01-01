@@ -27,8 +27,10 @@ namespace VisualTweaks.IsoRim3D
     ///     impact on the same mesh (VisualTweaks3DShield: near side only).
     ///
     /// Lighting is evaluated in TRUE space inside the fragment shader from the
-    /// shell-local direction; only the vertex matrix is squashed and wrapped in
-    /// Api.DrawnMatrix (stacked floors), exactly like the M1/M2 effects.
+    /// shell-local direction; only the vertex matrix is squashed, and it is built
+    /// directly in IsoRim drawn space by this presenter (storey placed via
+    /// IsoRimFloors3D, true height / squash in m13) — it is NOT wrapped in
+    /// Api.DrawnMatrix, exactly like the M1/M2 effects.
     /// Additive, depth tested, no depth write, queue 3151 (IsoRimAdd bucket).
     /// A failure throws to Shield3DRuntime, which latches 3D off and the base
     /// renderers fall back to the 2D shield shader.

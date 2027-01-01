@@ -248,9 +248,16 @@ namespace VisualTweaks
             float rotation,
             float length,
             PulseBeamProfile? weaponOverride,
-            bool targetHasThing)
+            bool targetHasThing,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
-            beams.Track(mote, map, center, rotation, length, weaponOverride, targetHasThing);
+            beams.Track(
+                mote, map, center, rotation, length, weaponOverride, targetHasThing,
+                startX, startZ, endX, endZ, targetThing);
         }
 
         /// <summary>
@@ -270,7 +277,12 @@ namespace VisualTweaks
             float ageSecs,
             float lifespan,
             PulseBeamProfile profile,
-            bool targetHasThing)
+            bool targetHasThing,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
             beams.TrackPulseCompat(
                 map,
@@ -282,7 +294,12 @@ namespace VisualTweaks
                 ageSecs,
                 lifespan,
                 profile,
-                targetHasThing);
+                targetHasThing,
+                startX,
+                startZ,
+                endX,
+                endZ,
+                targetThing);
         }
 
         /// <summary>
@@ -383,7 +400,12 @@ namespace VisualTweaks
             float widthScale,
             float intensityScale,
             Color instanceColor,
-            float cloudAmount)
+            float cloudAmount,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
             graserBeams.Track(
                 mote,
@@ -395,7 +417,12 @@ namespace VisualTweaks
                 widthScale,
                 intensityScale,
                 instanceColor,
-                cloudAmount);
+                cloudAmount,
+                startX,
+                startZ,
+                endX,
+                endZ,
+                targetThing);
         }
 
         /// <summary>
@@ -476,7 +503,8 @@ namespace VisualTweaks
             float mode,
             ShieldDomeStyle surface,
             ShieldBreakStyle breakStyle,
-            float colorFlags)
+            float colorFlags,
+            float liftY = 0f)
         {
             shieldBreaks.Spawn(
                 state,
@@ -486,7 +514,8 @@ namespace VisualTweaks
                 mode,
                 surface,
                 breakStyle,
-                colorFlags);
+                colorFlags,
+                liftY);
         }
 
         public override void MapComponentDraw()

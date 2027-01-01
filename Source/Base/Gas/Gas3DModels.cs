@@ -202,8 +202,9 @@ namespace VisualTweaks.Gas3D
         /// <summary>
         /// Column-major TRS matrix for the unit slice mesh in IsoRim drawn space:
         /// x -> originX + u * width, z -> originZ + v * height, y (height01) ->
-        /// true height / squash. Wrapped in Api.DrawnMatrix by the presenter for
-        /// stacked floors.
+        /// true height / squash. The 3D presenter builds it directly in IsoRim
+        /// drawn space (rows already placed, storey height in m[13]); it is NOT
+        /// wrapped in Api.DrawnMatrix — the row is already in the ground band.
         /// </summary>
         public static void BuildVolumeMatrix(
             float originX,

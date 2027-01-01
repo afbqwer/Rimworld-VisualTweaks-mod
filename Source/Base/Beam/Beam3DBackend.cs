@@ -90,20 +90,22 @@ namespace VisualTweaks
             return muzzle;
         }
 
-        internal static void FillPulseHeights(PulseBeamModel model, Thing? launcher)
+        internal static void FillPulseHeights(PulseBeamModel model, Thing? launcher, Thing? target = null)
         {
             float muzzle = ResolveMuzzle(launcher, DefaultMuzzleHeight);
             model.MuzzleHeight = muzzle;
             model.ImpactHeight = Math.Min(DefaultImpactHeight, muzzle);
             model.StartLift = Floor3DSeam.Lift(launcher);
+            model.EndLift = Floor3DSeam.Lift(target);
         }
 
-        internal static void FillGraserHeights(GraserBeamModel model, Thing? launcher)
+        internal static void FillGraserHeights(GraserBeamModel model, Thing? launcher, Thing? target = null)
         {
             float muzzle = ResolveMuzzle(launcher, DefaultMuzzleHeight);
             model.MuzzleHeight = muzzle;
             model.HeadHeight = Math.Min(DefaultHeadHeight, muzzle);
             model.StartLift = Floor3DSeam.Lift(launcher);
+            model.EndLift = Floor3DSeam.Lift(target);
         }
     }
 }

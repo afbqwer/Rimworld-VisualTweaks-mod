@@ -349,8 +349,9 @@ namespace VisualTweaks.Shield3D
         /// <summary>
         /// Column-major TRS matrix in IsoRim DRAWN space (true heights already
         /// divided by squash): unit shell scaled to (radius, radius * aspectY / squash,
-        /// radius), placed at (centerX, centerY / squash, centerZ). The presenter
-        /// wraps it in Api.DrawnMatrix for stacked floors.
+        /// radius), placed at (centerX, centerY / squash, centerZ). The 3D presenter
+        /// hands it to Graphics.DrawMesh directly in that drawn space; it is NOT
+        /// wrapped in Api.DrawnMatrix (the row has already been placed).
         /// </summary>
         public static void BuildShellMatrix(
             float centerX,

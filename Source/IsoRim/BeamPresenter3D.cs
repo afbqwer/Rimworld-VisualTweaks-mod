@@ -28,8 +28,10 @@ namespace VisualTweaks.IsoRim3D
     ///                 ground decal for the furnace / rings / star burst
     ///                 (VisualTweaks3DOrbitalGround).
     ///
-    /// All matrices are built in TRUE space by the pure Beam3D math, divided by
-    /// IsoRim's HeightSquash and wrapped in Api.DrawnMatrix (stacked floors).
+    /// All matrices are built in drawn space by the pure Beam3D math (true
+    /// heights divided by IsoRim's HeightSquash); stacked-floor endpoints are
+    /// placed directly through IsoRimFloors3D.Place, with no Api.DrawnMatrix
+    /// wrap.
     /// Depth tested, no depth write, additive, queue 3151 (IsoRimAdd bucket).
     /// A failure throws to the base layer, which logs once and falls back to the
     /// 2D presenter for that family for the session.
@@ -116,6 +118,11 @@ namespace VisualTweaks.IsoRim3D
             float endHeight,
             float startLift,
             float endLift,
+            float rawEnds,
+            float rawStartX,
+            float rawStartZ,
+            float rawEndX,
+            float rawEndZ,
             float quadW,
             float pad,
             float fx,
@@ -127,11 +134,26 @@ namespace VisualTweaks.IsoRim3D
         {
             fadeAlpha = 1f;
             ribbon = default;
-            float half = length * 0.5f;
-            float sx = centerX - dirX * half;
-            float sz = centerZ - dirZ * half;
-            float ex = centerX + dirX * half;
-            float ez = centerZ + dirZ * half;
+            // Raw true-space link endpoints are only authoritative on stacked
+            // floors; elsewhere the legacy Center ± Dir * half derivation keeps
+            // the ground path and every 2D / lab golden bit-identical.
+            bool useRaw = IsoRimFloors3D.On && rawEnds > 0.5f;
+            float sx, sz, ex, ez;
+            if (useRaw)
+            {
+                sx = rawStartX;
+                sz = rawStartZ;
+                ex = rawEndX;
+                ez = rawEndZ;
+            }
+            else
+            {
+                float half = length * 0.5f;
+                sx = centerX - dirX * half;
+                sz = centerZ - dirZ * half;
+                ex = centerX + dirX * half;
+                ez = centerZ + dirZ * half;
+            }
             float sy = startHeight + startLift;
             float ey = endHeight + endLift;
             if (IsoRimFloors3D.On)
@@ -196,6 +218,11 @@ namespace VisualTweaks.IsoRim3D
                     model.ImpactHeight,
                     model.StartLift,
                     model.EndLift,
+                    model.RawEnds,
+                    model.StartX,
+                    model.StartZ,
+                    model.EndX,
+                    model.EndZ,
                     model.QuadWidth,
                     model.Pad,
                     fx,
@@ -345,6 +372,11 @@ namespace VisualTweaks.IsoRim3D
                     model.HeadHeight,
                     model.StartLift,
                     model.EndLift,
+                    model.RawEnds,
+                    model.StartX,
+                    model.StartZ,
+                    model.EndX,
+                    model.EndZ,
                     model.QuadWidth,
                     model.Pad,
                     fx,
@@ -488,7 +520,9 @@ namespace VisualTweaks.IsoRim3D
             }
 
             Vector3 placedImpact = IsoRimFloors3D.Place(new Vector3(model.ImpactX, 0f, model.ImpactZ));
-            float liftY = placedImpact.y / squash;
+            // Storey height plus the host thing's layout lift; LiftY = 0 keeps
+            // the no-floor / no-lift path bit-identical.
+            float liftY = (placedImpact.y + model.LiftY) / squash;
             float alpha = model.Alpha * fade;
 
             BeamRibbonMath.CameraForward(

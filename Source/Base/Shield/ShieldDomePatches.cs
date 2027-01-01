@@ -251,7 +251,8 @@ namespace VisualTweaks
                 mode,
                 style.Surface,
                 breakStyle,
-                style.HexColorFlags);
+                style.HexColorFlags,
+                Floor3DSeam.Lift(host));
         }
 
         /// <summary>

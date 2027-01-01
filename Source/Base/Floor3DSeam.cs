@@ -12,10 +12,13 @@ namespace VisualTweaks
     ///
     /// What a lift is: the extra TRUE-space height (cells) at which a thing is
     /// drawn above the floor its row belongs to — a pawn standing on a stair
-    /// step, a thing on a bridge deck. The floor's own storey height is NOT
-    /// part of it: the IsoRim 3D presenters derive the storey height from the
-    /// row band (IsoRim.Floors.FloorOfRow / FloorPlane), so passing only the
-    /// layout lift keeps the two sources of height from double counting.
+    /// step, a thing on a bridge deck. The value is SIGNED: a pawn descending a
+    /// ladder / elevator / stair ramp has a negative rise upstream (IsoRimZ
+    /// Jumps.Rise, kept by IsoRim Floors.ThingOffset) and the lift follows below
+    /// the floor plane there. The floor's own storey height is NOT part of it:
+    /// the IsoRim 3D presenters derive the storey height from the row band
+    /// (IsoRim.Floors.FloorOfRow / FloorPlane), so passing only the layout lift
+    /// keeps the two sources of height from double counting.
     /// </summary>
     public static class Floor3DSeam
     {
@@ -42,9 +45,22 @@ namespace VisualTweaks
             try
             {
                 float lift = resolver(thing);
-                if (float.IsNaN(lift) || float.IsInfinity(lift) || lift <= 0f)
+                if (float.IsNaN(lift) || float.IsInfinity(lift))
                 {
                     return 0f;
+                }
+
+                // Signed on purpose: upstream ThingOffset keeps a negative rise while
+                // a pawn descends a ladder / elevator / stair ramp (IsoRimZ Jumps.Rise);
+                // clamping to >= 0 here would leave the anchor hovering at the floor.
+                if (lift > 20f)
+                {
+                    return 20f;
+                }
+
+                if (lift < -20f)
+                {
+                    return -20f;
                 }
 
                 return lift;

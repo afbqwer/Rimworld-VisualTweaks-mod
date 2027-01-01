@@ -66,10 +66,22 @@ namespace VisualTweaks.IsoRim3D
             return IsoRimFloors.FloorOfRow(Mathf.FloorToInt(rawZ));
         }
 
-        /// <summary>Whether storey k is drawn this frame (the ground always is; hidden storeys are not).</summary>
+        /// <summary>
+        /// Whether storey k is drawn this frame: the ground always is, hidden
+        /// storeys are not, and rows between storeys / outside every band
+        /// (k = -1, the void rows between IsoRimZ's band stride and groundRows)
+        /// are NOT drawn — upstream IsoRim.Floors.Shown / RowMatrix drop them
+        /// (Floors.cs Shown(-1) = false, Drawn only accepts k == 0), so an
+        /// anchor there must be skipped instead of drawn at its raw annex row.
+        /// </summary>
         public static bool Shown(int k)
         {
-            if (k <= 0)
+            if (k < 0)
+            {
+                return false;
+            }
+
+            if (k == 0)
             {
                 return true;
             }
@@ -77,10 +89,15 @@ namespace VisualTweaks.IsoRim3D
             return IsoRimFloors.Shown(k);
         }
 
-        /// <summary>Peek-fade energy of storey k (1 solid, Keep[slot - 1] for a peeked storey).</summary>
+        /// <summary>Peek-fade energy of storey k (1 solid, Keep[slot - 1] for a peeked storey, 0 in the void rows).</summary>
         public static float FadeAlpha(int k)
         {
-            if (k <= 0)
+            if (k < 0)
+            {
+                return 0f;
+            }
+
+            if (k == 0)
             {
                 return 1f;
             }
@@ -133,7 +150,13 @@ namespace VisualTweaks.IsoRim3D
             IsoRimFloors.FloorPlane(k, out height, out shift);
         }
 
-        /// <summary>Layout/bridge lift of a thing in true cells above its own floor (stair steps, bridge decks).</summary>
+        /// <summary>
+        /// Layout/bridge lift of a thing in true cells above its own floor (stair
+        /// steps, bridge decks). Matches upstream IsoRim.Floors.ThingOffset minus
+        /// the row offset, which KEEPS the sign: a pawn descending a ladder,
+        /// elevator or stair ramp has a negative rise (IsoRimZ Jumps.Rise), and a
+        /// lift anchored on it must follow below its floor's plane too.
+        /// </summary>
         public static float ThingLift(Thing? t)
         {
             if (t == null || !t.Spawned || !IsoRimFloors.On)
@@ -144,12 +167,12 @@ namespace VisualTweaks.IsoRim3D
             Vector3 off = IsoRimFloors.ThingOffset(t);
             Vector3 row = IsoRimFloors.RowOffset(t.Position.z);
             float lift = off.y - row.y;
-            if (float.IsNaN(lift) || float.IsInfinity(lift) || lift <= 0f)
+            if (float.IsNaN(lift) || float.IsInfinity(lift))
             {
                 return 0f;
             }
 
-            return lift > 20f ? 20f : lift;
+            return lift > 20f ? 20f : (lift < -20f ? -20f : lift);
         }
 
         /// <summary>
@@ -172,10 +195,29 @@ namespace VisualTweaks.IsoRim3D
             int[]? shifts = null;
             if (map != null && IsoRimFloors.On)
             {
-                n = IsoRimFloors.Bands(map, out groundRows, out heights, out shifts);
+                // IsoRim's own Floors.Refresh wraps every layout query in try/catch
+                // and degrades to "no floors" (Floors.cs Refresh). A failing Bands
+                // call here must not bubble into the draw loop: fall back to the
+                // single ground slice, which is exactly the no-floor path.
+                try
+                {
+                    n = IsoRimFloors.Bands(map, out groundRows, out heights, out shifts);
+                }
+                catch (System.Exception)
+                {
+                    n = 0;
+                    groundRows = 0;
+                    heights = null;
+                    shifts = null;
+                }
             }
 
-            if (n <= 0 || groundRows <= 0 || heights == null || shifts == null)
+            if (n <= 0
+                || groundRows <= 0
+                || heights == null
+                || shifts == null
+                || heights.Length <= n
+                || shifts.Length <= n)
             {
                 outSlices.Add(new FloorSlice
                 {

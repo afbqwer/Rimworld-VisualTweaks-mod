@@ -79,6 +79,18 @@ namespace VisualTweaks.Beam3D
         /// <summary>Layout lift of the target thing in true cells above its floor (0 for a cell target).</summary>
         public float EndLift;
 
+        // ---- raw true-space endpoints (IsoRim stacked floors only) -------------
+        /// <summary>
+        /// Non-zero when <see cref="StartX"/>/<see cref="StartZ"/>/<see cref="EndX"/>/<see cref="EndZ"/>
+        /// hold the attach links' raw true-space map positions. 0 keeps the legacy
+        /// Center ± Dir * Length/2 derivation (ground path / 2D / lab).
+        /// </summary>
+        public float RawEnds;
+        public float StartX;
+        public float StartZ;
+        public float EndX;
+        public float EndZ;
+
         // ---- per-frame snapshot (filled by the driver every frame) ------------
         public float Age;
         public float T;
@@ -207,8 +219,9 @@ namespace VisualTweaks.Beam3D
         /// <summary>
         /// Model matrix in drawn space (y divided by HeightSquash), column-major
         /// (element [col * 4 + row]), local X = ribbon width, local Z = beam axis.
-        /// The in-game presenter still passes this through IsoRim.Api.DrawnMatrix
-        /// for stacked-floor placement; the lab uses it as-is.
+        /// The in-game presenter already builds it in drawn space; stacked-floor
+        /// endpoints are placed directly via IsoRimFloors3D.Place, so the matrix
+        /// is not wrapped in Api.DrawnMatrix; the lab uses it as-is.
         /// </summary>
         public float[] Matrix;
 

@@ -100,7 +100,12 @@ namespace VisualTweaks
             float widthScale,
             float intensityScale,
             Color instanceColor,
-            float cloudAmount)
+            float cloudAmount,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -161,6 +166,12 @@ namespace VisualTweaks
                 beam.CoreB = core.b;
                 beam.WidthScale = ws;
                 beam.Cloud = cloudAmount;
+                beam.RawEnds = 1f;
+                beam.StartX = startX;
+                beam.StartZ = startZ;
+                beam.EndX = endX;
+                beam.EndZ = endZ;
+                beam.EndLift = Floor3DSeam.Lift(targetThing);
                 GraserBeamMath.ApplyGeometry(beam, look);
                 return;
             }
@@ -196,13 +207,19 @@ namespace VisualTweaks
                 MarkX = headX,
                 MarkZ = headZ,
                 HeatPrimed = false,
+                RawEnds = 1f,
+                StartX = startX,
+                StartZ = startZ,
+                EndX = endX,
+                EndZ = endZ,
             };
             GraserBeamMath.ApplyGeometry(created, look);
             Beam3DSeam.FillGraserHeights(
                 created,
                 mote is MoteDualAttached dual && dual.link1.Linked
                     ? dual.link1.Target.Thing
-                    : null);
+                    : null,
+                targetThing);
             beams.Add(mote, created);
         }
 

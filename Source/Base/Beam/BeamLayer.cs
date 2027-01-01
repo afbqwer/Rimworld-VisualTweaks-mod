@@ -87,7 +87,12 @@ namespace VisualTweaks
             float rotation,
             float length,
             PulseBeamProfile? weaponOverride,
-            bool targetHasThing)
+            bool targetHasThing,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -148,6 +153,12 @@ namespace VisualTweaks
                 existing.DirZ = dirZ;
                 existing.Intensity = VisualTweaksSettings.beamIntensity * intensityScale;
                 existing.WidthScale = widthScale;
+                existing.RawEnds = 1f;
+                existing.StartX = startX;
+                existing.StartZ = startZ;
+                existing.EndX = endX;
+                existing.EndZ = endZ;
+                existing.EndLift = Floor3DSeam.Lift(targetThing);
                 BeamRibbonMath.ApplyGeometry(existing, look);
                 return;
             }
@@ -231,13 +242,19 @@ namespace VisualTweaks
                 StartTick = startTick,
                 StartRealtime = Time.realtimeSinceStartup,
                 UseTicks = useTicks,
+                RawEnds = 1f,
+                StartX = startX,
+                StartZ = startZ,
+                EndX = endX,
+                EndZ = endZ,
             };
             BeamRibbonMath.ApplyGeometry(created, look);
             Beam3DSeam.FillPulseHeights(
                 created,
                 mote is MoteDualAttached dual && dual.link1.Linked
                     ? dual.link1.Target.Thing
-                    : null);
+                    : null,
+                targetThing);
             pulseBeams.Add(mote, created);
 
             VisualTweaksLog.TraceOnce(
@@ -281,7 +298,12 @@ namespace VisualTweaks
             float ageSecs,
             float lifespan,
             PulseBeamProfile profile,
-            bool targetHasThing)
+            bool targetHasThing,
+            float startX,
+            float startZ,
+            float endX,
+            float endZ,
+            Thing? targetThing)
         {
             if (!(length >= 1e-3f) || float.IsInfinity(length))
             {
@@ -326,6 +348,12 @@ namespace VisualTweaks
                     existing.DirX = dirX;
                     existing.DirZ = dirZ;
                     existing.WidthScale = widthScale;
+                    existing.RawEnds = 1f;
+                    existing.StartX = startX;
+                    existing.StartZ = startZ;
+                    existing.EndX = endX;
+                    existing.EndZ = endZ;
+                    existing.EndLift = Floor3DSeam.Lift(targetThing);
                     BeamRibbonMath.ApplyGeometry(existing, look);
                 }
                 return;
@@ -399,13 +427,19 @@ namespace VisualTweaks
                 StartTick = startTick,
                 StartRealtime = startRealtime,
                 UseTicks = useTicks,
+                RawEnds = 1f,
+                StartX = startX,
+                StartZ = startZ,
+                EndX = endX,
+                EndZ = endZ,
             };
             BeamRibbonMath.ApplyGeometry(created, look);
             Beam3DSeam.FillPulseHeights(
                 created,
                 mote is MoteDualAttached dual && dual.link1.Linked
                     ? dual.link1.Target.Thing
-                    : null);
+                    : null,
+                targetThing);
             pulseBeams.Add(mote, created);
         }
 

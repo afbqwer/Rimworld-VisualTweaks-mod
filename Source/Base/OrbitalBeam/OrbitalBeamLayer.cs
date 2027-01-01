@@ -151,6 +151,9 @@ namespace VisualTweaks
                 beam.HaloR = halo.r;
                 beam.HaloG = halo.g;
                 beam.HaloB = halo.b;
+                // Refresh the layout lift too: a strike already running when its
+                // host moves onto / off a stair or bridge deck follows the deck.
+                beam.LiftY = Floor3DSeam.Lift(comp.parent);
                 return;
             }
 
@@ -185,6 +188,7 @@ namespace VisualTweaks
                 HaloR = halo.r,
                 HaloG = halo.g,
                 HaloB = halo.b,
+                LiftY = Floor3DSeam.Lift(comp.parent),
             });
         }
 

@@ -132,7 +132,12 @@ namespace VisualTweaks.IsoRim3D
                     continue;
                 }
 
-                strength *= IsoRimFloors3D.FadeAlpha(floor);
+                // Peek keep must reach the shader: it recomputes its own strength
+                // from ShockB.y * envelope (VisualTweaks3DShockwave.frag), so the
+                // kept share is folded into the uploaded intensity below instead of
+                // only into the CPU-side `strength` used for the early-out.
+                float keep = IsoRimFloors3D.FadeAlpha(floor);
+                strength *= keep;
                 if (strength <= 0.0005f)
                 {
                     continue;
@@ -164,7 +169,7 @@ namespace VisualTweaks.IsoRim3D
                 float radiusPx = Mathf.Max(1f, (s1 - s0).magnitude);
 
                 props[0] = DrawProperty.Vector(ShockAId, new NVector4(m.CenterX, placedZ, front, t));
-                props[1] = DrawProperty.Vector(ShockBId, new NVector4(m.Seed, m.Intensity, look.HeightRatio, look.RimPow));
+                props[1] = DrawProperty.Vector(ShockBId, new NVector4(m.Seed, m.Intensity * keep, look.HeightRatio, look.RimPow));
                 props[2] = DrawProperty.Vector(ShockCId, new NVector4(m.Age, m.Life, m.AngleMinDeg, m.AngleMaxDeg));
                 props[3] = DrawProperty.Vector(ShockDId, new NVector4(look.RimGlow, look.SheathGain, look.StreakGain, look.DustGain));
                 props[4] = DrawProperty.Vector(ShockEId, new NVector4(look.RefractBody, look.RefractRim, look.RimLensPow, look.Dispersion));

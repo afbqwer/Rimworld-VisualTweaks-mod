@@ -109,8 +109,9 @@ namespace VisualTweaks.IsoRim3D
             // from drawn rows back to raw rows through the uv offset uniform
             // (params6/7 .z += shift / texH) so the density field is read at the
             // same raw cell it was baked from. Hidden storeys are skipped and
-            // peeked storeys dim by their kept share. Without floors this is one
-            // piece identical to the original draw.
+            // peeked storeys dim by their kept share (folded into the opacity).
+            // The uv offset lives in the .w components (params6/7 .w += shift / texH).
+            // Without floors this is one piece identical to the original draw.
             int sliceCount = IsoRimFloors3D.SliceByFloor(map, drawMinZ, drawH, slices);
             bool drewGas = false;
 
@@ -188,9 +189,12 @@ namespace VisualTweaks.IsoRim3D
 
                 // Raw cell = drawn row + storey shift: fold that into the world->uv
                 // offset of both the current and previous baked windows.
+                // Peek keep scales the gas opacity (Params.z drives extinction /
+                // column energy in VisualTweaks3DGas.frag); Params.x is the plain
+                // publish crossfade and must stay unscaled (same split as ColdMist).
                 float uvShift = s.Shift * shiftUvH;
                 props[4] = DrawProperty.Vector(ParamsId, new NVector4(
-                    fade01 * s.Fade, 2.6f, opacity, model.Time));
+                    fade01, 2.6f, opacity * s.Fade, model.Time));
                 props[8] = DrawProperty.Vector(Params6Id, new NVector4(
                     1f / texW, shiftUvH, -model.OriginX / texW, -model.OriginZ / texH + uvShift));
                 props[9] = DrawProperty.Vector(Params7Id, new NVector4(
