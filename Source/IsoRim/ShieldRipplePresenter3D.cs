@@ -160,7 +160,14 @@ namespace VisualTweaks.IsoRim3D
                 Vector3 centerTrue = new Vector3(m.CenterX, placedY, placedZ);
                 Vector2 s0 = IsoRimApi.WorldToScreen(centerTrue);
                 Vector2 s1 = IsoRimApi.WorldToScreen(centerTrue + new Vector3(rx, ry, rz) * radius);
-                float radiusPx = Mathf.Max(1f, (s1 - s0).magnitude);
+                float radiusPx = (s1 - s0).magnitude;
+                // Mathf.Max lets NaN through (every comparison with NaN is false),
+                // and one NaN uniform would poison the whole lens displacement:
+                // fall back to the 1 px floor for non-finite results.
+                if (float.IsNaN(radiusPx) || float.IsInfinity(radiusPx) || radiusPx < 1f)
+                {
+                    radiusPx = 1f;
+                }
 
                 float hotMix = Mathf.Clamp01(look.HotMix);
                 float hotR = Mathf.Lerp(m.TintR, 1f, hotMix);

@@ -66,6 +66,11 @@ namespace VisualTweaks
     /// </summary>
     internal static class PersonalShieldRenderer
     {
+        // Reused bubble snapshot (one per frame): the 3D presenter reads it
+        // synchronously inside TryDraw and never keeps the reference, so pooling
+        // it removes a per-bubble per-frame allocation.
+        private static readonly ShieldShellModel BubbleShellScratch = new ShieldShellModel();
+
         private static readonly float Altitude =
             Altitudes.AltitudeFor(AltitudeLayer.MoteOverhead);
 
@@ -728,22 +733,21 @@ namespace VisualTweaks
 
             Shield3DMath.PersonalBubbleGeometry(drawnRadius, out float aspectY, out float centerY);
 
-            ShieldShellModel shell = new ShieldShellModel
-            {
-                Bubble = true,
-                CenterX = center.x,
-                CenterZ = center.z,
-                CenterY = centerY,
-                Radius = drawnRadius,
-                AspectY = aspectY,
-                Surface = (int)style.Surface,
-                Alpha = alpha * restoreAlpha * vanishFactor * style.OpacityMultiplier,
-                Time = time,
-                Seed = ShieldDomeRenderer.SeedOf(hostId),
-                TintR = color.r,
-                TintG = color.g,
-                TintB = color.b,
-            };
+            ShieldShellModel shell = BubbleShellScratch;
+            shell.Reset();
+            shell.Bubble = true;
+            shell.CenterX = center.x;
+            shell.CenterZ = center.z;
+            shell.CenterY = centerY;
+            shell.Radius = drawnRadius;
+            shell.AspectY = aspectY;
+            shell.Surface = (int)style.Surface;
+            shell.Alpha = alpha * restoreAlpha * vanishFactor * style.OpacityMultiplier;
+            shell.Time = time;
+            shell.Seed = ShieldDomeRenderer.SeedOf(hostId);
+            shell.TintR = color.r;
+            shell.TintG = color.g;
+            shell.TintB = color.b;
 
             if (dissolve != null)
             {

@@ -75,6 +75,39 @@ namespace VisualTweaks.Shield3D
         public readonly ShieldImpact3D[] Impacts = new ShieldImpact3D[MaxImpacts];
         public int ImpactCount;
 
+        /// <summary>
+        /// Restores every field to the value of a freshly constructed instance
+        /// (the impact array is kept so a renderer can reuse one model per frame
+        /// without allocating). Must set exactly the same values as the field
+        /// initialisers above so a pooled model and a new one are identical.
+        /// </summary>
+        public void Reset()
+        {
+            Bubble = false;
+            CenterX = 0f;
+            CenterZ = 0f;
+            CenterY = 0f;
+            Radius = 0f;
+            AspectY = 1f;
+            LiftY = 0f;
+            Surface = 0;
+            Alpha = 0f;
+            Time = 0f;
+            Seed = 0f;
+            TintR = 1f;
+            TintG = 1f;
+            TintB = 1f;
+            Breaking = false;
+            BreakProgress = 0f;
+            BreakHex = false;
+            BreakOriginX = 0f;
+            BreakOriginY = 1f;
+            BreakOriginZ = 0f;
+            BreakSeed = 0f;
+            BreakBrightness = 1f;
+            ImpactCount = 0;
+        }
+
         public void ClearImpacts()
         {
             ImpactCount = 0;

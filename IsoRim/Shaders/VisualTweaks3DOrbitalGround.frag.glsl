@@ -82,7 +82,8 @@ void main()
     vec2 p = (vUv - 0.5) * 2.0 * groundHalf;
     float r2 = dot(p, p);
     float r = sqrt(r2);
-    float ang = atan(p.y, p.x);
+    // atan(0, 0) is undefined and p is exactly (0, 0) on the impact centre pixel.
+    float ang = r2 > 1e-12 ? atan(p.y, p.x) : 0.0;
 
     // The furnace ignites as the descending tip approaches the ground and
     // stays on once landed.

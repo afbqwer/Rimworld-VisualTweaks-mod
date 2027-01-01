@@ -23,10 +23,14 @@ namespace VisualTweaks.IsoRim3D
     /// gradient at the plume's optical centroid.
     ///
     /// Depth availability is probed through IsoRim's DepthGrab counters (not a
-    /// public API): if no depth copy is being produced (AO / sun-shadow passes
-    /// off, or the type is gone) the presenter throws on purpose, the runtime
-    /// logs once and latches 3D off for the session, and the Base renderer
-    /// keeps drawing its original 2D heat-haze quad.
+    /// public API): the pass draws once a fresh depth copy has been observed and
+    /// falls back to the Base renderer's original 2D heat-haze quad whenever the
+    /// copy is missing this frame. Copies pause whenever the passes that request
+    /// them are off (ambient occlusion and sun shadows both off), which is
+    /// transient: the probe simply reports "no depth" and resumes on its own when
+    /// copies come back. Only a structural problem — IsoRim.DepthGrab gone, its
+    /// fields renamed, or IsoRim flagging Broken — throws on purpose, which makes
+    /// the runtime log once and latch 3D off for the session.
     /// </summary>
     internal sealed class HeatHazePresenter3D : IHeatHaze3DPresenter
     {
@@ -35,9 +39,11 @@ namespace VisualTweaks.IsoRim3D
         private const int RenderQueue = 3154;
         private const int PropCount = 14;
 
-        // Depth probe: require at least one fresh depth copy within this many
-        // rendered frames, and latch off if copies stop for longer than this.
-        private const int ProbeGraceFrames = 8;
+        // Depth probe: the presented frame is confirmed while IsoRim's copy
+        // counter advances. A confirmed depth that stops advancing for longer
+        // than DepthStaleFrames is treated as transient (the passes that request
+        // the copy are off right now): the probe returns false so the Base
+        // renderer draws its 2D quad, and 3D resumes by itself when copies return.
         private const int DepthStaleFrames = 6;
 
         private static readonly int HeatAId = Shader.PropertyToID("_HeatA");
@@ -69,7 +75,6 @@ namespace VisualTweaks.IsoRim3D
         private FieldInfo? copiesField;
         private FieldInfo? brokenField;
         private int lastCopies = -1;
-        private int framesWaiting;
         private int staleFrames;
         private bool depthConfirmed;
 
@@ -218,10 +223,12 @@ namespace VisualTweaks.IsoRim3D
             int copies = copiesField != null && copiesField.GetValue(null) is int c ? c : 0;
             if (lastCopies < 0)
             {
+                // First observation only establishes the baseline: the next
+                // frame that advances the counter confirms live depth.
                 lastCopies = copies;
-                framesWaiting = 0;
                 staleFrames = 0;
                 depthConfirmed = false;
+                return false;
             }
 
             if (copies != lastCopies)
@@ -229,24 +236,17 @@ namespace VisualTweaks.IsoRim3D
                 lastCopies = copies;
                 depthConfirmed = true;
                 staleFrames = 0;
+                return true;
             }
-            else if (depthConfirmed)
+
+            staleFrames++;
+            if (staleFrames > DepthStaleFrames)
             {
-                staleFrames++;
-                if (staleFrames > DepthStaleFrames)
-                {
-                    throw new InvalidOperationException(
-                        "IsoRim scene depth copy stopped (ambient occlusion / sun shadows off?): 3D heat haze disabled.");
-                }
-            }
-            else
-            {
-                framesWaiting++;
-                if (framesWaiting > ProbeGraceFrames)
-                {
-                    throw new InvalidOperationException(
-                        "No IsoRim scene depth copy observed (ambient occlusion and sun shadows both off?): 3D heat haze disabled.");
-                }
+                // Transient: no copy arrived for a while (ambient occlusion and
+                // sun shadows both off, or rendering paused). Report "no depth"
+                // for this frame — the Base renderer draws its 2D quad — and keep
+                // probing so 3D comes back on its own once copies resume.
+                depthConfirmed = false;
             }
 
             return depthConfirmed;

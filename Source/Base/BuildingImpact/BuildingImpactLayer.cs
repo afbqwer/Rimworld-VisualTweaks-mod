@@ -138,10 +138,16 @@ namespace VisualTweaks
 
         public void Draw(Map map, in OverlayFrame frame)
         {
-            // Auto-disabled in IsoRim's 3D view; no new bursts are queued while it
-            // is live, so there is nothing stale to show when the flat view returns.
+            // Auto-disabled in IsoRim's 3D view: no new bursts are queued and the
+            // ones already live are dropped, so nothing pops back when the flat
+            // view returns (a paused game never ages them out while suppressed).
             if (IsoRim3DGate.Suppressed)
             {
+                if (bursts.Count > 0)
+                {
+                    bursts.Clear();
+                }
+
                 return;
             }
 

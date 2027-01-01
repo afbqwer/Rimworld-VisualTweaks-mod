@@ -63,6 +63,7 @@ namespace VisualTweaks.IsoRim3D
         private static readonly int WindTexId = Shader.PropertyToID("_WindTex");
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
+        private readonly float[] volumeMatrix = new float[16];
         private readonly List<IsoRimFloors3D.FloorSlice> slices = new List<IsoRimFloors3D.FloorSlice>();
 
         private Material? material;
@@ -94,7 +95,8 @@ namespace VisualTweaks.IsoRim3D
             float topHeight = GasVolumeMath.EffectiveTopHeight(model, IsoRimApi.WallHeight, look);
             float squash = Squash();
 
-            float[] volumeMatrix = new float[16];
+            // Reused buffer: BuildVolumeMatrix overwrites all 16 entries and the
+            // result is copied into the value-type matrix right below.
             int drawMinX = model.OriginX + Math.Max(0, model.ContentMinX);
             int drawMinZ = model.OriginZ + Math.Max(0, model.ContentMinZ);
             int drawW = Math.Max(1, Math.Min(model.ContentW, model.Width - model.ContentMinX));

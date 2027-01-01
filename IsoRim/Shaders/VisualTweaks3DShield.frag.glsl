@@ -112,6 +112,16 @@ float vnoise3(vec3 x)
         w.z);
 }
 
+// Gaussian bell exp(-x^2). Written as a square instead of pow(x, 2.0): GLSL
+// leaves pow() undefined for a negative base, and every caller here feeds it a
+// signed distance from a moving band / impact front / break front, which is
+// negative on one side. d * d is the same value for x >= 0 and well defined
+// everywhere else.
+float gauss(float x)
+{
+    return exp(-(x * x));
+}
+
 // ---------------------------------------------------------------------------
 // geodesic hex lattice: Voronoi cells of an icosahedral triangular grid
 // (Goldberg polyhedron — hexagons everywhere, pentagons at the 12 corners).
@@ -300,7 +310,7 @@ void main()
 
     // ---- rising latitude sweep band ----
     float sweepY = fract(time * sweepSpeed + seed * 0.19);
-    float sweep = exp(-pow((local.y - sweepY) / sweepWidth, 2.0));
+    float sweep = gauss((local.y - sweepY) / sweepWidth);
 
     // ---- geodesic hex lattice (Voronoi cells of an icosahedral grid) ----
     float freq = max(floor(cellsAcross + 0.5), 2.0);
@@ -322,7 +332,11 @@ void main()
     // rotating key light -> facet glint sweep across the panels
     float la = time * 0.21 + seed;
     vec3 keyDir = normalize(vec3(cos(la), 0.78, sin(la)));
-    vec3 halfDir = normalize(V + keyDir);
+    // V + keyDir is exactly zero when the eye looks straight against the key
+    // light: guard the normalize so that pixel cannot turn into NaN.
+    vec3 halfSum = V + keyDir;
+    float halfLen = length(halfSum);
+    vec3 halfDir = halfLen > 1e-4 ? halfSum / halfLen : vec3(0.0, 1.0, 0.0);
     float glint = pow(max(dot(cellN, halfDir), 0.0), 34.0) * (0.4 + 0.6 * cellHash);
 
     // =====================================================================
@@ -347,9 +361,9 @@ void main()
             // Flare: white-hot contact core + a ring running out along the sphere.
             float rr = iprog * 1.25;
             float wdt = 0.040 + 0.060 * iprog;
-            float ring = exp(-pow((ang - rr) / wdt, 2.0));
-            float core = exp(-pow(ang / 0.20, 2.0));
-            float coreHot = exp(-pow(ang / 0.085, 2.0));
+            float ring = gauss((ang - rr) / wdt);
+            float core = gauss(ang / 0.20);
+            float coreHot = gauss(ang / 0.085);
             imp = whiteHot * (ring * 1.35 * (0.7 + 0.5 * flow) + core * 0.95 + coreHot * 1.7) * fade;
         }
         else if (istyle < 1.5)
@@ -366,12 +380,12 @@ void main()
             // Hex wave: panels light up as the geodesic front passes their centre.
             float cang = acos(clamp(dot(cellN, idir), -1.0, 1.0));
             float rr = iprog * 1.25;
-            float wave = exp(-pow((cang - rr) / 0.17, 2.0));
-            float wake = exp(-pow((cang - rr) / 0.60, 2.0)) * 0.22;
+            float wave = gauss((cang - rr) / 0.17);
+            float wake = gauss((cang - rr) / 0.60) * 0.22;
             float lit = (wave + wake) * (0.40 + 0.60 * cellHash) * legible;
             float hexVis = max(hexGain, 0.35);
             imp = hot * hexVis * (lit * (0.50 + 0.50 * cellFace) * 1.35 + lineMask * wave * 0.75);
-            imp += whiteHot * exp(-pow(ang / 0.16, 2.0)) * 0.85;
+            imp += whiteHot * gauss(ang / 0.16) * 0.85;
             imp *= fade;
         }
         else
@@ -380,8 +394,8 @@ void main()
             float reach = max(iparam, 0.1);
             float rr = iprog * reach * 1.5708;
             float wdt = 0.11 + 0.06 * iprog;
-            float ring = exp(-pow((ang - rr) / wdt, 2.0));
-            float core = exp(-pow((ang - rr * 0.35) / 0.22, 2.0)) * 0.22;
+            float ring = gauss((ang - rr) / wdt);
+            float core = gauss((ang - rr * 0.35) / 0.22) * 0.22;
             imp = whiteHot * (ring * 1.00 + core) * fade;
             imp += hot * hexGain * lineMask * legible * ring * 0.6 * fade;
         }
@@ -415,10 +429,11 @@ void main()
         // Crisp: a clean glass shell with a hard silhouette ridge and a thin
         // white-hot inner core ring — the 3D reading of the 2D crisp ring — plus
         // a slow angular shimmer so the surface does not look frozen.
-        float ang = atan(local.x, local.z);
+        // atan(0, 0) is undefined: at the dome apex local.x and local.z are both 0.
+        float ang = (local.x * local.x + local.z * local.z) > 1e-12 ? atan(local.x, local.z) : 0.0;
         float drift = 0.86 + 0.14 * sin(ang * 2.0 + time * 0.45) * sin(ang * 3.0 - time * 0.27);
         float ridge = smoothstep(0.90, 0.985, inv);
-        float core = exp(-pow((inv - 0.80) / 0.055, 2.0));
+        float core = gauss((inv - 0.80) / 0.055);
         lit += hot * ridge * 1.50 * drift;
         lit += mix(tint, vec3(1.0), 0.70) * core * 0.80 * drift;
         lit += tint * pow(inv, 2.4) * 0.85 * drift;
@@ -428,7 +443,7 @@ void main()
         // Vanilla (stock-like): the classic translucent energy dome, rebuilt in
         // 3D from the 2D stock radial profile — a narrow bright limb line, a
         // wide soft inner shoulder and a thin haze filling in toward the rim.
-        float limb = exp(-pow((inv - 0.90) / 0.085, 2.0));
+        float limb = gauss((inv - 0.90) / 0.085);
         float shoulder = pow(inv, 2.2) * 0.50;
         float haze = 0.03 + 0.26 * pow(inv, 3.5);
         lit += mix(hot, tint, 0.35) * (limb * 1.75 + shoulder) * breathe;
@@ -497,8 +512,8 @@ void main()
             float front = b * 1.18;
             float cut = smoothstep(front - 0.022, front + 0.008, dd);
             lit *= cut;
-            float crack = exp(-pow((dd - front) / 0.016, 2.0));
-            float ember = exp(-pow((dd - front) / 0.070, 2.0)) * 0.30;
+            float crack = gauss((dd - front) / 0.016);
+            float ember = gauss((dd - front) / 0.070) * 0.30;
             float live = 1.0 - smoothstep(0.86, 1.0, b);
             lit += mix(hot, vec3(1.0), 0.5) * (crack * 2.6 + ember) * live * bright;
         }
@@ -516,7 +531,7 @@ void main()
             // dies, so panel death never pops in a single frame.
             float alive = smoothstep(kill - 0.085, kill + 0.005, cellPhase);
             lit *= alive;
-            float frontGlow = exp(-pow((cellPhase - kill) / 0.085, 2.0));
+            float frontGlow = gauss((cellPhase - kill) / 0.085);
             float live = 1.0 - smoothstep(0.90, 1.0, b);
             lit += mix(hot, vec3(1.0), 0.30) * frontGlow * (0.45 + 0.55 * cellFace) * 1.15 * live * bright;
             lit += hot * lineMask * hexGain * legible * frontGlow * 0.9 * live * bright;

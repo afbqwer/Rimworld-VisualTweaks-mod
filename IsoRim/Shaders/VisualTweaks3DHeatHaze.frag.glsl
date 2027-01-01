@@ -214,8 +214,13 @@ void main()
     float floorShift = _HeatFloor.y;
     float floorFade = _HeatFloor.z > 0.0 ? clamp(_HeatFloor.z, 0.0, 1.0) : 1.0;
 
-    // Visible surface along this pixel's ray.
-    float rawDepth = texelFetch(_IsoSceneDepth, ivec2(frag), 0).r;
+    // Visible surface along this pixel's ray. texelFetch is undefined outside
+    // the texture, and the depth copy can differ in size from the colour grab
+    // (render scale, a resize in flight), so clamp into the depth texture first
+    // — the same guard IsoRim's own AO passes use.
+    ivec2 depthSize = max(textureSize(_IsoSceneDepth, 0), ivec2(1));
+    ivec2 depthCoord = clamp(ivec2(frag), ivec2(0), depthSize - ivec2(1));
+    float rawDepth = texelFetch(_IsoSceneDepth, depthCoord, 0).r;
     float zSurf = surfaceViewZ(rawDepth);
 
     // World point at a given true height along this pixel's ray.

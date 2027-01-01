@@ -221,7 +221,8 @@ void main()
     // meridian arcs (fast around the azimuth, slow along the arc). They read
     // as speed lines riding the expanding front instead of static clouds.
     float rr = 1.0 - h;
-    float phi = atan(local.z, local.x);
+    // atan(0, 0) is undefined: at the apex local.x and local.z are both 0.
+    float phi = (local.x * local.x + local.z * local.z) > 1e-12 ? atan(local.z, local.x) : 0.0;
     vec2 circ = vec2(cos(phi), sin(phi));
     vec3 qm = vec3(circ * 3.4, rr * 1.15)
         + vec3(seed * 11.3, seed * 4.7 + ageSec * 0.35, seed * 6.1 - ageSec * 1.1);

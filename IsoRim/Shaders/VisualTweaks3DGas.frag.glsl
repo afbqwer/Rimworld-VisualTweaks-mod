@@ -263,7 +263,10 @@ void main()
     float hn = h / max(topReach, 0.05);
 
     float verticalFall = exp(-hn * mix(2.0, 0.55, dense));
-    float topCut = smoothstep(1.16, 0.54, hn + (0.55 - n2) * 0.58);
+    // Descending edge: written as 1 - smoothstep(lo, hi, x). smoothstep with
+    // edge0 > edge1 is undefined in GLSL even though most drivers return the
+    // mirrored ramp.
+    float topCut = 1.0 - smoothstep(0.54, 1.16, hn + (0.55 - n2) * 0.58);
     float carve = smoothstep(0.22, 0.80, n2 + dense * 0.30 * (1.0 - 0.60 * hn));
     float body = verticalFall * topCut * mix(0.42, 1.35, n2) * carve;
 

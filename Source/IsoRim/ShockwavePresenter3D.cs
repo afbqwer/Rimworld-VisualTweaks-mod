@@ -166,7 +166,14 @@ namespace VisualTweaks.IsoRim3D
                 Vector3 centerTrue = new Vector3(m.CenterX, placedY, placedZ);
                 Vector2 s0 = IsoRimApi.WorldToScreen(centerTrue);
                 Vector2 s1 = IsoRimApi.WorldToScreen(centerTrue + new Vector3(rx, ry, rz) * front);
-                float radiusPx = Mathf.Max(1f, (s1 - s0).magnitude);
+                float radiusPx = (s1 - s0).magnitude;
+                // Mathf.Max lets NaN through (every comparison with NaN is false),
+                // and one NaN uniform would poison the whole lens displacement:
+                // fall back to the 1 px floor for non-finite results.
+                if (float.IsNaN(radiusPx) || float.IsInfinity(radiusPx) || radiusPx < 1f)
+                {
+                    radiusPx = 1f;
+                }
 
                 props[0] = DrawProperty.Vector(ShockAId, new NVector4(m.CenterX, placedZ, front, t));
                 props[1] = DrawProperty.Vector(ShockBId, new NVector4(m.Seed, m.Intensity * keep, look.HeightRatio, look.RimPow));

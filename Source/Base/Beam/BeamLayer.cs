@@ -911,6 +911,10 @@ public void Draw(Map map, in OverlayFrame frame)
                         }
 
                         DisablePresenter3D();
+                        // Part of this frame's beams may already be submitted in
+                        // 3D: skip the 2D pass for this frame instead of drawing
+                        // every beam twice. The 2D presenter takes over next frame.
+                        return;
                     }
                 }
             }

@@ -206,7 +206,10 @@ void main()
     float reach = mix(u._ColdLookA.w, 1.0, dense);
     float hn = h / max(reach, 0.05);
     float fall = exp(-hn * u._ColdLookA.z);
-    float topCut = smoothstep(1.12, 0.38, hn + (0.5 - n) * u._ColdLookC.x);
+    // Descending edge: written as 1 - smoothstep(lo, hi, x). smoothstep with
+    // edge0 > edge1 is undefined in GLSL even though most drivers return the
+    // mirrored ramp.
+    float topCut = 1.0 - smoothstep(0.38, 1.12, hn + (0.5 - n) * u._ColdLookC.x);
     float body = shape * fall * topCut;
     body *= 0.62 + 0.55 * n; // denser billows inside the envelope
     body *= 0.72 + 0.28 * smoothstep(0.0, 0.14, h); // soft floor contact

@@ -35,6 +35,15 @@ namespace VisualTweaks
     /// </summary>
     internal static class ShieldDomeRenderer
     {
+        // Reused shell snapshots: one for a live dome and one for a detached
+        // break (separate instances so a break drawn while a dome is being built
+        // can never alias the other's model). The 3D presenter copies everything
+        // it needs out of the model synchronously inside TryDraw and never keeps
+        // the reference, and the Base renderer only uses it for that one call,
+        // so one instance per path removes a per-shield per-frame allocation.
+        private static readonly ShieldShellModel DomeShellScratch = new ShieldShellModel();
+        private static readonly ShieldShellModel BreakShellScratch = new ShieldShellModel();
+
         // ------------------------------------------------------------------
         // Flare look.
         // ------------------------------------------------------------------
@@ -689,23 +698,22 @@ namespace VisualTweaks
             bool breakHex,
             ThingComp? impactComp)
         {
-            ShieldShellModel shell = new ShieldShellModel
-            {
-                Bubble = false,
-                CenterX = center.x,
-                CenterZ = center.z,
-                CenterY = 0f,
-                LiftY = Floor3DSeam.Lift(host),
-                Radius = radius,
-                AspectY = 1f,
-                Surface = (int)style.Surface,
-                Alpha = alpha,
-                Time = time,
-                Seed = SeedOf(host.thingIDNumber),
-                TintR = color.r,
-                TintG = color.g,
-                TintB = color.b,
-            };
+            ShieldShellModel shell = DomeShellScratch;
+            shell.Reset();
+            shell.Bubble = false;
+            shell.CenterX = center.x;
+            shell.CenterZ = center.z;
+            shell.CenterY = 0f;
+            shell.LiftY = Floor3DSeam.Lift(host);
+            shell.Radius = radius;
+            shell.AspectY = 1f;
+            shell.Surface = (int)style.Surface;
+            shell.Alpha = alpha;
+            shell.Time = time;
+            shell.Seed = SeedOf(host.thingIDNumber);
+            shell.TintR = color.r;
+            shell.TintG = color.g;
+            shell.TintB = color.b;
 
             if (dissolve != null)
             {
@@ -899,28 +907,27 @@ namespace VisualTweaks
             // tear / hex dissipate is carried over.
             if (Shield3DRuntime.Active)
             {
-                ShieldShellModel shell = new ShieldShellModel
-                {
-                    Bubble = false,
-                    CenterX = center.x,
-                    CenterZ = center.z,
-                    CenterY = 0f,
-                    Radius = radius,
-                    AspectY = 1f,
-                    Surface = (int)surfaceStyle,
-                    Alpha = 1f,
-                    LiftY = liftY,
-                    Time = ShieldAnimationClock.Time,
-                    Seed = seed * 4f,
-                    TintR = color.r,
-                    TintG = color.g,
-                    TintB = color.b,
-                    Breaking = true,
-                    BreakProgress = progress,
-                    BreakHex = mode > 4.5f,
-                    BreakSeed = seed,
-                    BreakBrightness = VisualTweaksSettings.largeShieldDissolveBrightness,
-                };
+                ShieldShellModel shell = BreakShellScratch;
+                shell.Reset();
+                shell.Bubble = false;
+                shell.CenterX = center.x;
+                shell.CenterZ = center.z;
+                shell.CenterY = 0f;
+                shell.Radius = radius;
+                shell.AspectY = 1f;
+                shell.Surface = (int)surfaceStyle;
+                shell.Alpha = 1f;
+                shell.LiftY = liftY;
+                shell.Time = ShieldAnimationClock.Time;
+                shell.Seed = seed * 4f;
+                shell.TintR = color.r;
+                shell.TintG = color.g;
+                shell.TintB = color.b;
+                shell.Breaking = true;
+                shell.BreakProgress = progress;
+                shell.BreakHex = mode > 4.5f;
+                shell.BreakSeed = seed;
+                shell.BreakBrightness = VisualTweaksSettings.largeShieldDissolveBrightness;
                 ShieldShellModel.BreakOrigin(originX, originZ, 0.12f, out float ox, out float oy, out float oz);
                 shell.BreakOriginX = ox;
                 shell.BreakOriginY = oy;

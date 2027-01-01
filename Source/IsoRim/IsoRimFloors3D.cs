@@ -280,7 +280,18 @@ namespace VisualTweaks.IsoRim3D
                 return 0;
             }
 
-            return IsoRimFloors.Bands(map, out groundRows, out _, out _);
+            // Same isolation as SliceByFloor: IsoRim's Bands calls the active
+            // layout's Floor(...) without a catch, so a failing layout must
+            // degrade to "no floors" instead of escaping into the draw loop.
+            try
+            {
+                return IsoRimFloors.Bands(map, out groundRows, out _, out _);
+            }
+            catch (System.Exception)
+            {
+                groundRows = 0;
+                return 0;
+            }
         }
     }
 }

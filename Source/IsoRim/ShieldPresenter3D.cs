@@ -61,6 +61,7 @@ namespace VisualTweaks.IsoRim3D
         private static readonly int ShieldExtraId = Shader.PropertyToID("_ShieldExtra");
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
+        private readonly float[] shellMatrix = new float[16];
 
         private Material? material;
         private Mesh? domeMesh;
@@ -111,7 +112,8 @@ namespace VisualTweaks.IsoRim3D
             // heights / squash, placed rows < groundRows), so it must NOT be
             // wrapped in Api.DrawnMatrix again: Drawn() would leave it alone, but
             // DrawHook.floor would lift it a second time for the host's stair.
-            float[] shellMatrix = new float[16];
+            // Reused buffer: BuildShellMatrix clears and fills all 16 entries and
+            // the result is copied into the value-type matrix right below.
             Shield3DMath.BuildShellMatrix(
                 model.CenterX,
                 placedZ,
