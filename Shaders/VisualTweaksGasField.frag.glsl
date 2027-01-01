@@ -136,6 +136,16 @@ vec4 sampleFlow(sampler2D tex, vec2 uv)
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+vec4 reconstructGas4(sampler2D tex, vec2 uv, vec2 texel)
+{
+    vec2 h = texel * 0.5;
+    vec4 sum = texture(tex, uv + vec2(h.x, h.y))
+        + texture(tex, uv + vec2(-h.x, h.y))
+        + texture(tex, uv + vec2(h.x, -h.y))
+        + texture(tex, uv + vec2(-h.x, -h.y));
+    return sum * 0.25;
+}
+
 // 3x3 binomial blur (weights 1-2-1). Bilinear taps return interpolation floats, so
 // even the 8-bit texture produces sub-step gradients across a cell boundary.
 vec4 reconstructGas(sampler2D tex, vec2 uv, vec2 offset)
@@ -235,8 +245,19 @@ void main()
     vec4 prev = texture(_GasTexPrev, suvPrev);
     if (blur > 0.002)
     {
-        cur = reconstructGas(_GasTexCur, suv, offset);
-        prev = reconstructGas(_GasTexPrev, suvPrev, offset);
+        // A-2: at the default blur (1.0, sharpen 0) the 3x3 1-2-1 kernel collapses
+        // into four bilinear taps at the half-texel corners. Any other slider
+        // position keeps the 9-tap path, so the look outside the default is untouched.
+        if (blur > 0.999 && sharp <= 0.002)
+        {
+            cur = reconstructGas4(_GasTexCur, suv, texel);
+            prev = reconstructGas4(_GasTexPrev, suvPrev, texel);
+        }
+        else
+        {
+            cur = reconstructGas(_GasTexCur, suv, offset);
+            prev = reconstructGas(_GasTexPrev, suvPrev, offset);
+        }
     }
 
     // The taps above may clamp at the previous window's edge; masking the result
