@@ -232,13 +232,14 @@
   </ShaderDef>
 <!--
     M4: volumetric gas field (only gas; cold mist / dust / wind deferred).
-    A true integration slab (GasVolumeMath.BuildSliceMesh, 96 horizontal slices
-    top -> bottom) over the tight non-empty gas footprint inside the baked cell
-    window. The fragment shader evaluates
-    animated 3D billows, a rolling height envelope and directional self-shadowing
-    in TRUE space and integrates Beer-Lambert slab thickness per slice; each
-    slice is depth-tested on its own so walls and roofs clip the volume at its
-    real height.
+    A true integration stack (GasVolumeMath.BuildViewSliceMesh, 24 camera-
+    aligned slices ordered near -> far) over the tight non-empty gas footprint
+    inside the baked cell window. Each slice is depth-tested on its own, so
+    walls and roofs clip the volume at the depth where they actually stand;
+    slice spacing is integrated with Beer-Lambert thickness. Billows, the
+    rolling height envelope and self-shadowing are evaluated in TRUE space from
+    a 4x4 slice noise atlas (tri-linear 3D fbm in four texture taps per slice
+    instead of per-fragment hash fbm).
 
     Queue 3000 matches vanilla / IsoRim's gas layer: above solid geometry (2000),
     below IsoRim's lit-mark lighting overlay (3099/3100), so night and indoor
@@ -278,6 +279,10 @@
         <li>
           <key>_WindTex</key>
           <value>Clamp</value>
+        </li>
+        <li>
+          <key>_NoiseTex</key>
+          <value>Repeat</value>
         </li>
       </textureWrapOverrides>
     </shaderProgram>
