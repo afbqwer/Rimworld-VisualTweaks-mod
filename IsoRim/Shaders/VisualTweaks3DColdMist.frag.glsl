@@ -68,47 +68,27 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
 layout(set = 2, binding = 1) uniform sampler2D _ColdMask;     // @default = black
 layout(set = 2, binding = 2) uniform sampler2D _ColdMaskPrev; // @default = black
 
-// ---------------------------------------------------------------------------
-// noise: same stable Hoskins-hash value noise as the gas volume shader
-// ---------------------------------------------------------------------------
-
-float hash31(vec3 p)
+// FAST cold mist noise: cheap 2D value noise (4 hashes per call) instead of
+// four analytic 3D vnoise3 calls (32 hashes). Two low-contrast fields are
+// blended by a slow height phase so the shallow slab still billows softly and
+// rotating the camera does not sweep hard noise edges across the slices.
+float hash21(vec2 p)
 {
-    p = fract(p * 0.1031);
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.x + p.y) * p.z);
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
 }
 
-float vnoise3(vec3 x)
+float vnoise2(vec2 x)
 {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    vec3 w = f * f * (3.0 - 2.0 * f);
-
-    float n000 = hash31(i);
-    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-
-    return mix(
-        mix(mix(n000, n100, w.x), mix(n010, n110, w.x), w.y),
-        mix(mix(n001, n101, w.x), mix(n011, n111, w.x), w.y),
-        w.z);
-}
-
-// Two octaves are enough for a thin haze: the slab is sampled 16 times along
-// the view ray, so the vertical integration already supplies the fine grain.
-float fbm2_3(vec3 p)
-{
-    float a = vnoise3(p);
-    vec3 q = vec3(p.x * 0.8 - p.z * 0.6, p.y * 0.85 + p.x * 0.2, p.x * 0.6 + p.z * 0.8) * 2.03
-        + vec3(17.31, -9.73, 5.17);
-    float b = vnoise3(q);
-    return a * 0.62 + b * 0.38;
+    vec2 i = floor(x);
+    vec2 f = fract(x);
+    vec2 w = f * f * (3.0 - 2.0 * f);
+    float n00 = hash21(i);
+    float n10 = hash21(i + vec2(1.0, 0.0));
+    float n01 = hash21(i + vec2(0.0, 1.0));
+    float n11 = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(n00, n10, w.x), mix(n01, n11, w.x), w.y);
 }
 
 void main()
@@ -164,25 +144,17 @@ void main()
         drift = -(drift + u._Params6.xy * u._Params6.z);
     }
 
-    // True-space noise coordinates: (world x, true height, world z). The
-    // vertical axis is boosted so the 0.35-cell slab still holds a few
-    // vertical noise periods (crests vs troughs at different heights).
-    vec3 p = vec3(world.x * freq + drift.x, y * freq * u._ColdLookB.y + 3.7, world.y * freq + drift.y);
-
-    // Slow in-place churn: a 3D warp field and the detail coordinates evolve
-    // with time; nothing translates the haze across the map.
-    vec3 wc = vec3(p.x * 0.6 + p.z * 0.25, p.y * 0.9 + 2.3, p.z * 0.6 - p.x * 0.25) * 0.55
-        + vec3(t * 0.019, -evolve * 0.09, t * -0.014);
-    float wx = vnoise3(wc + vec3(3.1, 7.7, -2.4));
-    float wz = vnoise3(wc * 1.06 + vec3(-8.2, 1.9, 5.6));
-    vec3 warp = vec3(wx - 0.5, (wx + wz - 1.0) * 0.55, wz - 0.5);
-    vec3 q = p + warp * u._ColdLookB.w;
-    q.y -= evolve * 0.20; // gentle upward roll inside the slab
-
-    float f = fbm2_3(q);
-    // Widen the two-octave distribution so the 0.0..1.0 coverage band keeps
-    // the same meaning (and visual spread) as the old vapour field.
-    float n = clamp((f - 0.5) * 1.55 + 0.5, 0.0, 1.0);
+    // Fast 2D billow field: two value-noise taps sheared gently with the thin
+    // slab height and cross-blended by a slow height phase. No 3D hash chain.
+    vec2 q = vec2(world.x * freq + drift.x, world.y * freq + drift.y);
+    vec2 anim = vec2(t * 0.024, -t * 0.018);
+    float yShear = y * freq;
+    float a = vnoise2(q + anim + vec2(yShear * 1.6, -yShear * 1.2));
+    float b = vnoise2(q * 1.37 + vec2(13.7, 7.1) - anim * 0.6 + vec2(-yShear * 1.4, yShear * 2.0));
+    float phase = 0.5 + 0.5 * sin(y * freq * 5.0 + evolve * 0.5);
+    float f = mix(a, b, phase);
+    // Low contrast: soft banks, no hard carved noise edges to alias.
+    float n = clamp(0.5 + (f - 0.5) * 1.02, 0.0, 1.0);
 
     // Coverage band: same slider semantics as the 2D room mist (0 clear, 1
     // full). Density mode already carries its own coverage in the AO mask, so
@@ -190,13 +162,13 @@ void main()
     float shape;
     if (mode == 0)
     {
-        float lo = mix(0.78, 0.05, coverage);
-        float hi = mix(1.02, 0.55, coverage);
+        float lo = mix(0.72, 0.05, coverage);
+        float hi = mix(1.00, 0.52, coverage);
         shape = smoothstep(lo, hi, n);
     }
     else
     {
-        shape = mix(0.35, 1.0, smoothstep(0.18, 0.78, n));
+        shape = mix(0.45, 1.0, smoothstep(0.12, 0.88, n));
     }
 
     // Ground-hugging profile: exponential falloff from the floor, plus a
@@ -209,10 +181,10 @@ void main()
     // Descending edge: written as 1 - smoothstep(lo, hi, x). smoothstep with
     // edge0 > edge1 is undefined in GLSL even though most drivers return the
     // mirrored ramp.
-    float topCut = 1.0 - smoothstep(0.38, 1.12, hn + (0.5 - n) * u._ColdLookC.x);
+    float topCut = 1.0 - smoothstep(0.30, 1.30, hn + (0.5 - n) * u._ColdLookC.x * 0.65);
     float body = shape * fall * topCut;
-    body *= 0.62 + 0.55 * n; // denser billows inside the envelope
-    body *= 0.72 + 0.28 * smoothstep(0.0, 0.14, h); // soft floor contact
+    body *= 1.45 + 0.34 * n; // soft denser billows inside the envelope
+    body *= 0.78 + 0.22 * smoothstep(0.0, 0.16, h); // soft floor contact
 
     float local = cold * body * u._ColdLookA.x;
     float tau = local * u._ColdLookA.y * u._ColdVolume.y; // optical depth of this slice
