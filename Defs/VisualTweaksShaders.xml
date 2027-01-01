@@ -28,10 +28,11 @@
 
   <!--
     Single view-sized quad that shades the gas/mist density field in the fragment
-    stage. Queue 2991 is shared with the wind layer; both stay below RimWorld's
-    transparent overlay/fog materials, so fog of war and darkness cover them the
-    same way they cover terrain. The gas quad, the wind guide line and the streaks
-    are ordered by altitude inside that queue, so one slot covers all three.
+    stage. Queue 2991 is shared with the wind layer and the cold mist; all stay
+    below RimWorld's transparent overlay/fog materials, so fog of war and darkness
+    cover them the same way they cover terrain. The gas quad, the wind guide line,
+    the streaks and the mist are ordered inside that queue by altitude / camera
+    depth, so one slot covers all four.
   -->
   <ShaderDef>
     <defName>VisualTweaksGasField</defName>
@@ -82,9 +83,11 @@
   <!--
     Low-temperature room mist.
 
-    Same queue as the heat haze: 3174 sits after the normal map visuals and before
-    fog of war (3175), so darkness and fog of war cover the mist exactly like they
-    cover terrain and neither has to be handled in the shader.
+    Same queue as the gas field and the wind (2991), one translucent-volume slot
+    instead of a private number: it sits below RimWorld's shadow / vacuum multiply
+    (3170) and below fog of war (3175), so shadows, vacuum tint, darkness and fog
+    cover the mist exactly like they cover terrain and none of them has to be
+    handled in the shader.
 
     There is no <sceneGrab> block on purpose. Mist is a translucent cloud blended
     over the scene, so it needs no copy of the framebuffer, and the mask can sit at
@@ -102,7 +105,7 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3174</renderQueue>
+      <renderQueue>2991</renderQueue>
       <textureWrapOverrides>
         <li>
           <key>_ColdMask</key>
@@ -115,11 +118,14 @@
   <!--
     High-temperature air shimmer.
 
-    Queue 3174 sits after the normal map visuals and before fog of war (3175),
-    so fog and darkness cover the effect exactly like they cover terrain. The
-    scene grab uses the same queue, which makes the grab contain everything the
-    shimmer is allowed to distort. The name is unique so it cannot collide with
-    another mod's "Distortion" grab.
+    Shares the refraction band at 3177 (vacuum leak / explosion ripple): same queue,
+    same grabbed frame, same single full-frame copy per frame instead of a second
+    grab point of its own. 3177 sits after fog of war (3175), below gravship
+    distortion (3178), the additive beam band (3179) and darkness (3180), so the
+    grab contains everything the shimmer is allowed to distort (terrain, shadows,
+    vacuum layers, fog lid) and everything drawn inside the quad is re-emitted from
+    that grab. The name is shared (SceneGrabRegistry copies once per name and
+    queue) so it cannot collide with another mod's "Distortion" grab.
   -->
   <ShaderDef>
     <defName>VisualTweaksHeatHaze</defName>
@@ -133,10 +139,10 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3174</renderQueue>
+      <renderQueue>3177</renderQueue>
       <sceneGrab>
-        <name>VisualTweaksHeatHaze</name>
-        <queue>3174</queue>
+        <name>VisualTweaksRefraction</name>
+        <queue>3177</queue>
       </sceneGrab>
       <textureWrapOverrides>
         <li>

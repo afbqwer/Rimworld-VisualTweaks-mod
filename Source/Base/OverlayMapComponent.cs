@@ -564,10 +564,10 @@ namespace VisualTweaks
 
             // Submission order is for readability only: the shader queue decides the blend
             // order, and inside a shared queue Waylith orders transparent draws by camera
-            // depth. Gas and wind share 2991; cold mist and heat haze share 3174; the
-            // opaque frame compositing refraction effects (vacuum leak, shockwave, shield
-            // ripple) share 3177 and draw before the additive light band at 3179 (heat
-            // marks, beams, Graser), so light is never erased by a grabbed frame.
+            // depth. Gas, wind and cold mist share 2991; the opaque frame compositing
+            // refraction effects (vacuum leak, shockwave, shield ripple, heat haze)
+            // share 3177, one grab, and draw before the additive light band at 3179
+            // (heat marks, beams, Graser), so light is never erased by a grabbed frame.
             DrawLayer(gasField, in frame);
 
             // Same queue band (the dust pass uses vanilla's 3000), so this reads in the order
@@ -632,7 +632,7 @@ namespace VisualTweaks
 
             // Heat haze draws after the orbital beam layer because that layer
             // feeds it the impact hot spots each frame. Blend order is still
-            // decided by the shader queue (heat haze 3174 refraction, beams
+            // decided by the shader queue (heat haze 3177 refraction, beams
             // 3179 additive light), not by this submission order.
             DrawLayer(heatHaze, in frame);
         }

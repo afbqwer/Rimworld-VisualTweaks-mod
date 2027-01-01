@@ -105,7 +105,10 @@ namespace VisualTweaks
         // sub-cell flicker stops forcing a 96 KB upload.
         private const int HashStride = 2;
 
-        private const int RenderQueue = 3174;
+        // Shared refraction band: same queue and same scene grab as the vacuum leak
+        // and the explosion ripple (one full-frame copy per frame for all three),
+        // below fog of war and above the additive light band / darkness.
+        private const int RenderQueue = 3177;
 
         private static readonly float Altitude =
             Altitudes.AltitudeFor(AltitudeLayer.Gas);

@@ -241,10 +241,15 @@
     a 4x4 slice noise atlas (tri-linear 3D fbm in four texture taps per slice
     instead of per-fragment hash fbm).
 
-    Queue 3000 matches vanilla / IsoRim's gas layer: above solid geometry (2000),
-    below IsoRim's lit-mark lighting overlay (3099/3100), so night and indoor
-    shading darken the gas the same way they darken terrain, and below IsoRimFog
-    (3175). Alpha blend, depth tested, no depth write, no culling.
+    Queue 2991 (our 2D gas / AO wind band, idle in 3D because 2D and 3D never draw
+    together; free in IsoRim's 3D layout, which has no shader between 2001 and 3050):
+    above solid geometry (2000/2001), below IsoRim's Blend (3050) and lit-mark
+    lighting overlay (3099/3100), so night and indoor shading darken the gas the same
+    way they darken terrain, and below IsoRimFog (3175). Shared with the cold mist
+    (same queue): the two are separate alpha volumes, ordered inside the queue by
+    camera depth, so a mist slab (centroid low) draws before a gas column and gets the
+    physically right back-to-front order from a top-down camera. Alpha blend, depth
+    tested, no depth write, no culling.
   -->
   <ShaderDef>
     <defName>VisualTweaks3DGas</defName>
@@ -258,7 +263,7 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3000</renderQueue>
+      <renderQueue>2991</renderQueue>
       <textureWrapOverrides>
         <li>
           <key>_GasTexCur</key>
@@ -298,9 +303,12 @@
       mode 0  room temperature mask (whole-map RGBA, R temp, A indoor)
       mode 1  AO mist density field (window RGBA, RG density*open, current /
               previous cross-fade with their own window mappings)
-    Queue 3005: after the gas volume (3000), before IsoRim's lighting overlay
-    (3099/3100), so night / indoor shading still darkens the mist, and below
-    IsoRimFog (3175). Alpha blend, depth tested, no depth write, no culling.
+    Queue 2991 (shared with the gas volume, see above): after the solid geometry,
+    below IsoRim's lighting overlay (3099/3100) so night / indoor shading still
+    darkens the mist, and below IsoRimFog (3175). Same queue as the gas, not a
+    separate slot: one key fewer to collide on. Where both cover the same cell the
+    queue orders them by camera depth (mist slab first, gas column over it).
+    Alpha blend, depth tested, no depth write, no culling.
   -->
   <ShaderDef>
     <defName>VisualTweaks3DColdMist</defName>
@@ -314,7 +322,7 @@
       <depthWrite>false</depthWrite>
       <cullMode>None</cullMode>
       <blendMode>Alpha</blendMode>
-      <renderQueue>3005</renderQueue>
+      <renderQueue>2991</renderQueue>
       <textureWrapOverrides>
         <li>
           <key>_ColdMask</key>

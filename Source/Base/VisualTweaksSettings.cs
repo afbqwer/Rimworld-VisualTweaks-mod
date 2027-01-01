@@ -167,7 +167,7 @@ namespace VisualTweaks
         public static bool gasFieldDiagnostics = false;
 
         // Reports other content sources that declare or create draws on the queues this
-        // mod reserves (2991 gas/wind, 3174 mist/haze, 3177 leak/shockwave, 3179 beams/heat), and the
+        // mod reserves (2991 gas/wind/mist, 3177 leak/shockwave/haze, 3179 beams/heat), and the
         // draws the engine dropped while it was on (its own explanation for those is
         // unreachable — every vanilla pass calls the diagnostic with a null prefix).
         // Off by default: the probe walks every live material every 30 s and logs

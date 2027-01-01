@@ -20,10 +20,12 @@
 // screen. The amplitude is expressed in screen pixels, which keeps the effect
 // readable at every zoom level.
 //
-// The scene grab is declared in VisualTweaksShaders.xml:
-//   <sceneGrab><name>VisualTweaksHeatHaze</name><queue>3174</queue></sceneGrab>
-// Queue 3174 sits after the normal map visuals and before fog of war (3175), so
-// fog and darkness cover the shimmer exactly like they cover terrain.
+// The scene grab is declared in VisualTweaksShaders.xml and SHARED with the
+// vacuum leak and explosion ripple (one copy per frame for all three):
+//   <sceneGrab><name>VisualTweaksRefraction</name><queue>3177</queue></sceneGrab>
+// Queue 3177 sits after fog of war (3175), below the additive light band (3179)
+// and darkness (3180), so the grab holds terrain, shadows, vacuum layers and the
+// fog lid, and the quad is never overwritten by the beams above it.
 
 layout(location = 0) in vec2 vWorld;
 
@@ -37,7 +39,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _Window;  // @default = vec4(0.001953125, 0.001953125, 0.0, 0.0) // 1/w, 1/h, -originX/w, -originZ/h
 } u;
 
-layout(set = 2, binding = 1) uniform sampler2D _GrabVisualTweaksHeatHaze;
+layout(set = 2, binding = 1) uniform sampler2D _GrabVisualTweaksRefraction;
 layout(set = 2, binding = 2) uniform sampler2D _HeatMask; // @default = black
 
 // Hoskins hash: stable at map coordinates in the hundreds, unlike the naive
@@ -117,7 +119,7 @@ void main()
     float ny = fbm2(p + vec2(19.7, -13.1));
     vec2 noise = vec2(nx, ny) - 0.5;
 
-    vec2 grabSize = vec2(textureSize(_GrabVisualTweaksHeatHaze, 0));
+    vec2 grabSize = vec2(textureSize(_GrabVisualTweaksRefraction, 0));
     vec2 grabUv = gl_FragCoord.xy / max(grabSize, vec2(1.0));
 
     // Amplitude is in screen pixels, scaled by how hot this cell is and by the
@@ -134,7 +136,7 @@ void main()
     offset.y += amplitude * 0.12 / max(grabSize.y, 1.0);
 
     vec3 scene = texture(
-        _GrabVisualTweaksHeatHaze,
+        _GrabVisualTweaksRefraction,
         clamp(grabUv + offset, vec2(0.0), vec2(1.0))).rgb;
 
     // Feather only the very faint edge. Above ~8% heat the refracted scene fully

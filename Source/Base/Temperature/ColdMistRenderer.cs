@@ -62,8 +62,9 @@ namespace VisualTweaks
         // jitter in view.Width would also resize (and therefore recentre) the window.
         private const int WindowQuantum = 16;
 
-        // Same queue as the heat haze: after the map visuals, before fog of war.
-        private const int RenderQueue = 3174;
+        // Same queue as the gas field and the wind (one translucent-volume slot):
+        // below RimWorld's shadow / vacuum multiply and below fog of war.
+        private const int RenderQueue = 2991;
 
         private static readonly float Altitude =
             Altitudes.AltitudeFor(AltitudeLayer.Gas);
