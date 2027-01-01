@@ -127,14 +127,37 @@ namespace VisualTweaks.IsoRim3D
                 float centerY = m.Bubble ? m.CenterY : 0f;
                 float maxAngle = ShieldRipple3DMath.MaxAngle(m.ArcRadius, radius);
 
+                // Stacked floors: raw centre row -> storey; hidden storeys are
+                // skipped, peeked storeys dimmed by their kept share, shown ones
+                // placed into drawn space (row down by the shift, height up by
+                // the storey height, plus the host's layout lift).
+                Vector3 rawCenter = new Vector3(m.CenterX, centerY, m.CenterZ);
+                int floor = IsoRimFloors3D.FloorOfZ(rawCenter.z);
+                if (!IsoRimFloors3D.Shown(floor))
+                {
+                    continue;
+                }
+
+                strength *= IsoRimFloors3D.FadeAlpha(floor);
+                if (strength <= 0.0005f)
+                {
+                    continue;
+                }
+
+                Vector3 placed = IsoRimFloors3D.Place(rawCenter);
+                float placedY = placed.y + m.LiftY;
+                float placedZ = placed.z;
+
+                // Already in IsoRim drawn space: no second DrawnMatrix wrap.
                 ShieldRipple3DMath.BuildRippleMatrix(
-                    m.CenterX, m.CenterZ, centerY, radius, aspectY, squash, rippleMatrix);
-                Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(rippleMatrix));
+                    m.CenterX, placedZ, placedY, radius, aspectY, squash, rippleMatrix);
+                Matrix4x4 drawn = ToUnityMatrix(rippleMatrix);
 
                 // Projected shell radius in pixels (true cells along camera right):
                 // the lens displacement is a fraction of this, so it scales with
                 // zoom and perspective distance instead of a fixed pixel count.
-                Vector3 centerTrue = new Vector3(m.CenterX, centerY, m.CenterZ);
+                // WorldToScreen takes drawn-space true coordinates (placed here).
+                Vector3 centerTrue = new Vector3(m.CenterX, placedY, placedZ);
                 Vector2 s0 = IsoRimApi.WorldToScreen(centerTrue);
                 Vector2 s1 = IsoRimApi.WorldToScreen(centerTrue + new Vector3(rx, ry, rz) * radius);
                 float radiusPx = Mathf.Max(1f, (s1 - s0).magnitude);
@@ -144,7 +167,7 @@ namespace VisualTweaks.IsoRim3D
                 float hotG = Mathf.Lerp(m.TintG, 1f, hotMix);
                 float hotB = Mathf.Lerp(m.TintB, 1f, hotMix);
 
-                props[0] = DrawProperty.Vector(RipAId, new NVector4(m.CenterX, m.CenterZ, centerY, radius));
+                props[0] = DrawProperty.Vector(RipAId, new NVector4(m.CenterX, placedZ, placedY, radius));
                 props[1] = DrawProperty.Vector(RipBId, new NVector4(aspectY, m.Bubble ? 1f : 0f, m.DirX, m.DirY));
                 props[2] = DrawProperty.Vector(RipCId, new NVector4(m.DirZ, t, strength, m.Seed));
                 props[3] = DrawProperty.Vector(RipDId, new NVector4(maxAngle, look.BandWidth, look.WarpAmp, look.TailLength));

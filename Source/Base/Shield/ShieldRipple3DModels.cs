@@ -32,6 +32,9 @@ namespace VisualTweaks.ShieldRipple3D
         /// <summary>Vertical ellipsoid aspect (bubble = Shield3DMath.PersonalBubbleGeometry, dome = 1).</summary>
         public float AspectY = 1f;
 
+        /// <summary>Layout/bridge lift of the shield host in true cells above its own floor (0 on the ground).</summary>
+        public float LiftY;
+
         /// <summary>Unit direction from the shell centre towards the hit point (true space, local to the shell).</summary>
         public float DirX, DirY, DirZ;
 

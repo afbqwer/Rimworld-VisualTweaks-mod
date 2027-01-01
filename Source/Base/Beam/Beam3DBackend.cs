@@ -95,6 +95,7 @@ namespace VisualTweaks
             float muzzle = ResolveMuzzle(launcher, DefaultMuzzleHeight);
             model.MuzzleHeight = muzzle;
             model.ImpactHeight = Math.Min(DefaultImpactHeight, muzzle);
+            model.StartLift = Floor3DSeam.Lift(launcher);
         }
 
         internal static void FillGraserHeights(GraserBeamModel model, Thing? launcher)
@@ -102,6 +103,7 @@ namespace VisualTweaks
             float muzzle = ResolveMuzzle(launcher, DefaultMuzzleHeight);
             model.MuzzleHeight = muzzle;
             model.HeadHeight = Math.Min(DefaultHeadHeight, muzzle);
+            model.StartLift = Floor3DSeam.Lift(launcher);
         }
     }
 }

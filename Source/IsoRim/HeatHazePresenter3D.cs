@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using Verse;
@@ -32,7 +33,7 @@ namespace VisualTweaks.IsoRim3D
         private const string ShaderDefName = "VisualTweaks3DHeatHaze";
         private const string MaterialName = "VisualTweaks3DHeatHazeMat";
         private const int RenderQueue = 3154;
-        private const int PropCount = 13;
+        private const int PropCount = 14;
 
         // Depth probe: require at least one fresh depth copy within this many
         // rendered frames, and latch off if copies stop for longer than this.
@@ -52,9 +53,11 @@ namespace VisualTweaks.IsoRim3D
         private static readonly int HeatLookAId = Shader.PropertyToID("_HeatLookA");
         private static readonly int HeatLookBId = Shader.PropertyToID("_HeatLookB");
         private static readonly int HeatLookCId = Shader.PropertyToID("_HeatLookC");
+        private static readonly int HeatFloorId = Shader.PropertyToID("_HeatFloor");
         private static readonly int HeatMaskId = Shader.PropertyToID("_HeatMask");
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
+        private readonly List<IsoRimFloors3D.FloorSlice> slices = new List<IsoRimFloors3D.FloorSlice>();
         private readonly HeatHaze3DLook look = HeatHaze3DLooks.Default;
 
         private Material? material;
@@ -135,17 +138,45 @@ namespace VisualTweaks.IsoRim3D
             props[12] = DrawProperty.Vector(HeatLookCId, new NVector4(
                 look.Sway, look.FirstPersonAttenuation, look.EyeInsideAttenuation, 0f));
 
-            Graphics.DrawMesh(
-                mesh,
-                Matrix4x4.identity,
-                mat,
-                0,
-                null,
-                0,
-                new DrawPropertyBlock(props.AsSpan()));
+            // Stacked floors (IsoRim.Floors / IsoRimZ FloorLayout): the heat mask
+            // is baked over raw map rows, so the storeys above the ground live in
+            // their own row bands and on their own floor heights. The full-screen
+            // pass is run once per SHOWN storey that the mask's content rows
+            // overlap, each with _HeatFloor = (storey height, row shift, peek
+            // fade, 0): the shader integrates the plume from the storey's floor
+            // up and reads the mask at raw row (P.z + shift), so every storey
+            // gets its own heat columns on its own slab level. Hidden storeys
+            // are skipped, peeked ones are dimmed by their kept share. Without
+            // floors this is one pass with floor = ground (the historical draw).
+            int sliceCount = IsoRimFloors3D.SliceByFloor(
+                map,
+                model.WinMinZ + Math.Max(0, model.ContentMinZ),
+                Math.Max(1, model.ContentH),
+                slices);
+            bool drew = false;
+            for (int i = 0; i < sliceCount; i++)
+            {
+                IsoRimFloors3D.FloorSlice s = slices[i];
+                props[13] = DrawProperty.Vector(HeatFloorId, new NVector4(
+                    s.Height, s.Shift, s.Fade, 0f));
 
-            VisualTweaksLog.TraceOnce(ref loggedDraw, "Heat haze 3D presenter drawing (VisualTweaks3DHeatHaze).");
-            return true;
+                Graphics.DrawMesh(
+                    mesh,
+                    Matrix4x4.identity,
+                    mat,
+                    0,
+                    null,
+                    0,
+                    new DrawPropertyBlock(props.AsSpan()));
+                drew = true;
+            }
+
+            if (drew)
+            {
+                VisualTweaksLog.TraceOnce(ref loggedDraw, "Heat haze 3D presenter drawing (VisualTweaks3DHeatHaze).");
+            }
+
+            return drew;
         }
 
         private static bool IsPhotoOrFirstPersonBlocked()

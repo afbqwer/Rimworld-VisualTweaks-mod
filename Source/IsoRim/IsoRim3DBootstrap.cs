@@ -59,6 +59,13 @@ namespace VisualTweaks.IsoRim3D
                 // the 3D view is live. They come back as soon as the flat view is.
                 IsoRim3DGate.IsViewActive = IsViewActive;
 
+                // Stacked floors (IsoRim.Floors + IsoRimZ FloorLayout): the Base
+                // drivers cannot reference IsoRim, so the layout lift (stair step /
+                // bridge deck) of a thing is handed over through Floor3DSeam. All
+                // other floor placement happens inside the presenters through
+                // IsoRimFloors3D, which reads the same IsoRim.Floors state.
+                Floor3DSeam.ThingLift = IsoRimFloors3D.ThingLift;
+
                 if (version >= 66)
                 {
                     HeatHaze3DSeam.CreatePresenter = CreateHeatHazePresenter;
@@ -88,6 +95,7 @@ namespace VisualTweaks.IsoRim3D
                 ColdMist3DSeam.CreatePresenter = null;
                 HeatHaze3DSeam.CreatePresenter = null;
                 IsoRim3DGate.IsViewActive = null;
+                Floor3DSeam.ThingLift = null;
             }
         }
 

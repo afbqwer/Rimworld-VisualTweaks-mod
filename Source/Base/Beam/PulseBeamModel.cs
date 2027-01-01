@@ -74,6 +74,10 @@ namespace VisualTweaks.Beam3D
         // ---- 3D heights in true cells (used by the IsoRim 3D presenter only) --
         public float MuzzleHeight = 0.8f;
         public float ImpactHeight = 0.5f;
+        /// <summary>Layout lift (stair step / bridge deck) of the launcher in true cells above its floor.</summary>
+        public float StartLift;
+        /// <summary>Layout lift of the target thing in true cells above its floor (0 for a cell target).</summary>
+        public float EndLift;
 
         // ---- per-frame snapshot (filled by the driver every frame) ------------
         public float Age;

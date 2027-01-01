@@ -82,16 +82,43 @@ namespace VisualTweaks.IsoRim3D
             float radius = Mathf.Max(model.Radius, 0.01f);
             float aspectY = model.Bubble ? Mathf.Max(model.AspectY, 0.25f) : 1f;
 
+            // Stacked floors (IsoRim.Floors / IsoRimZ FloorLayout): the model's
+            // centre is in raw map space — its row decides the storey. A hidden
+            // storey is not drawn at all; a peeked one is drawn at its kept-share
+            // energy; a shown one is placed onto drawn rows (row down by the
+            // storey shift, height up by the storey height), plus the host's
+            // layout lift (stair step / bridge deck).
+            Vector3 rawCenter = new Vector3(model.CenterX, model.Bubble ? model.CenterY : 0f, model.CenterZ);
+            int floor = IsoRimFloors3D.FloorOfZ(rawCenter.z);
+            if (!IsoRimFloors3D.Shown(floor))
+            {
+                return;
+            }
+
+            float alpha = model.Alpha * IsoRimFloors3D.FadeAlpha(floor);
+            if (alpha <= 1e-4f)
+            {
+                return;
+            }
+
+            Vector3 placed = IsoRimFloors3D.Place(rawCenter);
+            float placedY = placed.y + model.LiftY;
+            float placedZ = placed.z;
+
+            // The shell matrix is built directly in IsoRim's drawn space (true
+            // heights / squash, placed rows < groundRows), so it must NOT be
+            // wrapped in Api.DrawnMatrix again: Drawn() would leave it alone, but
+            // DrawHook.floor would lift it a second time for the host's stair.
             float[] shellMatrix = new float[16];
             Shield3DMath.BuildShellMatrix(
                 model.CenterX,
-                model.CenterZ,
-                model.Bubble ? model.CenterY : 0f,
+                placedZ,
+                placedY,
                 radius,
                 aspectY,
                 squash,
                 shellMatrix);
-            Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(shellMatrix));
+            Matrix4x4 drawn = ToUnityMatrix(shellMatrix);
 
             BeamRibbonMath.CameraForward(
                 IsoRimApi.ViewPitch,
@@ -120,9 +147,9 @@ namespace VisualTweaks.IsoRim3D
             }
 
             props[0] = DrawProperty.Vector(ShieldAId, new NVector4(
-                model.CenterX, model.CenterZ, model.Bubble ? model.CenterY : 0f, radius));
+                model.CenterX, placedZ, placedY, radius));
             props[1] = DrawProperty.Vector(ShieldBId, new NVector4(
-                aspectY, model.Bubble ? 1f : 0f, model.Surface, model.Alpha));
+                aspectY, model.Bubble ? 1f : 0f, model.Surface, alpha));
             props[2] = DrawProperty.Vector(ShieldCId, new NVector4(
                 model.Time, model.Seed, breakMode, model.BreakProgress));
             props[3] = DrawProperty.Vector(ShieldDId, new NVector4(

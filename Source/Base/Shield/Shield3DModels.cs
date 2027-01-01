@@ -47,6 +47,14 @@ namespace VisualTweaks.Shield3D
         public float Radius;
         public float AspectY = 1f;
 
+        /// <summary>
+        /// Layout/bridge lift of the emitter in true cells above its own floor
+        /// (0 on the ground; a projector on a stair step or bridge deck raises
+        /// the whole shell by this much). Filled by the Base renderer through
+        /// Floor3DSeam; the storey height of the row band is added by the
+        /// presenter on top of this.</summary>
+        public float LiftY;
+
         /// <summary>0 Crisp, 1 Hex, 2 Vanilla (stock-like), 3 Bubble, 4 HexBubble.</summary>
         public int Surface;
         public float Alpha;

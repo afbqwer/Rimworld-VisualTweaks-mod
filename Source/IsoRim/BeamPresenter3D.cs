@@ -106,6 +106,70 @@ namespace VisualTweaks.IsoRim3D
 
         // ---- pulse (M1, unchanged look) --------------------------------------
 
+        private static bool BuildPlacedRibbon(
+            float centerX,
+            float centerZ,
+            float dirX,
+            float dirZ,
+            float length,
+            float startHeight,
+            float endHeight,
+            float startLift,
+            float endLift,
+            float quadW,
+            float pad,
+            float fx,
+            float fy,
+            float fz,
+            float squash,
+            out BeamRibbon ribbon,
+            out float fadeAlpha)
+        {
+            fadeAlpha = 1f;
+            ribbon = default;
+            float half = length * 0.5f;
+            float sx = centerX - dirX * half;
+            float sz = centerZ - dirZ * half;
+            float ex = centerX + dirX * half;
+            float ez = centerZ + dirZ * half;
+            float sy = startHeight + startLift;
+            float ey = endHeight + endLift;
+            if (IsoRimFloors3D.On)
+            {
+                // Stacked floors: each end's raw row decides its storey. A beam
+                // between two storeys becomes a real 3D diagonal ribbon between
+                // their placed true-space endpoints (the pure ribbon math takes
+                // arbitrary endpoints); a beam whose ends are both on hidden
+                // storeys is dropped, and a peeked storey dims it by its kept share.
+                Vector3 a = IsoRimFloors3D.Place(new Vector3(sx, sy, sz), out int ka);
+                Vector3 b = IsoRimFloors3D.Place(new Vector3(ex, ey, ez), out int kb);
+                bool shownA = IsoRimFloors3D.Shown(ka);
+                bool shownB = IsoRimFloors3D.Shown(kb);
+                if (!shownA && !shownB)
+                {
+                    return false;
+                }
+
+                float fadeA = shownA ? IsoRimFloors3D.FadeAlpha(ka) : 0f;
+                float fadeB = shownB ? IsoRimFloors3D.FadeAlpha(kb) : 0f;
+                fadeAlpha = Mathf.Max(fadeA, fadeB);
+                if (fadeAlpha <= 0.001f)
+                {
+                    return false;
+                }
+
+                sx = a.x;
+                sy = a.y;
+                sz = a.z;
+                ex = b.x;
+                ey = b.y;
+                ez = b.z;
+            }
+
+            return BeamRibbonMath.BuildRibbonBetween(
+                sx, sy, sz, ex, ey, ez, quadW, pad, fx, fy, fz, squash, out ribbon);
+        }
+
         public void DrawPulse(Map map, in OverlayFrame frame, PulseBeamModel model)
         {
             EnsureMaterial(ref pulseMaterial, PulseShaderDefName, "VisualTweaks3DBeamMat");
@@ -122,12 +186,32 @@ namespace VisualTweaks.IsoRim3D
                 out float fy,
                 out float fz);
 
-            if (!BeamRibbonMath.BuildRibbon(model, fx, fy, fz, squash, out BeamRibbon ribbon))
+            if (!BuildPlacedRibbon(
+                    model.CenterX,
+                    model.CenterZ,
+                    model.DirX,
+                    model.DirZ,
+                    model.Length,
+                    model.MuzzleHeight,
+                    model.ImpactHeight,
+                    model.StartLift,
+                    model.EndLift,
+                    model.QuadWidth,
+                    model.Pad,
+                    fx,
+                    fy,
+                    fz,
+                    squash,
+                    out BeamRibbon ribbon,
+                    out float fade))
             {
                 return;
             }
 
-            Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(ribbon.Matrix));
+            // The placed ribbon matrix is already in IsoRim drawn space (placed
+            // rows < groundRows, true heights / squash): no DrawnMatrix wrap.
+            Matrix4x4 drawn = ToUnityMatrix(ribbon.Matrix);
+            float alpha = model.Alpha * fade;
 
             float crossStyle = model.HollowCore > 0.5f
                 ? 2f
@@ -136,7 +220,7 @@ namespace VisualTweaks.IsoRim3D
             pulseProps[0] = DrawProperty.Vector(BeamBId, new NVector4(
                 ribbon.Length3D, model.Seed, model.T, model.AnimAge));
             pulseProps[1] = DrawProperty.Vector(BeamCId, new NVector4(
-                model.Intensity, model.QuadWidth, model.Pad, model.Alpha));
+                model.Intensity, model.QuadWidth, model.Pad, alpha));
             pulseProps[2] = DrawProperty.Vector(BeamDId, new NVector4(
                 model.DirX, model.DirZ, model.Sustain, model.WidthScale));
             pulseProps[3] = DrawProperty.Vector(BeamEId, new NVector4(
@@ -159,7 +243,7 @@ namespace VisualTweaks.IsoRim3D
 
             VisualTweaksLog.TraceOnce(ref loggedPulseDraw, "Pulse beam 3D presenter drawing (VisualTweaks3DBeam).");
 
-            DrawPulseImpactFlare(ribbon, model, look, fx, fy, fz, squash);
+            DrawPulseImpactFlare(ribbon, model, look, fx, fy, fz, squash, alpha);
         }
 
         private void DrawPulseImpactFlare(
@@ -169,7 +253,8 @@ namespace VisualTweaks.IsoRim3D
             float fx,
             float fy,
             float fz,
-            float squash)
+            float squash,
+            float alpha)
         {
             float half = BeamRibbonMath.ImpactFlareHalfSize(look.ArcSize, look.ImpactSize, model.WidthScale);
             if (!BeamRibbonMath.BuildImpactFlare(
@@ -181,12 +266,14 @@ namespace VisualTweaks.IsoRim3D
             EnsureMaterial(ref pulseImpactMaterial, ImpactShaderDefName, "VisualTweaks3DImpactMat");
             Material im = pulseImpactMaterial!;
             UpdatePulseMaterial(im, look);
-            Matrix4x4 drawnFlare = IsoRimApi.DrawnMatrix(ToUnityMatrix(flare));
+
+            // ribbon.End is already placed onto the impact's storey: no wrap.
+            Matrix4x4 drawnFlare = ToUnityMatrix(flare);
 
             pulseFlareProps[0] = DrawProperty.Vector(BeamBId, new NVector4(
                 0f, model.Seed, model.T, model.AnimAge));
             pulseFlareProps[1] = DrawProperty.Vector(BeamCId, new NVector4(
-                model.Intensity, half, 0f, model.Alpha));
+                model.Intensity, half, 0f, alpha));
             pulseFlareProps[2] = DrawProperty.Vector(BeamDId, new NVector4(
                 model.Sustain, 0f, 0f, model.WidthScale > 0f ? model.WidthScale : 1f));
             pulseFlareProps[3] = DrawProperty.Vector(BeamEId, new NVector4(
@@ -248,16 +335,34 @@ namespace VisualTweaks.IsoRim3D
                 out float fy,
                 out float fz);
 
-            if (!GraserBeamMath.BuildRibbon(model, fx, fy, fz, squash, out BeamRibbon ribbon))
+            if (!BuildPlacedRibbon(
+                    model.CenterX,
+                    model.CenterZ,
+                    model.DirX,
+                    model.DirZ,
+                    model.Length,
+                    model.MuzzleHeight,
+                    model.HeadHeight,
+                    model.StartLift,
+                    model.EndLift,
+                    model.QuadWidth,
+                    model.Pad,
+                    fx,
+                    fy,
+                    fz,
+                    squash,
+                    out BeamRibbon ribbon,
+                    out float fade))
             {
                 return;
             }
 
-            Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(ribbon.Matrix));
+            // Already in IsoRim drawn space (placed rows): no DrawnMatrix wrap.
+            Matrix4x4 drawn = ToUnityMatrix(ribbon.Matrix);
             float ws = model.WidthScale > 0f ? model.WidthScale : 1f;
 
             graserProps[0] = DrawProperty.Vector(BeamBId, new NVector4(
-                ribbon.Length3D, model.Seed, model.AgeSecs, model.Alpha));
+                ribbon.Length3D, model.Seed, model.AgeSecs, model.Alpha * fade));
             graserProps[1] = DrawProperty.Vector(BeamCId, new NVector4(
                 model.Intensity, model.QuadWidth, model.Pad, model.CloudEnabled ? 1f : 0f));
             graserProps[2] = DrawProperty.Vector(BeamDId, new NVector4(
@@ -282,7 +387,7 @@ namespace VisualTweaks.IsoRim3D
 
             VisualTweaksLog.TraceOnce(ref loggedGraserDraw, "Graser beam 3D presenter drawing (VisualTweaks3DGraser).");
 
-            DrawGraserHeadFlare(ribbon, model, look, fx, fy, fz, squash, ws);
+            DrawGraserHeadFlare(ribbon, model, look, fx, fy, fz, squash, ws, fade);
         }
 
         private void DrawGraserHeadFlare(
@@ -293,7 +398,8 @@ namespace VisualTweaks.IsoRim3D
             float fy,
             float fz,
             float squash,
-            float ws)
+            float ws,
+            float fade)
         {
             float half = GraserBeamMath.HeadFlareHalfSize(look, model.WidthScale);
             if (!BeamRibbonMath.BuildImpactFlare(
@@ -305,11 +411,13 @@ namespace VisualTweaks.IsoRim3D
             EnsureMaterial(ref graserFlareMaterial, GraserFlareShaderDefName, "VisualTweaks3DGraserFlareMat");
             Material fm = graserFlareMaterial!;
             UpdateGraserMaterial(fm, look);
-            Matrix4x4 drawnFlare = IsoRimApi.DrawnMatrix(ToUnityMatrix(flare));
+
+            // ribbon.End is already placed onto the head's storey: no wrap.
+            Matrix4x4 drawnFlare = ToUnityMatrix(flare);
 
             // Packing contract of VisualTweaks3DGraserFlare.frag.glsl.
             graserFlareProps[0] = DrawProperty.Vector(BeamBId, new NVector4(
-                0f, model.Seed, model.AgeSecs, model.Alpha));
+                0f, model.Seed, model.AgeSecs, model.Alpha * fade));
             graserFlareProps[1] = DrawProperty.Vector(BeamCId, new NVector4(
                 model.Intensity, half, 0f, 1f));
             graserFlareProps[2] = DrawProperty.Vector(BeamDId, new NVector4(
@@ -363,6 +471,26 @@ namespace VisualTweaks.IsoRim3D
             float w = model.Width > 0.2f ? model.Width : 8f;
             float landed = model.Landed ? 1f : 0f;
 
+            // Stacked floors: the strike's raw impact row decides its storey.
+            // Hidden storeys are not drawn, peeked ones dim by their kept share,
+            // and a shown strike is placed onto its storey's drawn rows (column
+            // and ground decal rise by the storey height, row down by the shift).
+            int floor = IsoRimFloors3D.FloorOfZ(model.ImpactZ);
+            if (!IsoRimFloors3D.Shown(floor))
+            {
+                return;
+            }
+
+            float fade = IsoRimFloors3D.FadeAlpha(floor);
+            if (fade <= 0.001f)
+            {
+                return;
+            }
+
+            Vector3 placedImpact = IsoRimFloors3D.Place(new Vector3(model.ImpactX, 0f, model.ImpactZ));
+            float liftY = placedImpact.y / squash;
+            float alpha = model.Alpha * fade;
+
             BeamRibbonMath.CameraForward(
                 IsoRimApi.ViewPitch,
                 IsoRimApi.ViewYaw,
@@ -376,10 +504,15 @@ namespace VisualTweaks.IsoRim3D
                 EnsureMaterial(ref orbitalGroundMaterial, OrbitalGroundShaderDefName, "VisualTweaks3DOrbitalGroundMat");
                 Material gm = orbitalGroundMaterial!;
                 UpdateOrbitalMaterial(gm, shape, fx, fy, fz);
-                Matrix4x4 drawnGround = IsoRimApi.DrawnMatrix(ToUnityMatrix(groundMatrix));
+                Matrix4x4 drawnGround = ToUnityMatrix(groundMatrix);
+                if (IsoRimFloors3D.On)
+                {
+                    drawnGround.m13 += liftY;
+                    drawnGround.m23 = placedImpact.z;
+                }
 
                 orbitalGroundProps[0] = DrawProperty.Vector(OrbitalBId, new NVector4(
-                    shape.GroundHalf, model.Seed, model.AgeSec, model.Alpha));
+                    shape.GroundHalf, model.Seed, model.AgeSec, alpha));
                 orbitalGroundProps[1] = DrawProperty.Vector(OrbitalCId, new NVector4(
                     model.Intensity, w, shape.Height, shape.Progress));
                 orbitalGroundProps[2] = DrawProperty.Vector(OrbitalDId, new NVector4(
@@ -413,10 +546,15 @@ namespace VisualTweaks.IsoRim3D
             EnsureMaterial(ref orbitalMaterial, OrbitalShaderDefName, "VisualTweaks3DOrbitalMat");
             Material cm = orbitalMaterial!;
             UpdateOrbitalMaterial(cm, shape, fx, fy, fz);
-            Matrix4x4 drawnColumn = IsoRimApi.DrawnMatrix(ToUnityMatrix(columnMatrix));
+            Matrix4x4 drawnColumn = ToUnityMatrix(columnMatrix);
+            if (IsoRimFloors3D.On)
+            {
+                drawnColumn.m13 += liftY;
+                drawnColumn.m23 = placedImpact.z;
+            }
 
             orbitalColumnProps[0] = DrawProperty.Vector(OrbitalBId, new NVector4(
-                shape.Radius, model.Seed, model.AgeSec, model.Alpha));
+                shape.Radius, model.Seed, model.AgeSec, alpha));
             orbitalColumnProps[1] = DrawProperty.Vector(OrbitalCId, new NVector4(
                 model.Intensity, w, shape.Height, shape.Progress));
             orbitalColumnProps[2] = DrawProperty.Vector(OrbitalDId, new NVector4(

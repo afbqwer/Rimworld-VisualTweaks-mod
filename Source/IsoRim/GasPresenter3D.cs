@@ -63,6 +63,7 @@ namespace VisualTweaks.IsoRim3D
         private static readonly int WindTexId = Shader.PropertyToID("_WindTex");
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
+        private readonly List<IsoRimFloors3D.FloorSlice> slices = new List<IsoRimFloors3D.FloorSlice>();
 
         private Material? material;
         private Mesh? mesh;
@@ -82,7 +83,7 @@ namespace VisualTweaks.IsoRim3D
             // own; draw just its shallow cold mist slab (if any).
             if (model.ContentW <= 0 || model.ContentH <= 0 || textures.GasCur == null)
             {
-                return DrawMistOnly(model, textures);
+                return DrawMistOnly(map, model, textures);
             }
 
             material ??= CreateMaterial();
@@ -98,15 +99,20 @@ namespace VisualTweaks.IsoRim3D
             int drawMinZ = model.OriginZ + Math.Max(0, model.ContentMinZ);
             int drawW = Math.Max(1, Math.Min(model.ContentW, model.Width - model.ContentMinX));
             int drawH = Math.Max(1, Math.Min(model.ContentH, model.Height - model.ContentMinZ));
-            GasVolumeMath.BuildVolumeMatrix(
-                drawMinX,
-                drawMinZ,
-                drawW,
-                drawH,
-                topHeight,
-                squash,
-                volumeMatrix);
-            Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(volumeMatrix));
+
+            // Stacked floors (IsoRim.Floors / IsoRimZ FloorLayout): the baked gas
+            // window spans raw map rows, which on a floor map includes the row
+            // bands of every storey. The slab is therefore split into one piece
+            // per SHOWN storey it overlaps: each piece rises from that storey's
+            // floor (y = storey height + height01 * ceiling), sits on that
+            // storey's drawn rows (z - shift), and re-maps the texture lookup
+            // from drawn rows back to raw rows through the uv offset uniform
+            // (params6/7 .z += shift / texH) so the density field is read at the
+            // same raw cell it was baked from. Hidden storeys are skipped and
+            // peeked storeys dim by their kept share. Without floors this is one
+            // piece identical to the original draw.
+            int sliceCount = IsoRimFloors3D.SliceByFloor(map, drawMinZ, drawH, slices);
+            bool drewGas = false;
 
             float texW = Mathf.Max(model.TexW, 1);
             float texH = Mathf.Max(model.TexH, 1);
@@ -160,14 +166,46 @@ namespace VisualTweaks.IsoRim3D
             props[15] = DrawProperty.Vector(GasLookBId, new NVector4(
                 look.NoiseFreqY, look.EvolveSpeed, look.LightGain, look.ScatterGain));
 
-            Graphics.DrawMesh(
-                slab,
-                drawn,
-                mat,
-                0,
-                null,
-                0,
-                new DrawPropertyBlock(props.AsSpan()));
+            float fade01 = Mathf.Clamp01(model.Fade);
+            float opacity = Mathf.Max(model.Opacity, 0f);
+            float shiftUvH = 1f / texH;
+            for (int i = 0; i < sliceCount; i++)
+            {
+                IsoRimFloors3D.FloorSlice s = slices[i];
+                float placedZ = s.RawZ - s.Shift;
+                GasVolumeMath.BuildVolumeMatrix(
+                    drawMinX,
+                    placedZ,
+                    drawW,
+                    s.Rows,
+                    topHeight,
+                    squash,
+                    volumeMatrix);
+                volumeMatrix[13] = s.Height / squash;
+
+                // Already in IsoRim drawn space (placed rows, base at storey height).
+                Matrix4x4 drawn = ToUnityMatrix(volumeMatrix);
+
+                // Raw cell = drawn row + storey shift: fold that into the world->uv
+                // offset of both the current and previous baked windows.
+                float uvShift = s.Shift * shiftUvH;
+                props[4] = DrawProperty.Vector(ParamsId, new NVector4(
+                    fade01 * s.Fade, 2.6f, opacity, model.Time));
+                props[8] = DrawProperty.Vector(Params6Id, new NVector4(
+                    1f / texW, shiftUvH, -model.OriginX / texW, -model.OriginZ / texH + uvShift));
+                props[9] = DrawProperty.Vector(Params7Id, new NVector4(
+                    1f / texW, shiftUvH, -model.PrevOriginX / texW, -model.PrevOriginZ / texH + uvShift));
+
+                Graphics.DrawMesh(
+                    slab,
+                    drawn,
+                    mat,
+                    0,
+                    null,
+                    0,
+                    new DrawPropertyBlock(props.AsSpan()));
+                drewGas = true;
+            }
 
             // AO water mist rides along as a separate shallow, ground-hugging
             // cold mist slab (cold mist shader, density mode). Drawn after the
@@ -178,14 +216,18 @@ namespace VisualTweaks.IsoRim3D
                 && model.Mist.ContentH > 0)
             {
                 mistDraw ??= new ColdMistVolumeDraw();
-                mistDraw.Submit(model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
+                mistDraw.Submit(map, model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
             }
 
-            VisualTweaksLog.TraceOnce(ref loggedDraw, "Gas 3D presenter drawing (VisualTweaks3DGas).");
-            return true;
+            if (drewGas)
+            {
+                VisualTweaksLog.TraceOnce(ref loggedDraw, "Gas 3D presenter drawing (VisualTweaks3DGas).");
+            }
+
+            return drewGas || (model.Mist != null && textures.MistCur != null);
         }
 
-        private bool DrawMistOnly(GasVolumeModel model, GasVolumeTextures textures)
+        private bool DrawMistOnly(Map map, GasVolumeModel model, GasVolumeTextures textures)
         {
             if (model.Mist == null
                 || textures.MistCur == null
@@ -196,7 +238,7 @@ namespace VisualTweaks.IsoRim3D
             }
 
             mistDraw ??= new ColdMistVolumeDraw();
-            return mistDraw.Submit(model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
+            return mistDraw.Submit(map, model.Mist, textures.MistCur, textures.MistPrev ?? textures.MistCur);
         }
 
         // ---- mesh & material ---------------------------------------------------

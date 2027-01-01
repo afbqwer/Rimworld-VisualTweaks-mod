@@ -44,7 +44,17 @@
 //  10  _HeatLookA  fireTopFrac, tempTopFrac, orbitalTopFrac, densityGain
 //  11  _HeatLookB  verticalFall, noiseFreq, riseSpeed, displacementGain
 //  12  _HeatLookC  sway, firstPersonAtten, eyeInsideAtten, unused
-//  13..15 unused
+//  13  _HeatFloor  storey height (true cells), raw row shift, peek fade energy (<=0 = 1), unused
+//  14..15 unused
+//
+// Stacked floors (IsoRim.Floors / IsoRimZ): the pass is drawn once per shown
+// storey slice and _HeatFloor places that pass: the plume is integrated from
+// y = storey height up to storey height + topMax (the vertical envelope is
+// measured from the storey floor), the baked heat mask is read at raw row
+// (P.z + shift) so upper-storey rows are sampled where they were baked, and
+// the optical thickness is scaled by the peek fade energy. On the ground (or
+// without floors) _HeatFloor is zero/absent and every term reduces to the
+// original ground-only pass.
 
 layout(location = 0) out vec4 outColor;
 
@@ -63,7 +73,7 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _HeatLookA;
     vec4 _HeatLookB;
     vec4 _HeatLookC;
-    vec4 _HeatUnusedA;
+    vec4 _HeatFloor;
     vec4 _HeatUnusedB;
     vec4 _HeatUnusedC;
 };
@@ -199,6 +209,11 @@ void main()
     float fpAtten = _HeatLookC.y;
     float eyeAtten = _HeatLookC.z;
 
+    // Stacked-floor slice parameters (zero / absent on the ground).
+    float floorY = _HeatFloor.x;
+    float floorShift = _HeatFloor.y;
+    float floorFade = _HeatFloor.z > 0.0 ? clamp(_HeatFloor.z, 0.0, 1.0) : 1.0;
+
     // Visible surface along this pixel's ray.
     float rawDepth = texelFetch(_IsoSceneDepth, ivec2(frag), 0).r;
     float zSurf = surfaceViewZ(rawDepth);
@@ -252,26 +267,30 @@ void main()
 
     for (int i = 0; i < kSamples; i++)
     {
-        float y = (float(i) + 0.5) * stepH;
+        float yLocal = (float(i) + 0.5) * stepH;
+        float y = floorY + yLocal;
         POINT_AT(y, P, ok)
         if (!ok)
         {
             continue;
         }
 
+        // Raw map row of this sample: drawn rows + this storey's shift.
+        float rawZ = P.z + floorShift;
+
         // Cheap window reject before the sway wave (cold pixels pay no trig).
         float margin = 0.06;
-        if (P.x < winMin.x - margin || P.x > winMax.x + margin || P.z < winMin.y - margin || P.z > winMax.y + margin)
+        if (P.x < winMin.x - margin || P.x > winMax.x + margin || rawZ < winMin.y - margin || rawZ > winMax.y + margin)
         {
             continue;
         }
 
         // Rising column sway: the mask lookup bends sideways with height.
-        float yt = y * swayAmt;
+        float yt = yLocal * swayAmt;
         vec2 sway = vec2(
-            triWave(y * 0.37 + time * 0.14 * speed + P.z * 0.13),
-            triWave(y * 0.31 + time * 0.12 * speed + P.x * 0.13)) * yt;
-        vec2 colXZ = P.xz; // strict: mask lookup stays on the physical ray point
+            triWave(yLocal * 0.37 + time * 0.14 * speed + rawZ * 0.13),
+            triWave(yLocal * 0.31 + time * 0.12 * speed + P.x * 0.13)) * yt;
+        vec2 colXZ = vec2(P.x, rawZ); // strict: mask lookup stays on the physical ray point
         vec2 uv = colXZ * _HeatWindow.xy + _HeatWindow.zw;
         if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0)
         {
@@ -287,9 +306,9 @@ void main()
         float hOrb = clamp(mk.b * orbStrength, 0.0, 2.0);
         hOrb = sqrt(hOrb);
 
-        float envT = hTemp * envelope(y, tempTop, fall) * 0.62;
-        float envF = hFire * envelope(y, fireTop, fall);
-        float envO = hOrb * envelope(y, orbTop, fall) * 0.9;
+        float envT = hTemp * envelope(yLocal, tempTop, fall) * 0.62;
+        float envF = hFire * envelope(yLocal, fireTop, fall);
+        float envO = hOrb * envelope(yLocal, orbTop, fall) * 0.9;
         float dens = envT + envF + envO;
         if (dens <= 1e-4)
         {
@@ -307,6 +326,9 @@ void main()
         tau += w;
         wsum += w * P;
     }
+
+    // Peeked storey: the whole column is drawn at its kept-share energy.
+    tau *= floorFade;
 
     if (tau <= 1e-4)
     {
@@ -340,15 +362,17 @@ void main()
     if (firstPerson)
     {
         att = fpAtten;
-        // Stronger attenuation when the eye itself sits inside hot air.
-        vec2 eyeUv = eye.xz * _HeatWindow.xy + _HeatWindow.zw;
-        if (eyeUv.x > 0.0 && eyeUv.y > 0.0 && eyeUv.x < 1.0 && eyeUv.y < 1.0)
+        // Stronger attenuation when the eye itself sits inside hot air of this
+        // storey (eye at or above the storey floor, below its plume ceiling).
+        vec2 eyeUv = vec2(eye.x, eye.z + floorShift) * _HeatWindow.xy + _HeatWindow.zw;
+        float eyeLocalY = eye.y - floorY;
+        if (eyeUv.x > 0.0 && eyeUv.y > 0.0 && eyeUv.x < 1.0 && eyeUv.y < 1.0 && eyeLocalY >= 0.0)
         {
             vec4 em = texture(_HeatMask, eyeUv);
             float eh = smoothstep(startN, fullN, em.r) * tempTop
                      + clamp(em.g * fireBoost, 0.0, 2.0) * fireTop
                      + clamp(em.b * orbStrength, 0.0, 2.0) * orbTop;
-            if (eye.y < eh) att = eyeAtten;
+            if (eyeLocalY < eh) att = eyeAtten;
         }
     }
 

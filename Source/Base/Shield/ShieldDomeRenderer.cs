@@ -695,6 +695,7 @@ namespace VisualTweaks
                 CenterX = center.x,
                 CenterZ = center.z,
                 CenterY = 0f,
+                LiftY = Floor3DSeam.Lift(host),
                 Radius = radius,
                 AspectY = 1f,
                 Surface = (int)style.Surface,

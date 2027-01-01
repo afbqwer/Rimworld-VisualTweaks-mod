@@ -52,6 +52,7 @@ namespace VisualTweaks.IsoRim3D
 
         private readonly DrawProperty[] props = new DrawProperty[PropCount];
         private readonly float[] volumeMatrix = new float[16];
+        private readonly List<IsoRimFloors3D.FloorSlice> slices = new List<IsoRimFloors3D.FloorSlice>();
 
         private Material? material;
         private Mesh? mesh;
@@ -60,8 +61,17 @@ namespace VisualTweaks.IsoRim3D
         /// <summary>
         /// Submits one cold mist slab. Returns false when the model has no mist
         /// content inside its window (or the mask texture is missing).
+        /// Stacked floors: the baked mask window spans raw map rows, so the slab
+        /// is split into one piece per SHOWN storey it overlaps. Each piece sits
+        /// on that storey's floor (y = storey height + height01 * ceiling, base
+        /// at the storey height), on that storey's drawn rows (z - shift), and
+        /// folds the shift back into the mask uv offset (params3/4 .z +=
+        /// shift / texH) so the mask is read at the raw cell it was baked from.
+        /// Hidden storeys are skipped; peeked storeys dim by their kept share.
+        /// Without floors (or a null map) this is one piece identical to the
+        /// original draw.
         /// </summary>
-        public bool Submit(ColdMistVolumeModel model, Texture? maskCur, Texture? maskPrev)
+        public bool Submit(Map? map, ColdMistVolumeModel model, Texture? maskCur, Texture? maskPrev)
         {
             if (model == null || maskCur == null)
             {
@@ -85,15 +95,12 @@ namespace VisualTweaks.IsoRim3D
             int drawMinZ = model.OriginZ + Math.Max(0, model.ContentMinZ);
             int drawW = Math.Max(1, Math.Min(model.ContentW, model.Width - Math.Max(0, model.ContentMinX)));
             int drawH = Math.Max(1, Math.Min(model.ContentH, model.Height - Math.Max(0, model.ContentMinZ)));
-            ColdMistVolumeMath.BuildVolumeMatrix(
-                drawMinX,
-                drawMinZ,
-                drawW,
-                drawH,
-                topHeight,
-                squash,
-                volumeMatrix);
-            Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(volumeMatrix));
+
+            int sliceCount = IsoRimFloors3D.SliceByFloor(map, drawMinZ, drawH, slices);
+            if (sliceCount <= 0)
+            {
+                return false;
+            }
 
             float texW = Mathf.Max(model.TexW, 1);
             float texH = Mathf.Max(model.TexH, 1);
@@ -103,9 +110,10 @@ namespace VisualTweaks.IsoRim3D
             mat.SetTexture(ColdMaskId, maskCur);
             mat.SetTexture(ColdMaskPrevId, maskPrev ?? maskCur);
 
+            float opacity = Mathf.Max(model.Opacity, 0f);
             props[0] = DrawProperty.Vector(ParamsId, new NVector4(
                 model.Time,
-                Mathf.Max(model.Opacity, 0f),
+                opacity,
                 Mathf.Max(model.Scale, 0.05f),
                 Mathf.Max(model.Speed, 0f)));
             props[1] = DrawProperty.Vector(Params2Id, new NVector4(
@@ -134,17 +142,52 @@ namespace VisualTweaks.IsoRim3D
             props[11] = DrawProperty.Vector(ColdThickId, new NVector4(
                 look.ThickR, look.ThickG, look.ThickB, 1f));
 
-            Graphics.DrawMesh(
-                mesh,
-                drawn,
-                mat,
-                0,
-                null,
-                0,
-                new DrawPropertyBlock(props.AsSpan()));
+            bool drew = false;
+            for (int i = 0; i < sliceCount; i++)
+            {
+                IsoRimFloors3D.FloorSlice s = slices[i];
+                float placedZ = s.RawZ - s.Shift;
+                ColdMistVolumeMath.BuildVolumeMatrix(
+                    drawMinX,
+                    placedZ,
+                    drawW,
+                    s.Rows,
+                    topHeight,
+                    squash,
+                    volumeMatrix);
+                volumeMatrix[13] = s.Height / squash;
 
-            VisualTweaksLog.TraceOnce(ref loggedDraw, "Cold mist 3D slab drawing (VisualTweaks3DColdMist).");
-            return true;
+                // Already in IsoRim drawn space (placed rows, base at storey height).
+                Matrix4x4 drawn = ToUnityMatrix(volumeMatrix);
+
+                float uvShift = s.Shift * invH;
+                props[0] = DrawProperty.Vector(ParamsId, new NVector4(
+                    model.Time,
+                    opacity * s.Fade,
+                    Mathf.Max(model.Scale, 0.05f),
+                    Mathf.Max(model.Speed, 0f)));
+                props[2] = DrawProperty.Vector(Params3Id, new NVector4(
+                    invW, invH, -model.OriginX * invW, -model.OriginZ * invH + uvShift));
+                props[3] = DrawProperty.Vector(Params4Id, new NVector4(
+                    invW, invH, -model.PrevOriginX * invW, -model.PrevOriginZ * invH + uvShift));
+
+                Graphics.DrawMesh(
+                    mesh,
+                    drawn,
+                    mat,
+                    0,
+                    null,
+                    0,
+                    new DrawPropertyBlock(props.AsSpan()));
+                drew = true;
+            }
+
+            if (drew)
+            {
+                VisualTweaksLog.TraceOnce(ref loggedDraw, "Cold mist 3D slab drawing (VisualTweaks3DColdMist).");
+            }
+
+            return drew;
         }
 
         // ---- mesh & material ---------------------------------------------------
@@ -256,7 +299,7 @@ namespace VisualTweaks.IsoRim3D
                 return false;
             }
 
-            return volumeDraw.Submit(model, textures.MaskCur, textures.MaskPrev);
+            return volumeDraw.Submit(map, model, textures.MaskCur, textures.MaskPrev);
         }
 
         public void Dispose()

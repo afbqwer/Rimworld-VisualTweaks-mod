@@ -23,6 +23,9 @@ namespace VisualTweaks.Shockwave3D
         /// <summary>Final front radius in true cells: the shell reaches this at the end of its life.</summary>
         public float Radius;
 
+        /// <summary>Extra true-space lift above the blast's own floor (0 for a ground-level blast).</summary>
+        public float LiftY;
+
         /// <summary>Seconds since spawn (tick time while a tick manager exists).</summary>
         public float Age;
 

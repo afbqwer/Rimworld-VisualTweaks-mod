@@ -122,17 +122,48 @@ namespace VisualTweaks.IsoRim3D
                 float front = Shockwave3DMath.FrontRadius(radius, t);
                 Shockwave3DLook look = Shockwave3DLooks.Resolve(radius, m.Intensity);
 
+                // Stacked floors: the blast cell's raw row decides its storey.
+                // Hidden storeys are dropped, peeked storeys dimmed by the kept
+                // share, shown ones placed onto drawn rows; the shell then expands
+                // above that storey's floor (never through the slab below it).
+                int floor = IsoRimFloors3D.FloorOfZ(m.CenterZ);
+                if (!IsoRimFloors3D.Shown(floor))
+                {
+                    continue;
+                }
+
+                strength *= IsoRimFloors3D.FadeAlpha(floor);
+                if (strength <= 0.0005f)
+                {
+                    continue;
+                }
+
+                Vector3 rawCenter = new Vector3(m.CenterX, 0f, m.CenterZ);
+                Vector3 placed = IsoRimFloors3D.Place(rawCenter);
+                float placedY = placed.y + m.LiftY;
+                float placedZ = placed.z;
+
+                // BuildShockMatrix puts the base at height 0; shift it up by the
+                // storey height (plus layout lift) after the pure math, in drawn
+                // space (y / squash), and move the row down by the shift.
                 Shockwave3DMath.BuildShockMatrix(m.CenterX, m.CenterZ, front, look.HeightRatio, squash, shockMatrix);
-                Matrix4x4 drawn = IsoRimApi.DrawnMatrix(ToUnityMatrix(shockMatrix));
+                Matrix4x4 drawn = ToUnityMatrix(shockMatrix);
+                if (IsoRimFloors3D.On)
+                {
+                    drawn.m13 += placedY / squash;
+                    drawn.m23 = placedZ;
+                }
 
                 // Projected shell radius in pixels (true cells along camera right):
                 // the lens displacement is a fraction of this, so it scales with
                 // zoom and perspective distance instead of a fixed pixel count.
-                Vector2 s0 = IsoRimApi.WorldToScreen(new Vector3(m.CenterX, 0f, m.CenterZ));
-                Vector2 s1 = IsoRimApi.WorldToScreen(new Vector3(m.CenterX + rx * front, 0f, m.CenterZ + rz * front));
+                // WorldToScreen takes drawn-space true coordinates (placed here).
+                Vector3 centerTrue = new Vector3(m.CenterX, placedY, placedZ);
+                Vector2 s0 = IsoRimApi.WorldToScreen(centerTrue);
+                Vector2 s1 = IsoRimApi.WorldToScreen(centerTrue + new Vector3(rx, ry, rz) * front);
                 float radiusPx = Mathf.Max(1f, (s1 - s0).magnitude);
 
-                props[0] = DrawProperty.Vector(ShockAId, new NVector4(m.CenterX, m.CenterZ, front, t));
+                props[0] = DrawProperty.Vector(ShockAId, new NVector4(m.CenterX, placedZ, front, t));
                 props[1] = DrawProperty.Vector(ShockBId, new NVector4(m.Seed, m.Intensity, look.HeightRatio, look.RimPow));
                 props[2] = DrawProperty.Vector(ShockCId, new NVector4(m.Age, m.Life, m.AngleMinDeg, m.AngleMaxDeg));
                 props[3] = DrawProperty.Vector(ShockDId, new NVector4(look.RimGlow, look.SheathGain, look.StreakGain, look.DustGain));

@@ -51,6 +51,10 @@ namespace VisualTweaks.Beam3D
         // ---- 3D heights in true cells (3D presenter only) ---------------------
         public float MuzzleHeight = 0.8f;
         public float HeadHeight = 0.45f;
+        /// <summary>Layout lift (stair step / bridge deck) of the launcher in true cells above its floor.</summary>
+        public float StartLift;
+        /// <summary>Layout lift of the sweep head anchor (0 for a cell target).</summary>
+        public float EndLift;
 
         // ---- driver-only state (never drawn: heat mark chain) -----------------
         public float MarkX;

@@ -282,6 +282,7 @@ namespace VisualTweaks
                 CenterX = center.x,
                 CenterZ = center.z,
                 CenterY = centerY,
+                LiftY = Floor3DSeam.Lift(host),
                 Radius = shieldRadius,
                 AspectY = aspectY,
                 Bubble = bubble,
@@ -422,6 +423,7 @@ namespace VisualTweaks
                 m.CenterX = s.CenterX;
                 m.CenterZ = s.CenterZ;
                 m.CenterY = s.CenterY;
+                m.LiftY = s.LiftY;
                 m.Radius = s.Radius;
                 m.AspectY = s.AspectY;
                 m.DirX = s.DirX;
@@ -475,6 +477,7 @@ namespace VisualTweaks
         public float CenterX;
         public float CenterZ;
         public float CenterY;
+        public float LiftY;
         public float Radius;
         public float AspectY;
         public float DirX;
