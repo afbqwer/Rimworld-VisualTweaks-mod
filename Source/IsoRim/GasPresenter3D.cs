@@ -27,8 +27,9 @@ namespace VisualTweaks.IsoRim3D
     /// The box is narrowed to the tight non-empty gas footprint recorded at
     /// upload time, so the empty rest of the window pays no slice fragments.
     ///
-    /// Alpha blend, depth tested, no depth write, queue 3000 (below IsoRim's
-    /// lighting overlay 3099/3100 so night/indoor shading still applies).
+    /// Alpha blend, depth tested, no depth write, queue 2991 (shared with the
+    /// cold mist; below IsoRim's lighting overlay 3099/3100 so night/indoor
+    /// shading still applies).
     /// A failure throws to Gas3DRuntime, which latches 3D off and the Base
     /// renderer falls back to the 2D gas quad.
     /// </summary>
@@ -37,8 +38,12 @@ namespace VisualTweaks.IsoRim3D
         private const string ShaderDefName = "VisualTweaks3DGas";
         private const string MaterialName = "VisualTweaks3DGasMat";
 
-        /// <summary>Gas layer queue: above terrain/objects, below IsoRim's 3099/3100 light pass and fog.</summary>
-        private const int RenderQueue = 3000;
+        /// <summary>
+        /// Translucent-volume queue shared with the cold mist: the mod's 2D gas /
+        /// wind band (idle in 3D), above terrain/objects, below IsoRim's Blend (3050),
+        /// lighting pass (3099/3100) and fog.
+        /// </summary>
+        private const int RenderQueue = 2991;
 
         private const int PropCount = 16;
 
@@ -238,8 +243,8 @@ namespace VisualTweaks.IsoRim3D
             }
 
             // AO water mist rides along as a separate shallow, ground-hugging
-            // cold mist slab (cold mist shader, density mode). Drawn after the
-            // gas volume; its queue 3005 keeps the same order in-game.
+            // cold mist slab (cold mist shader, density mode). Same queue 2991
+            // as the gas volume; the queue sorts the two by camera depth.
             if (model.Mist != null
                 && textures.MistCur != null
                 && model.Mist.ContentW > 0

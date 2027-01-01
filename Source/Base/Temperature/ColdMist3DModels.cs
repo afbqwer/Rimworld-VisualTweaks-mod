@@ -17,9 +17,10 @@
 // (GasVolumeMath.BuildSliceMesh, 8 slices from top to bottom). The box is thin
 // vertically and wide in x/z, so vertical is the axis worth sampling: every ray
 // that enters the top face crosses all 8 planes. The mask only answers "how
-// cold / how much mist is this column"; height, wisps, the billowing top and
-// lighting are evaluated in TRUE space by the fragment shader from the shared
-// gas noise atlas, and every slice is depth-tested on its own so walls and
+// cold / how much mist is this column"; height, wisps, the ragged top and
+// lighting are evaluated in TRUE space by the fragment shader from the 2D
+// vapour noise pipeline baked into the mist's own gradient-noise atlas
+// (ColdMistNoise), and every slice is depth-tested on its own so walls and
 // roofs clip the layer at its real height. Eight slices over a shallow box keep
 // the fill cost far below the 32-slice gas volume.
 
@@ -125,11 +126,14 @@ namespace VisualTweaks.ColdMist3D
         public float ThinReach;
         /// <summary>Base horizontal noise frequency at haze size 1 (cells^-1).</summary>
         public float NoiseFreq;
-        /// <summary>Vertical sampling frequency of the shared noise atlas (height phase).</summary>
-        public float NoiseFreqY;
-        /// <summary>Slow in-place churn speed.</summary>
+        /// <summary>
+        /// Vertical shear of the vapour silhouette: p-units the noise is shifted per
+        /// unit slice height (top slices lean a little instead of extruding straight up).
+        /// </summary>
+        public float ShearPerHeight;
+        /// <summary>Slow in-place churn speed (drives the 2D vapour's evolving offsets).</summary>
         public float EvolveSpeed;
-        /// <summary>Reserved (fast noise path has no warp); kept so lab value rows stay aligned.</summary>
+        /// <summary>Domain-warp amplitude in noise cells (2D uses 1.9 on x, -1.3 on z).</summary>
         public float WarpAmount;
         /// <summary>How strongly the noise cuts the billowing top (topCut offset amplitude).</summary>
         public float TopCarve;
@@ -161,16 +165,18 @@ namespace VisualTweaks.ColdMist3D
                 {
                     TopCells = 0.55f,
                     DensityGain = 1.0f,
-                    Extinction = 6.0f,
+                    Extinction = 2.2f,
                     // Gentle falloff: h = 1 still keeps ~29% density, so the top of
                     // the box is visible and the haze reads as a layer, not a puddle.
                     FallExp = 1.25f,
                     ThinReach = 0.55f,
                     NoiseFreq = 0.78f,
-                    NoiseFreqY = 3.2f,
+                    // 0.35 noise-cell shear across the full 0.55-cell box at the top slice.
+                    ShearPerHeight = 0.35f,
                     // Slow churn in place: the haze never slides across the map.
                     EvolveSpeed = 0.55f,
-                    WarpAmount = 1.15f,
+                    // Same domain-warp strength as the 2D vapour shader (1.9 / -1.3).
+                    WarpAmount = 1.9f,
                     TopCarve = 0.50f,
                     EdgeFadeCells = 1.25f,
                     // Same pale cool identity as the 2D cold mist shader.

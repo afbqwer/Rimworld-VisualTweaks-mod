@@ -1,7 +1,7 @@
 #version 450
 
 // M4 ground-hugging 3D cold mist volume (room cold mist + AO water mist channel)
-// — fast ground-parallel slice path (same tap budget as the 3D gas).
+// — ground-parallel slice path, noise ported from the 2D cold mist shader.
 //
 // Geometry: ColdMist3DModels.SliceCount (8) GROUND-PARALLEL slices from the
 // floor up to ColdMist3DLooks.TopCells (0.55 true cells, ABSOLUTE — not scaled
@@ -14,19 +14,27 @@
 // texture; mode 1 = AO density field (R density, G open), window texture with
 // current/previous cross-fade.
 //
-// Noise: ONE bilinear tap of the shared 128^2 gas noise atlas (_NoiseTex):
-// R/G billow pair morphed by a height phase, A as a low-frequency phase
-// offset. No per-fragment hash noise.
+// Noise: the 2D VisualTweaksColdMist vapour pipeline, evaluated against the
+// baked gradient-noise atlas (ColdMistNoise, 256^2, 16 lattice cells per tile):
+// one bilinear tap per gradient-noise call, six calls per fragment (warp,
+// three rotated octaves, detail, life). The atlas carries the whole gradient
+// noise, so the 2D look (anisotropic diagonal grain, curled domain warp,
+// counter-sliding in-place octaves, ragged detail threshold, orbiting life
+// field) costs taps instead of 24 hashes per fragment. All slices of a column
+// read the same xz silhouette (no R/G morph); height only shears it slightly
+// and drives the envelope, so the layer reads as ground fog rather than as
+// billowing clouds.
 //
 // Envelope: exponential ground falloff + a noise-torn top that reaches zero
 // just above hn ~ 1.08 (the top of the box never shows a rectangular hard
-// face), a noise occupancy threshold (mode 0, coverage slider) so a cold room
-// breaks into banks and holes instead of one uniform veil, and a 1.25-cell
-// alpha feather at the slab content-box edge (no straight seam at the bbox).
+// face), the 2D occupancy band (coverage slider) so a cold room breaks into
+// banks and holes instead of one uniform veil, and a 1.25-cell alpha feather
+// at the slab content-box edge (no straight seam at the bbox).
 //
 // Blend: Alpha (SrcAlpha, OneMinusSrcAlpha), depthTest true, depthWrite false,
-// queue 3005 (after the gas volume at 3000, before IsoRim's lighting overlay at
-// 3099/3100 so night / indoor shading still darkens the mist).
+// queue 2991 (shared with the gas volume, the mod's 2D gas / wind band; before
+// IsoRim's Blend at 3050 and lighting overlay at 3099/3100 so night / indoor
+// shading still darkens the mist).
 //
 // Material block (13 vec4, kept row-identical to ColdMistPresenter3D,
 // GasPresenter3D's mist pass and Tools/IsoRimLab/LabRenderer.cs):
@@ -38,7 +46,7 @@
 //   5  _Params6    drift velocity x, z, seconds since publish, unused
 //   6  _ColdVolume ceiling true cells, slice thickness (top/slices), unused, unused
 //   7  _ColdLookA  densityGain, extinction, fall exponent, thin reach
-//   8  _ColdLookB  noise freq, vertical freq, evolve speed, unused
+//   8  _ColdLookB  noise freq, vertical shear per height, evolve speed, warp amount
 //   9  _ColdLookC  top carve, edge fade cells, unused, unused
 //  10  _ColdThin   thin wisp colour rgb, 1
 //  11  _ColdThick  denser core colour rgb, 1
@@ -56,8 +64,8 @@ layout(set = 2, binding = 0) uniform MaterialUniforms
     vec4 _Params5;    // @default = vec4(1.0, 0.0, 0.0, 0.0)
     vec4 _Params6;    // @default = vec4(0.0, 0.0, 0.0, 0.0)
     vec4 _ColdVolume; // @default = vec4(0.55, 0.06875, 0.0, 0.0)
-    vec4 _ColdLookA;  // @default = vec4(1.0, 7.5, 1.25, 0.55)
-    vec4 _ColdLookB;  // @default = vec4(0.78, 3.2, 0.55, 1.15)
+    vec4 _ColdLookA;  // @default = vec4(1.0, 6.0, 1.25, 0.55)
+    vec4 _ColdLookB;  // @default = vec4(0.78, 0.35, 0.55, 1.9)
     vec4 _ColdLookC;  // @default = vec4(0.50, 1.25, 0.0, 0.0)
     vec4 _ColdThin;   // @default = vec4(0.84, 0.89, 0.97, 1.0)
     vec4 _ColdThick;  // @default = vec4(0.68, 0.77, 0.90, 1.0)
@@ -68,7 +76,9 @@ layout(set = 2, binding = 1) uniform sampler2D _ColdMask;     // @default = blac
 layout(set = 2, binding = 2) uniform sampler2D _ColdMaskPrev; // @default = black
 layout(set = 2, binding = 3) uniform sampler2D _NoiseTex;     // @default = black
 
-const float NOISE_SPAN = 16.0;
+// ColdMistNoise.Span: lattice cells across the atlas tile. Any shader-space
+// point p (in noise cells) maps to atlas uv = p * INV_SPAN.
+const float INV_SPAN = 1.0 / 16.0;
 
 void main()
 {
@@ -123,53 +133,96 @@ void main()
         discard;
     }
 
-    float t = u._Params.x;
-    float evolve = t * speed * u._ColdLookB.z;
+    // ---- 2D vapour noise, in place -----------------------------------------
+    //
+    // Ported from Shaders/VisualTweaksColdMist.frag.glsl. There is no global
+    // drift anywhere: one field translating over time reads as a cloud bank
+    // being blown past; instead every term moves by a tiny amount in its own
+    // direction so the vapour churns where it sits.
+    float t = u._Params.x * speed * u._ColdLookB.z;
     float freq = u._ColdLookB.x / scale;
-    vec2 drift = vec2(0.0);
-    if (mode == 1)
-    {
-        // Density mode follows the gas field's accumulated ambient drift.
-        drift = -(vec2(u._Params5.y, u._Params5.z) + u._Params6.xy * u._Params6.z);
-    }
 
-    // Shared gas noise atlas: ONE bilinear tap, R/G billow pair morphed by a
-    // height phase, A as a low-frequency phase offset.
-    float yTrue = h * topHeight;
-    vec2 nUv = (world * freq + drift) * (1.0 / NOISE_SPAN);
-    nUv += vec2(evolve * 0.0078, -evolve * 0.0112);
-    vec4 nTex = texture(_NoiseTex, nUv);
-    float yN = yTrue * freq * u._ColdLookB.y;
-    float heightPhase = 0.5 + 0.5 * sin(yN * 1.35 + (nTex.a - 0.5) * 1.2 + evolve * 0.35);
-    float nRaw = mix(nTex.r, nTex.g, heightPhase);
-    float n = smoothstep(0.20, 0.80, nRaw);
+    // Slight diagonal grain, stretched 1.6:1 (25 degrees): isotropic noise
+    // reads as cotton wool, a stretched field reads as a breath of cold air.
+    const mat2 grain = mat2(0.906, 0.423, -0.423, 0.906);
+    // Fixed phase offset of the vapour domain (arbitrary seed choice like the
+    // atlas seeds; puts the lab's canonical 4x4 test room in a typical patch
+    // of the field rather than a near-empty trough).
+    vec2 cell = grain * (world + vec2(6.3, 7.7));
+    vec2 p = cell * vec2(freq, freq * 0.62);
 
-    // Height envelope: gentle exponential falloff from the floor + a billowing
-    // top that reaches zero just above hn ~ 1.08 (no flat rectangular top face).
+    // Same silhouette on every slice; a small shear per slice height makes the
+    // top lean instead of extruding a flat cutout straight up.
+    float shear = h * u._ColdLookB.y;
+    p += vec2(shear, -shear * 0.7);
+
+    // Domain warp: edges curl instead of following the lattice, and the warp
+    // field itself keeps moving so the curls change shape rather than travel.
+    float warp = texture(_NoiseTex,
+        (p * 0.45 + vec2(7.1, -3.3) + vec2(t * 0.017, t * -0.011)) * INV_SPAN).a - 0.5;
+    p += vec2(warp * u._ColdLookB.w, warp * -u._ColdLookB.w * 0.6842);
+
+    // Three octaves, each rotated and each carrying its own slowly revolving
+    // offset, so the octaves churn against each other.
+    const mat2 rotate = mat2(0.80, 0.60, -0.60, 0.80);
+    float n0 = texture(_NoiseTex, (p + vec2(t * 0.032, t * -0.020)) * INV_SPAN).r;
+    vec2 pr = rotate * p * 2.03;
+    float n1 = texture(_NoiseTex, (pr + vec2(t * -0.050, t * 0.038)) * INV_SPAN).r;
+    pr = rotate * pr * 2.03;
+    float n2 = texture(_NoiseTex, (pr + vec2(t * 0.075, t * 0.060)) * INV_SPAN).r;
+    float cloud = (0.5 * n0 + 0.25 * n1 + 0.125 * n2) * (1.0 / 0.875);
+
+    // Fine detail added to the threshold rather than to the alpha: that is what
+    // gives the silhouette its ragged vapour edge. Skewed by the warp so it
+    // breaks up instead of forming concentric rings.
+    float detail = texture(_NoiseTex,
+        (p * 3.0 + vec2(warp * 2.7, warp * -2.1) + vec2(t * 0.030, t * -0.045)) * INV_SPAN).r - 0.5;
+    cloud += detail * 0.22;
+
+    // Broad life field on a circular orbit: banks thicken and dissolve where
+    // they sit instead of sliding by (the term that carries the floating read).
+    vec2 orbit = vec2(cos(t * 0.70), sin(t * 0.70)) * 0.25;
+    float life = texture(_NoiseTex, (p * 0.22 + orbit) * INV_SPAN).r - 0.5;
+    cloud += life * 0.46;
+
+    // Threshold the RAW field with the 2D shader's own band: the gradient-noise
+    // sum has mean ~0.50 and sigma ~0.15, so coverage = 0.5 selects the same
+    // sparse banks + clear gaps as the 2D version. Do not renormalise per room:
+    // that forced every room (even one sitting in a low patch) to full veil.
+    float cloudBand = cloud;
+    // Normalised copy only for the 0..1 envelope / shading helper.
+    float nc = clamp((cloud - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+
+    // ---- occupancy band + height envelope -----------------------------------
     float dense = smoothstep(0.0, 0.65, cold);
     float reach = mix(u._ColdLookA.w, 1.0, dense);
     float hn = h / max(reach, 0.05);
     float fall = exp(-hn * u._ColdLookA.z);
-    float topCut = 1.0 - smoothstep(0.55, 1.08, hn + (0.5 - n) * u._ColdLookC.x * 0.60);
+    float topCut = 1.0 - smoothstep(0.55, 1.08, hn + (0.5 - nc) * u._ColdLookC.x * 0.60);
 
     float shape;
     if (mode == 0)
     {
-        // Noise occupancy band (same slider semantics as the 2D mist: 0 leaves
-        // only the densest wisps, 1 fills the room) -> banks and holes.
-        float lo = mix(0.62, 0.30, coverage);
-        float hi = mix(0.88, 0.56, coverage);
-        shape = smoothstep(lo, hi, n);
+        // 2D occupancy band: the slider slides the band across almost the whole
+        // cloud distribution, so density varies continuously instead of
+        // snapping between clear and solid.
+        float lo = mix(0.78, 0.05, coverage);
+        float hi = mix(1.02, 0.55, coverage);
+        shape = smoothstep(lo, hi, cloudBand);
+        // Faint floor so a cold room is never completely bare. Much lower than
+        // the 2D 0.04: eight stacked slices multiply it by ~8, and a 0.04 floor
+        // there washed the whole room into a flat veil.
+        shape = max(shape, 0.012);
     }
     else
     {
         // AO density already carries its own coverage: the noise billows the body.
-        shape = mix(0.55, 1.0, smoothstep(0.15, 0.85, n));
+        shape = mix(0.55, 1.0, smoothstep(0.15, 0.85, nc));
     }
 
     float body = shape * fall * topCut;
-    float bodyGain = (mode == 0) ? 2.10 : 1.45;
-    body *= bodyGain + 0.34 * n;
+    float bodyGain = (mode == 0) ? 2.60 : 1.45;
+    body *= bodyGain + 0.34 * nc;
     body *= 0.78 + 0.22 * smoothstep(0.0, 0.16, h); // soft floor contact
 
     float local = cold * body * u._ColdLookA.x;
@@ -185,7 +238,7 @@ void main()
     // the cooler grey-blue; crests catch a little more light than low cores.
     float thick = clamp(body * 1.25 + dense * 0.22, 0.0, 1.0);
     vec3 rgb = mix(u._ColdThin.rgb, u._ColdThick.rgb, thick);
-    rgb *= 0.90 + 0.14 * n * (0.35 + 0.65 * h);
+    rgb *= 0.90 + 0.14 * nc * (0.35 + 0.65 * h);
 
     outColor = vec4(rgb, alpha);
 }

@@ -24,16 +24,22 @@ namespace VisualTweaks.IsoRim3D
     /// sampling — every ray entering the top face crosses all 8 planes. Each
     /// slice is depth-tested on its own so walls clip the haze at their real
     /// position, and the fill cost is far below the 32-slice gas volume. The
-    /// noise field is the shared 128^2 gas atlas (_NoiseTex): one bilinear tap
-    /// per fragment.
+    /// noise field is the mist's own gradient-noise atlas (ColdMistNoise, 6
+    /// bilinear taps per fragment) reproducing the 2D cold mist vapour:
+    /// domain-warped curled edges, in-place churn with no global drift, one
+    /// silhouette across all slices.
     /// </summary>
     internal sealed class ColdMistVolumeDraw
     {
         private const string ShaderDefName = "VisualTweaks3DColdMist";
         private const string MaterialName = "VisualTweaks3DColdMistMat";
 
-        /// <summary>After the gas volume (3000), below IsoRim's lighting overlay (3099/3100) and fog.</summary>
-        private const int RenderQueue = 3005;
+        /// <summary>
+        /// Shared with the gas volume (one translucent-volume slot, no extra key):
+        /// above terrain/objects, below IsoRim's Blend (3050), lighting overlay
+        /// (3099/3100) and fog. Same-queue draws sort by camera depth.
+        /// </summary>
+        private const int RenderQueue = 2991;
 
         private const int PropCount = 13;
 
@@ -142,7 +148,7 @@ namespace VisualTweaks.IsoRim3D
             props[7] = DrawProperty.Vector(ColdLookAId, new NVector4(
                 look.DensityGain, look.Extinction, look.FallExp, look.ThinReach));
             props[8] = DrawProperty.Vector(ColdLookBId, new NVector4(
-                look.NoiseFreq, look.NoiseFreqY, look.EvolveSpeed, look.WarpAmount));
+                look.NoiseFreq, look.ShearPerHeight, look.EvolveSpeed, look.WarpAmount));
             props[9] = DrawProperty.Vector(ColdLookCId, new NVector4(
                 look.TopCarve, look.EdgeFadeCells, 0f, 0f));
             props[10] = DrawProperty.Vector(ColdThinId, new NVector4(
@@ -255,7 +261,7 @@ namespace VisualTweaks.IsoRim3D
 
         private static Texture2D CreateNoiseTexture()
         {
-            byte[] pixels = Gas3DNoise.BuildPixels();
+            byte[] pixels = ColdMistNoise.BuildPixels();
             Color32[] colors = new Color32[pixels.Length / 4];
             for (int i = 0; i < colors.Length; i++)
             {
@@ -263,7 +269,7 @@ namespace VisualTweaks.IsoRim3D
                 colors[i] = new Color32(pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]);
             }
 
-            Texture2D tex = new Texture2D(Gas3DNoise.Size, Gas3DNoise.Size, TextureFormat.RGBA32, true, true)
+            Texture2D tex = new Texture2D(ColdMistNoise.Size, ColdMistNoise.Size, TextureFormat.RGBA32, true, true)
             {
                 name = "VisualTweaks3DColdMistNoise",
                 wrapMode = TextureWrapMode.Repeat,
