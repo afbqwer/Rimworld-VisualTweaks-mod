@@ -76,6 +76,10 @@
           <key>_WindTex</key>
           <value>Clamp</value>
         </li>
+        <li>
+          <key>_GradLut</key>
+          <value>Clamp</value>
+        </li>
       </textureWrapOverrides>
     </shaderProgram>
   </ShaderDef>

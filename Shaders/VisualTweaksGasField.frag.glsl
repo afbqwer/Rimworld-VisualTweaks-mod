@@ -49,6 +49,8 @@ layout(set = 2, binding = 5) uniform sampler2D _GasTexWideCur;  // @default = bl
 layout(set = 2, binding = 6) uniform sampler2D _GasTexWidePrev; // @default = black
 // RGBA32F: rg = accumulated displacement in cells, ba = smoothed velocity in cells/s.
 layout(set = 2, binding = 7) uniform sampler2D _WindTex;       // @default = black
+// 256x1 RGBA32F direction LUT: rg = evenly spaced heading, ba = 0. texelFetch only.
+layout(set = 2, binding = 8) uniform sampler2D _GradLut;      // @default = black
 
 // Hoskins hash: stays stable at map coordinates (hundreds of cells), unlike the
 // naive fract(p * large) hashes that collapse into a grid (see the shader notes §5.2).
@@ -65,8 +67,8 @@ float hash21(vec2 p)
 // corner *slopes*, which keeps the contours round.
 vec2 noiseGradient(vec2 p)
 {
-    float angle = hash21(p) * 6.2831853;
-    return vec2(cos(angle), sin(angle));
+    int idx = int(min(hash21(p) * 256.0, 255.0));
+    return texelFetch(_GradLut, ivec2(idx, 0), 0).rg;
 }
 
 float gradientNoise(vec2 p)

@@ -207,6 +207,7 @@ namespace VisualTweaks
         private static readonly int Params10Id = Shader.PropertyToID("_Params10");
         private static readonly int Params11Id = Shader.PropertyToID("_Params11");
         private static readonly int WindTexId = Shader.PropertyToID("_WindTex");
+        private static readonly int GradLutId = Shader.PropertyToID("_GradLut");
         private static readonly int GasTexCurId = Shader.PropertyToID("_GasTexCur");
         private static readonly int GasTexPrevId = Shader.PropertyToID("_GasTexPrev");
         private static readonly int MistTexCurId = Shader.PropertyToID("_MistTexCur");
@@ -485,6 +486,11 @@ namespace VisualTweaks
         private float[] windUpload = Array.Empty<float>();
         private float[] windSent = Array.Empty<float>();
         private int builtNoiseMode = -1;
+
+        // Fixed 256x1 gradient-noise direction LUT (rg = cos/sin heading, ba = 0).
+        // Capacity-independent, like the flow texture: created once and released only
+        // in Dispose.
+        private Texture2D? gradientLut;
 
         // Map-anchored flow history. D is integrated every publish; V is the temporally
         // smoothed velocity that the shader extrapolates between uploads.
@@ -1261,6 +1267,7 @@ namespace VisualTweaks
             Texture2D widePrev = gasWidePrevious != null ? gasWidePrevious : wideCur;
 
             material.SetTexture(WindTexId, windTexture);
+            material.SetTexture(GradLutId, gradientLut);
 
             material.SetTexture(GasTexCurId, gasCur);
             material.SetTexture(GasTexPrevId, gasPrev);
@@ -2010,6 +2017,62 @@ namespace VisualTweaks
         }
 
         /// <summary>
+        /// Creates the fixed 256x1 gradient-noise direction LUT once. Its contents
+        /// never change between frames, so unlike the flow texture there is no
+        /// per-frame change check or staging array.
+        /// </summary>
+        [MemberNotNull(nameof(gradientLut))]
+        private void EnsureGradientLut()
+        {
+            if (gradientLut != null)
+            {
+                return;
+            }
+
+            gradientLut = new Texture2D(256, 1, TextureFormat.RGBAFloat, false, true)
+            {
+                name = "VisualTweaksGasFieldGradLut",
+                wrapMode = TextureWrapMode.Clamp,
+                // The shader samples with texelFetch (float textures are not always
+                // linearly filterable), so the sampler setting is only a safeguard.
+                filterMode = FilterMode.Point,
+            };
+
+            UploadGradientLut();
+        }
+
+        private void UploadGradientLut()
+        {
+            Texture2D? texture = gradientLut;
+            if (texture == null)
+            {
+                return;
+            }
+
+            var cpuData = texture.CoreTexture.CpuData;
+            if (cpuData == null || cpuData.Levels.Length == 0)
+            {
+                return;
+            }
+
+            Span<byte> level = cpuData.Levels[0];
+            float[] lut = new float[256 * 4];
+            const float twoPi = Mathf.PI * 2f;
+            for (int k = 0; k < 256; k++)
+            {
+                float angle = twoPi * (k + 0.5f) / 256f;
+                lut[k * 4] = Mathf.Cos(angle);
+                lut[k * 4 + 1] = Mathf.Sin(angle);
+                lut[k * 4 + 2] = 0f;
+                lut[k * 4 + 3] = 0f;
+            }
+
+            MemoryMarshal.AsBytes(lut.AsSpan()).CopyTo(level);
+            cpuData.MarkDirty();
+            texture.Apply(false, false);
+        }
+
+        /// <summary>
         /// Creates the six canvas textures, the quad and the material if they are missing.
         /// Idempotent by construction: `??=` makes "just released by DisposeTextures" and
         /// "already allocated" the same statement, so every exit path can prove them
@@ -2023,6 +2086,7 @@ namespace VisualTweaks
             nameof(mistSmoothB),
             nameof(gasWideA),
             nameof(gasWideB),
+            nameof(gradientLut),
             nameof(mesh),
             nameof(material))]
         private void EnsureCanvas()
@@ -2033,6 +2097,7 @@ namespace VisualTweaks
             mistSmoothB ??= NewSmoothTexture("VisualTweaksGasFieldMistSmoothB");
             gasWideA ??= NewWideTexture("VisualTweaksGasFieldGasWideA");
             gasWideB ??= NewWideTexture("VisualTweaksGasFieldGasWideB");
+            EnsureGradientLut();
 
             if (mesh == null)
             {
@@ -4936,6 +5001,7 @@ namespace VisualTweaks
             // The flow texture/history is capacity-independent, so it intentionally
             // survives EnsureResources' texture reallocation and is only released here.
             DestroyTexture(ref windTexture);
+            DestroyTexture(ref gradientLut);
             windUpload = Array.Empty<float>();
             windSent = Array.Empty<float>();
             // Clearing the arrays alone is not enough: EnsureFlowGrid's cache test also
